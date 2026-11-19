@@ -247,7 +247,7 @@
     double avgVideoMbps = [_connection getBwTracker].averageMbps;
     double peakVideoMbps = [_connection getBwTracker].peakMbps;
 
-    NSString* colorRange = _config.fullColorRange ? @"Full" : @"Limited";
+    NSString* colorRange = stats.fullColorRange ? @"Full" : @"Limited";
 
     if (overlayLevel == 1) {
         if (framePacingMode == FramePacingModeInterpolation) {
