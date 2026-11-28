@@ -37,6 +37,13 @@
 // Cancels active requests and prevents this manager from starting another request.
 - (void)cancelRequests;
 
+// Apollo clipboard sync (GET/POST /actions/clipboard?type=text). Needs an
+// active stream and the clipboard permissions for this client in Apollo.
+// Blocking; call off the main thread. statusCode gets the HTTP status (or an
+// NSURLError code); text is nil on failure.
+- (NSString*) fetchHostClipboardText:(NSInteger*)statusCode;
+- (BOOL) sendHostClipboardText:(NSString*)text statusCode:(NSInteger*)statusCode;
+
 @end
 
 

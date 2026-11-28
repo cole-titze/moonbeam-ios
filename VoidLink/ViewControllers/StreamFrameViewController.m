@@ -160,6 +160,14 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 #if TARGET_OS_TV
     BOOL _tvMicStopped;
 #endif
+#if !TARGET_OS_TV
+    // Apollo clipboard sync
+    HttpManager* _clipboardHttp;
+    NSInteger _clipboardChangeCount;
+    NSString* _clipboardLastText;
+    BOOL _clipboardSyncOff;
+    BOOL _clipboardPermissionHintShown;
+#endif
 
 }
 
@@ -1733,6 +1741,9 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     PublicUtils.appDidEnterBackground = true;
     
     NSLog(@"applicationWillResignActive %f", CACurrentMediaTime());
+#if !TARGET_OS_TV
+    [self syncClipboardFromHost];
+#endif
     [_streamView saveStreamingGameProfileChanges];
 
 #if !TARGET_OS_TV
@@ -1749,6 +1760,9 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 
 - (void)applicationDidBecomeActive:(NSNotification *)notification {
     [Connection resetSysAudioPlaybackCooldown];
+#if !TARGET_OS_TV
+    [self syncClipboardToHost];
+#endif
     // Let the audio session settle, then restart playback if it stalled while
     // backgrounded or in picture-in-picture.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -1879,6 +1893,85 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     });
 }
 
+#if !TARGET_OS_TV
+#pragma mark - Clipboard sync (Apollo)
+
+// Same key as ClipboardSyncDefaultsKeyValue in TemporarySettings.swift.
+static NSString* const ClipboardSyncDefaultsKey = @"clipboardSyncApollo";
+
+- (BOOL)clipboardSyncActive {
+    return !_clipboardSyncOff && [[NSUserDefaults standardUserDefaults] boolForKey:ClipboardSyncDefaultsKey];
+}
+
+- (HttpManager*)clipboardHttp {
+    if (!_clipboardHttp) {
+        _clipboardHttp = [[HttpManager alloc] initWithAddress:_streamConfig.host httpsPort:_streamConfig.httpsPort serverCert:_streamConfig.serverCert];
+    }
+    return _clipboardHttp;
+}
+
+// 401: this client lacks Apollo's clipboard permission. 403: no active stream
+// yet (try again later). Anything else non-200: the host doesn't support it
+// (e.g. Sunshine), so stop trying for this stream.
+- (void)handleClipboardStatus:(NSInteger)status {
+    if (status == 200 || status == 403) return;
+    _clipboardSyncOff = YES;
+    if (status == 401 && !_clipboardPermissionHintShown) {
+        _clipboardPermissionHintShown = YES;
+        [self updateOverlayText:[LocalizationHelper localizedStringForKey:@"Clipboard sync: allow Clipboard Read and Set for this device in Apollo's web UI"]];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self updateOverlayText:nil];
+        });
+    }
+    Log(LOG_I, @"Clipboard sync off for this stream (HTTP %ld)", (long)status);
+}
+
+// Device -> host: send new local clipboard text when the stream starts or the app returns.
+- (void)syncClipboardToHost {
+    if (![self clipboardSyncActive]) return;
+    UIPasteboard* pasteboard = UIPasteboard.generalPasteboard;
+    NSInteger changeCount = pasteboard.changeCount;
+    if (changeCount == _clipboardChangeCount) return; // reading changeCount doesn't prompt
+    _clipboardChangeCount = changeCount;
+    if (!pasteboard.hasStrings) return;
+    NSString* text = pasteboard.string; // iOS may ask "Allow Paste?"
+    if (text.length == 0 || [text isEqualToString:_clipboardLastText]) return;
+    _clipboardLastText = text;
+    HttpManager* http = [self clipboardHttp];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSInteger status = 0;
+        [http sendHostClipboardText:text statusCode:&status];
+        dispatch_async(dispatch_get_main_queue(), ^{ [self handleClipboardStatus:status]; });
+    });
+}
+
+// Host -> device: copy the host clipboard when leaving the app, to paste elsewhere.
+- (void)syncClipboardFromHost {
+    if (![self clipboardSyncActive]) return;
+    HttpManager* http = [self clipboardHttp];
+    __block UIBackgroundTaskIdentifier task = [UIApplication.sharedApplication beginBackgroundTaskWithExpirationHandler:^{
+        [UIApplication.sharedApplication endBackgroundTask:task];
+        task = UIBackgroundTaskInvalid;
+    }];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSInteger status = 0;
+        NSString* text = [http fetchHostClipboardText:&status];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self handleClipboardStatus:status];
+            if (text.length > 0 && ![text isEqualToString:self->_clipboardLastText]) {
+                UIPasteboard.generalPasteboard.string = text;
+                self->_clipboardLastText = text;
+                self->_clipboardChangeCount = UIPasteboard.generalPasteboard.changeCount;
+            }
+            if (task != UIBackgroundTaskInvalid) {
+                [UIApplication.sharedApplication endBackgroundTask:task];
+                task = UIBackgroundTaskInvalid;
+            }
+        });
+    });
+}
+#endif
+
 - (void) connectionStarted {
     Log(LOG_I, @"Connection started");
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1901,6 +1994,9 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
         // [self->_streamView showOnScreenControls];
         
         [self->_controllerSupport connectionEstablished];
+#if !TARGET_OS_TV
+        [self syncClipboardToHost];
+#endif
         
         if (self->_settings.statsOverlayEnabled) {
             self->_statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f

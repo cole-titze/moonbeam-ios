@@ -222,6 +222,57 @@
     }
 }
 
+// Runs a request and returns the raw body (no XML handling), with the status code.
+- (NSData*) executeRawRequest:(NSURLRequest*)request statusCode:(NSInteger*)statusCode {
+    __block NSData* body = nil;
+    __block NSInteger status = 0;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    NSURLSession* session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration] delegate:self delegateQueue:nil];
+    NSURLSessionDataTask* task = [session dataTaskWithRequest:request completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
+        if (error) {
+            status = error.code;
+        } else {
+            status = [(NSHTTPURLResponse*)response statusCode];
+            body = data;
+        }
+        dispatch_semaphore_signal(done);
+    }];
+    [task resume];
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SHORT_TIMEOUT_SEC * 2 * NSEC_PER_SEC)));
+    [session invalidateAndCancel];
+    if (statusCode) *statusCode = status;
+    return body;
+}
+
+- (NSString*) fetchHostClipboardText:(NSInteger*)statusCode {
+    if (![self ensureHttpsUrlPopulated:YES]) {
+        if (statusCode) *statusCode = EHOSTDOWN;
+        return nil;
+    }
+    NSString* urlString = [NSString stringWithFormat:@"%@/actions/clipboard?type=text&uniqueid=%@", _baseHTTPSURL, _uniqueId];
+    NSInteger status = 0;
+    NSData* body = [self executeRawRequest:[self createRequestFromString:urlString timeout:SHORT_TIMEOUT_SEC] statusCode:&status];
+    if (statusCode) *statusCode = status;
+    if (status != 200 || body == nil) return nil;
+    return [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding];
+}
+
+- (BOOL) sendHostClipboardText:(NSString*)text statusCode:(NSInteger*)statusCode {
+    if (![self ensureHttpsUrlPopulated:YES]) {
+        if (statusCode) *statusCode = EHOSTDOWN;
+        return NO;
+    }
+    NSString* urlString = [NSString stringWithFormat:@"%@/actions/clipboard?type=text&uniqueid=%@", _baseHTTPSURL, _uniqueId];
+    NSMutableURLRequest* request = [[self createRequestFromString:urlString timeout:SHORT_TIMEOUT_SEC] mutableCopy];
+    request.HTTPMethod = @"POST";
+    [request setValue:@"text/plain; charset=utf-8" forHTTPHeaderField:@"Content-Type"];
+    request.HTTPBody = [text dataUsingEncoding:NSUTF8StringEncoding];
+    NSInteger status = 0;
+    [self executeRawRequest:request statusCode:&status];
+    if (statusCode) *statusCode = status;
+    return status == 200;
+}
+
 - (NSURLRequest*) createRequestFromString:(NSString*) urlString timeout:(int)timeout {
     NSURL* url = [[NSURL alloc] initWithString:urlString];
     NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:url];

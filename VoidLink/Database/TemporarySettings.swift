@@ -19,6 +19,8 @@ let CursorInertiaDecelerationDefault: Float = 5.0
 let PortraitStreamOffsetDefaultsKey = "portraitStreamVerticalOffset"
 // Hardware keyboard: send Cmd as Ctrl and Ctrl as Cmd (Windows key).
 let SwapCommandControlDefaultsKey = "swapCommandControl"
+// Apollo hosts: sync clipboard text with the host while streaming.
+let ClipboardSyncDefaultsKeyValue = "clipboardSyncApollo"
 // Physical trackpad: send two-finger scroll as mouse wheel even when the host takes touchpad frames.
 let TrackpadScrollAsWheelDefaultsKey = "trackpadScrollAsWheel"
 

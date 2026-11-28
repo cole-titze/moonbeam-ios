@@ -11895,6 +11895,17 @@
         }
       }
     },
+    "clipboardSyncStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apollo hosts only (not Sunshine). Text you copy on this device is sent to the PC when a stream starts or you return to the app, and the PC's clipboard is copied here when you leave the app. In Apollo's web UI, allow Clipboard Read and Clipboard Set for this device. iOS may ask to allow pasting."
+          }
+        }
+      }
+    },
     "swapCommandControlStackTip" : {
       "extractionState" : "manual",
       "localizations" : {
