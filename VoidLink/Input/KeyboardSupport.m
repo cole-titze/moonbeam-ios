@@ -264,7 +264,22 @@
                 return false;
         }
     }
-    
+
+    if (GenericUtils.swapCommandControl) {
+        // Swap both the modifier keys themselves and the modifier flags sent
+        // with every key, so the host never sees the two disagree.
+        switch (keyCode) {
+            case 0x5B: keyCode = 0xA2; break; // Left Cmd -> Left Ctrl
+            case 0x5C: keyCode = 0xA3; break; // Right Cmd -> Right Ctrl
+            case 0xA2: keyCode = 0x5B; break; // Left Ctrl -> Left Win
+            case 0xA3: keyCode = 0x5C; break; // Right Ctrl -> Right Win
+        }
+        char metaAndCtrl = modifierFlags & (MODIFIER_META | MODIFIER_CTRL);
+        if (metaAndCtrl == MODIFIER_META || metaAndCtrl == MODIFIER_CTRL) {
+            modifierFlags ^= (MODIFIER_META | MODIFIER_CTRL);
+        }
+    }
+
     LiSendKeyboardEvent(0x8000 | keyCode,
                         down ? KEY_ACTION_DOWN : KEY_ACTION_UP,
                         modifierFlags);

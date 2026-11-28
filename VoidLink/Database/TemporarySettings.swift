@@ -17,6 +17,8 @@ let CursorInertiaDefaultsKey = "touchpadCursorInertia"
 let CursorInertiaDecelerationDefaultsKey = "touchpadCursorInertiaDeceleration"
 let CursorInertiaDecelerationDefault: Float = 5.0
 let PortraitStreamOffsetDefaultsKey = "portraitStreamVerticalOffset"
+// Hardware keyboard: send Cmd as Ctrl and Ctrl as Cmd (Windows key).
+let SwapCommandControlDefaultsKey = "swapCommandControl"
 
 // Keep raw values stable for existing persisted codec preferences.
 @objc enum TemporarySettingsCodecPreference: Int {
@@ -121,6 +123,7 @@ class TemporarySettings: NSObject {
     var reverseMouseWheelDirection: Bool = false
     var btMouseSupport: Bool = false
     var globeAsEscape: Bool = false
+    var swapCommandControl: Bool = false
 
     // MARK: Audio
 
@@ -267,6 +270,7 @@ class TemporarySettings: NSObject {
         reverseMouseWheelDirection = settings.reverseMouseWheelDirection
         btMouseSupport = settings.btMouseSupport
         globeAsEscape = settings.globeAsEscape
+        swapCommandControl = UserDefaults.standard.bool(forKey: SwapCommandControlDefaultsKey)
 #endif
 
         // MARK: Audio

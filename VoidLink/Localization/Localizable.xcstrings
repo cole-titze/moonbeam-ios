@@ -11873,6 +11873,17 @@
         }
       }
     },
+    "swapCommandControlStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends Cmd as Ctrl and Ctrl as Cmd (the Windows key) from a hardware keyboard, so Cmd+C and Cmd+V copy and paste on a Windows PC. If you already swapped these keys in iPadOS Settings › General › Keyboard › Hardware Keyboard › Modifier Keys, this may swap them back."
+          }
+        }
+      }
+    },
     "globeAsEscapeStackTip" : {
       "extractionState" : "manual",
       "localizations" : {

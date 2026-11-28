@@ -791,6 +791,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     [self setMagnifierViewportInteractionEnabled:_oscProfile.touchMode == TouchModeAbsolute && !_settings.passthroughGestures];
     
     GenericUtils.globeAsEscape = _settings.globeAsEscape;
+    GenericUtils.swapCommandControl = _settings.swapCommandControl;
     
     if (@available(iOS 13.0, *)) {
         ControllerNavigator.localRadialMenuButton = (ControllerElement)_settings.localRadialMenuButton.intValue;

@@ -283,6 +283,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "localMousePointerModeStack": .init(messageKey: "localMousePointerModeStackTip", learnMoreURLKey: "localMousePointerModeStackDoc"),
     "externalDisplayModeStack": .init(messageKey: "externalDisplayModeStackTip", learnMoreURLKey: "externalDisplayModeStackDoc"),
     "globeAsEscapeStack": .init(messageKey: "globeAsEscapeStackTip", learnMoreURLKey: nil),
+    "swapCommandControlStack": .init(messageKey: "swapCommandControlStackTip", learnMoreURLKey: nil),
 
     // Audio
     "redirectMicStack": .init(messageKey: "redirectMicStackTip", learnMoreURLKey: nil),
@@ -401,6 +402,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case reverseMouseWheelDirection = "reverseMouseWheelDirectionStack"
     case citrixX1Mouse = "citrixX1MouseStack"
     case globeAsEscape = "globeAsEscapeStack"
+    case swapCommandControl = "swapCommandControlStack"
 
     // MARK: Audio
 
@@ -520,6 +522,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .reverseMouseWheelDirection: return "Physical Mouse Wheel Scroll"
         case .citrixX1Mouse: return "Citrix X1 Mouse"
         case .globeAsEscape: return "Globe Key as Escape"
+        case .swapCommandControl: return "Swap Cmd and Ctrl"
         case .audioOnPC: return "Play Audio on PC"
         case .localVolume: return "Local Volume"
         case .redirectMic: return "Redirect Mic"
@@ -1312,6 +1315,7 @@ final class SettingsItemRegistry: ObservableObject {
     let reverseMouseWheelDirection = SettingsItemModel<Int>(id: .reverseMouseWheelDirection, value: 0)
     let citrixX1Mouse = SettingsItemModel<Bool>(id: .citrixX1Mouse, value: false)
     let globeAsEscape = SettingsItemModel<Bool>(id: .globeAsEscape, value: false)
+    let swapCommandControl = SettingsItemModel<Bool>(id: .swapCommandControl, value: false)
     
     // MARK: Audio
 
@@ -1442,6 +1446,7 @@ final class SettingsItemRegistry: ObservableObject {
             reverseMouseWheelDirection.objectWillChange,
             citrixX1Mouse.objectWillChange,
             globeAsEscape.objectWillChange,
+            swapCommandControl.objectWillChange,
 
             // Audio
             audioOnPC.objectWillChange,
@@ -1996,6 +2001,7 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.reverseMouseWheelDirection.value = snapshot.reverseMouseWheelDirection ? 1 : 0
         itemRegistry.citrixX1Mouse.value = snapshot.btMouseSupport
         itemRegistry.globeAsEscape.value = snapshot.globeAsEscape
+        itemRegistry.swapCommandControl.value = snapshot.swapCommandControl
 #endif
 
         // MARK: Audio
@@ -3401,6 +3407,11 @@ final class SettingsSession: NSObject, ObservableObject {
             toggleItem(
                 \.globeAsEscape,
                 isAvailable: PublicUtils.isIPad || PublicUtils.isRunningOnMacAsiPadApp,
+                hasInfo: true
+            ),
+            toggleItem(
+                \.swapCommandControl,
+                isAvailable: !PublicUtils.isTVOS,
                 hasInfo: true
             )
         ]
@@ -5068,6 +5079,7 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.reverseMouseWheelDirection = itemRegistry.reverseMouseWheelDirection.value == 1
         settings.btMouseSupport = itemRegistry.citrixX1Mouse.value
         settings.globeAsEscape = itemRegistry.globeAsEscape.value
+        UserDefaults.standard.set(itemRegistry.swapCommandControl.value, forKey: SwapCommandControlDefaultsKey)
 
         // MARK: Audio
 
