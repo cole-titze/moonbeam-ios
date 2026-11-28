@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }} ${{ matrix.configuration }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+        platform: [iOS, tvOS]
+        include:
+          - platform: iOS
+            scheme: VoidLink
+            sdk: iphonesimulator
+          - platform: tvOS
+            scheme: VoidLink TV
+            sdk: appletvsimulator
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # The runner's simulator service is sometimes not ready yet
+      # ("Unable to connect to simulator"), so skip if already installed
+      # and retry otherwise.
+      - name: Download ${{ matrix.platform }} platform
+        run: |
+          for i in 1 2 3; do
+            if xcrun simctl list runtimes | grep -q "^${{ matrix.platform }} "; then echo "already installed"; exit 0; fi
+            xcodebuild -downloadPlatform ${{ matrix.platform }} && exit 0
+            echo "attempt $i failed; retrying in 30s"; sleep 30
+          done
+          exit 1
+
+      # The Metal video renderer's shaders need Xcode's optional Metal Toolchain
+      - name: Install Metal Toolchain
+        run: |
+          if xcrun -f metal >/dev/null 2>&1; then echo "already installed"; exit 0; fi
+          xcodebuild -downloadComponent MetalToolchain
+
+      - name: Build ${{ matrix.configuration }}
+        run: xcodebuild -project VoidLink.xcodeproj -scheme "${{ matrix.scheme }}" -configuration ${{ matrix.configuration }} -sdk ${{ matrix.sdk }} clean build
