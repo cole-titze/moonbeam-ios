@@ -566,6 +566,27 @@ void AudioEngineInit(int sampleRate, int channelCount) {
     }
 }
 
+// After coming back to the foreground (e.g. from picture-in-picture), the
+// engine may have been stopped or its player node stalled while backgrounded.
+// Queued frames then never drain, every new buffer is rejected as backpressure,
+// and audio stays silent. Rebuild playback in that case.
++ (void)recoverSysAudioPlaybackIfStalled {
+    if (!useSystemAudioEngine || !audioEngine || !audioPlayerNode) return;
+    AVAudioFramePosition queued;
+    @synchronized (playbackQueueLock) {
+        queued = playbackQueuedFrames;
+    }
+    double limitSeconds = atomic_load_explicit(&audioBufferLimitMs, memory_order_relaxed) / 1000.0;
+    BOOL backlogged = queued > audioConfig.sampleRate * MAX(limitSeconds, 0.025);
+    BOOL stopped = !audioEngine.isRunning || !audioPlayerNode.isPlaying;
+    if (!stopped && !backlogged && !audioSessionInterrupted) return;
+    NSLog(@"[AudioPlayback] foreground recovery: running=%d, playing=%d, interrupted=%d, queuedMs=%.0f",
+          audioEngine.isRunning, audioPlayerNode.isPlaying, audioSessionInterrupted,
+          1000.0 * queued / MAX(audioConfig.sampleRate, 1));
+    [[AVAudioSession sharedInstance] setActive:YES error:nil];
+    [self resetSysAudioPlayback];
+}
+
 // Shared by explicit engine resets and the start of a backpressure episode.
 // Do not reset this timestamp when the engine or playback queue is rebuilt.
 static BOOL TryBeginPlaybackRecovery(void) {
