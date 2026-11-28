@@ -34,6 +34,7 @@
 + (void)setAudioBufferLimitMs:(int)milliseconds;
 + (void)resetSysAudioPlayback;
 + (void)resetSysAudioPlaybackCooldown;
++ (void)recoverSysAudioPlaybackIfStalled;
 + (void)logSysAudioPlaybackLatency;
 #if TARGET_OS_TV
 + (BOOL)resumeSysAudioPlaybackBeforeMicWithError:(NSError **)error;
