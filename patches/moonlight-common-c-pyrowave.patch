@@ -1,0 +1,126 @@
+From 2629691804fe0fd7df1d8fa5d1b3bb9f89ada713 Mon Sep 17 00:00:00 2001
+From: Cole Titze <>
+Date: Sat, 28 Nov 2026 16:19:52 -0600
+Subject: [PATCH] Minimal PyroWave negotiation (8-bit 4:2:0, length-prefixed
+ framing)
+
+---
+ src/Limelight.h         |  9 +++++++++
+ src/RtspConnection.c    | 21 ++++++++++++++++++++-
+ src/SdpGenerator.c      |  7 ++++++-
+ src/VideoDepacketizer.c |  5 +++++
+ src/VideoStream.c       |  5 +++++
+ 5 files changed, 45 insertions(+), 2 deletions(-)
+
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 7ab5a7f..90c9b29 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -257,6 +257,14 @@ typedef struct _DECODE_UNIT {
+ #define VIDEO_FORMAT_MASK_10BIT  0xAA00
+ #define VIDEO_FORMAT_MASK_YUV444 0xCC04
+ 
++// PyroWave intra-only GPU wavelet codec (Vibepollo/Sunshine extension). These
++// values are client-local and match Nonary/moonlight-common-c. Only 8-bit 4:2:0
++// with length-prefixed framing is supported here.
++#define VIDEO_FORMAT_PYROWAVE      0x010000
++#define VIDEO_FORMAT_MASK_PYROWAVE 0x0F0000
++// Bitstream revision this client's decoder understands (pyrowave commit prefix).
++#define PYROWAVE_BITSTREAM_ID "186f0393"
++
+ // If set in the renderer capabilities field, this flag will cause audio/video data to
+ // be submitted directly from the receive thread. This should only be specified if the
+ // renderer is non-blocking. This flag is valid on both audio and video renderers.
+@@ -609,6 +617,7 @@ void LiInitializeConnectionCallbacks(PCONNECTION_LISTENER_CALLBACKS clCallbacks)
+ #define SCM_HEVC_REXT10_444 0x00100000 // Sunshine extension
+ #define SCM_AV1_HIGH8_444   0x00200000 // Sunshine extension
+ #define SCM_AV1_HIGH10_444  0x00400000 // Sunshine extension
++#define SCM_PYROWAVE        0x00800000 // Vibepollo extension
+ 
+ // SCM masks to identify various codec capabilities
+ #define SCM_MASK_H264   (SCM_H264 | SCM_H264_HIGH8_444)
+diff --git a/src/RtspConnection.c b/src/RtspConnection.c
+index 4d0485a..769a6fe 100644
+--- a/src/RtspConnection.c
++++ b/src/RtspConnection.c
+@@ -1109,7 +1109,26 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
+             goto Exit;
+         }
+ 
+-        if ((StreamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_AV1) && strstr(response.payload, "AV1/90000")) {
++        // PyroWave (Vibepollo): only when the client asked for it and the host
++        // offers it with a bitstream revision our decoder understands.
++        char hostPyroWaveBitstreamId[32] = "";
++        {
++            const char* attr = strstr(response.payload, "a=x-ss-pyrowave.bitstream:");
++            if (attr) {
++                attr += strlen("a=x-ss-pyrowave.bitstream:");
++                size_t len = strcspn(attr, "\r\n ");
++                if (len >= sizeof(hostPyroWaveBitstreamId)) len = sizeof(hostPyroWaveBitstreamId) - 1;
++                memcpy(hostPyroWaveBitstreamId, attr, len);
++                hostPyroWaveBitstreamId[len] = '\0';
++            }
++        }
++        if ((StreamConfig.supportedVideoFormats & VIDEO_FORMAT_PYROWAVE) &&
++            (serverInfo->serverCodecModeSupport & SCM_PYROWAVE) &&
++            strstr(response.payload, "PYROWAVE/90000") &&
++            (hostPyroWaveBitstreamId[0] == '\0' || strcmp(hostPyroWaveBitstreamId, PYROWAVE_BITSTREAM_ID) == 0)) {
++            NegotiatedVideoFormat = VIDEO_FORMAT_PYROWAVE;
++        }
++        else if ((StreamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_AV1) && strstr(response.payload, "AV1/90000")) {
+             if ((serverInfo->serverCodecModeSupport & SCM_AV1_HIGH10_444) && (StreamConfig.supportedVideoFormats & VIDEO_FORMAT_AV1_HIGH10_444)) {
+                 NegotiatedVideoFormat = VIDEO_FORMAT_AV1_HIGH10_444;
+             }
+diff --git a/src/SdpGenerator.c b/src/SdpGenerator.c
+index e8ae741..583d354 100644
+--- a/src/SdpGenerator.c
++++ b/src/SdpGenerator.c
+@@ -468,7 +468,12 @@ static PSDP_OPTION getAttributesList(char*urlSafeAddr) {
+         snprintf(payloadStr, sizeof(payloadStr), "%d", slicesPerFrame);
+         err |= addAttributeString(&optionHead, "x-nv-video[0].videoEncoderSlicesPerFrame", payloadStr);
+ 
+-        if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_AV1) {
++        if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
++            // No PyroWave framing attributes: the host then sends length-prefixed
++            // frames ([u32 count] then [u32 size][bytes] per packet).
++            err |= addAttributeString(&optionHead, "x-nv-vqos[0].bitStreamFormat", "3");
++        }
++        else if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_AV1) {
+             err |= addAttributeString(&optionHead, "x-nv-vqos[0].bitStreamFormat", "2");
+         }
+         else if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_H265) {
+diff --git a/src/VideoDepacketizer.c b/src/VideoDepacketizer.c
+index 40f561a..4514b4a 100644
+--- a/src/VideoDepacketizer.c
++++ b/src/VideoDepacketizer.c
+@@ -241,6 +241,11 @@ void validateDecodeUnitForPlayback(PDECODE_UNIT decodeUnit) {
+             LC_ASSERT_VT(firstBuffer->next->next->bufferType == BUFFER_TYPE_PPS);
+             LC_ASSERT_VT(firstBuffer->next->next->next != NULL);
+         }
++        else if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
++            // PyroWave frames are passed through unparsed, like AV1
++            LC_ASSERT_VT(firstBuffer != NULL);
++            LC_ASSERT_VT(firstBuffer->bufferType == BUFFER_TYPE_PICDATA);
++        }
+         else if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_AV1) {
+             // We don't parse the AV1 bitstream
+             LC_ASSERT_VT(firstBuffer != NULL);
+diff --git a/src/VideoStream.c b/src/VideoStream.c
+index cd396af..820c73f 100644
+--- a/src/VideoStream.c
++++ b/src/VideoStream.c
+@@ -366,6 +366,11 @@ int startVideoStream(void* rendererContext, int drFlags) {
+     if (VideoTransport.read == NULL) {
+         int recvPackets = (StreamConfig.streamingRemotely == STREAM_CFG_REMOTE)
+             ? RTP_RECV_PACKETS_REMOTE : RTP_RECV_PACKETS_LOCAL;
++        // PyroWave frames are intra-coded at hundreds of Mbps; one frame can
++        // approach 2048 packets, so keep several frames of headroom.
++        if ((NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) && recvPackets < 8192) {
++            recvPackets = 8192;
++        }
+         rtpSocket = bindUdpSocket(RemoteAddr.ss_family, &LocalAddr, AddrLen,
+                                   recvPackets * (StreamConfig.packetSize + MAX_RTP_HEADER_SIZE),
+                                   SOCK_QOS_TYPE_VIDEO);
+-- 
+2.54.0 (Apple Git-157)
+

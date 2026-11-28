@@ -284,6 +284,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "externalDisplayModeStack": .init(messageKey: "externalDisplayModeStackTip", learnMoreURLKey: "externalDisplayModeStackDoc"),
     "globeAsEscapeStack": .init(messageKey: "globeAsEscapeStackTip", learnMoreURLKey: nil),
     "swapCommandControlStack": .init(messageKey: "swapCommandControlStackTip", learnMoreURLKey: nil),
+    "pyrowaveStack": .init(messageKey: "pyrowaveStackTip", learnMoreURLKey: nil),
     "streamProfileStack": .init(messageKey: "streamProfileStackTip", learnMoreURLKey: nil),
     "trackpadScrollAsWheelStack": .init(messageKey: "trackpadScrollAsWheelStackTip", learnMoreURLKey: nil),
 
@@ -407,6 +408,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case citrixX1Mouse = "citrixX1MouseStack"
     case globeAsEscape = "globeAsEscapeStack"
     case swapCommandControl = "swapCommandControlStack"
+    case pyrowave = "pyrowaveStack"
     case trackpadScrollAsWheel = "trackpadScrollAsWheelStack"
 
     // MARK: Audio
@@ -530,6 +532,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .citrixX1Mouse: return "Citrix X1 Mouse"
         case .globeAsEscape: return "Globe Key as Escape"
         case .swapCommandControl: return "Swap Cmd and Ctrl"
+        case .pyrowave: return "PyroWave Codec (Vibepollo)"
         case .trackpadScrollAsWheel: return "Trackpad Scroll as Mouse Wheel"
         case .audioOnPC: return "Play Audio on PC"
         case .localVolume: return "Local Volume"
@@ -1327,6 +1330,7 @@ final class SettingsItemRegistry: ObservableObject {
     let citrixX1Mouse = SettingsItemModel<Bool>(id: .citrixX1Mouse, value: false)
     let globeAsEscape = SettingsItemModel<Bool>(id: .globeAsEscape, value: false)
     let swapCommandControl = SettingsItemModel<Bool>(id: .swapCommandControl, value: false)
+    let pyrowave = SettingsItemModel<Bool>(id: .pyrowave, value: false)
     let trackpadScrollAsWheel = SettingsItemModel<Bool>(id: .trackpadScrollAsWheel, value: false)
     
     // MARK: Audio
@@ -1460,6 +1464,7 @@ final class SettingsItemRegistry: ObservableObject {
             citrixX1Mouse.objectWillChange,
             globeAsEscape.objectWillChange,
             swapCommandControl.objectWillChange,
+            pyrowave.objectWillChange,
             trackpadScrollAsWheel.objectWillChange,
 
             // Audio
@@ -2017,6 +2022,7 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.citrixX1Mouse.value = snapshot.btMouseSupport
         itemRegistry.globeAsEscape.value = snapshot.globeAsEscape
         itemRegistry.swapCommandControl.value = snapshot.swapCommandControl
+        itemRegistry.pyrowave.value = UserDefaults.standard.bool(forKey: PyroWaveEnabledDefaultsKey)
         itemRegistry.trackpadScrollAsWheel.value = snapshot.trackpadScrollAsWheel
 #endif
 
@@ -3789,6 +3795,12 @@ final class SettingsSession: NSObject, ObservableObject {
 
     fileprivate var experimentalSettingsCatalog: [SettingsItemDescriptor] {
         [
+            toggleItem(
+                \.pyrowave,
+                isAvailable: !PublicUtils.isTVOS,
+                isVisible: { !$0.isStreaming },
+                hasInfo: true
+            ),
             pickerItem(
                 \.touchMode,
                 idOverride: .touchModeExperimental,
@@ -5118,6 +5130,7 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.btMouseSupport = itemRegistry.citrixX1Mouse.value
         settings.globeAsEscape = itemRegistry.globeAsEscape.value
         UserDefaults.standard.set(itemRegistry.swapCommandControl.value, forKey: SwapCommandControlDefaultsKey)
+        UserDefaults.standard.set(itemRegistry.pyrowave.value, forKey: PyroWaveEnabledDefaultsKey)
         UserDefaults.standard.set(itemRegistry.trackpadScrollAsWheel.value, forKey: TrackpadScrollAsWheelDefaultsKey)
 
         // MARK: Audio

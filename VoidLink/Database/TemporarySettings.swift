@@ -19,6 +19,8 @@ let CursorInertiaDecelerationDefault: Float = 5.0
 let PortraitStreamOffsetDefaultsKey = "portraitStreamVerticalOffset"
 // Hardware keyboard: send Cmd as Ctrl and Ctrl as Cmd (Windows key).
 let SwapCommandControlDefaultsKey = "swapCommandControl"
+// Offer the PyroWave codec to Vibepollo hosts (experimental, iOS only).
+let PyroWaveEnabledDefaultsKey = "pyrowaveEnabled"
 // Physical trackpad: send two-finger scroll as mouse wheel even when the host takes touchpad frames.
 let TrackpadScrollAsWheelDefaultsKey = "trackpadScrollAsWheel"
 

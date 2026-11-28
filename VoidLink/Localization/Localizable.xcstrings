@@ -11895,6 +11895,17 @@
         }
       }
     },
+    "pyrowaveStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimental. Streams with PyroWave, a very low-latency codec, when the PC runs Vibepollo with PyroWave enabled. It needs a wired-quality connection (about 220 Mbps or more for 1080p60) and an A14/M1 or newer chip. SDR only; other hosts keep the normal codec."
+          }
+        }
+      }
+    },
     "swapCommandControlStackTip" : {
       "extractionState" : "manual",
       "localizations" : {

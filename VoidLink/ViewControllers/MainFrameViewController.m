@@ -33,6 +33,9 @@
 #import "CustomEdgeSlideGestureRecognizer.h"
 #endif
 #import "VoidLink-Swift.h"
+#if !TARGET_OS_TV
+#import "PyroWaveDecoder.h"
+#endif
 
 #if TARGET_OS_TV
 #import <sys/utsname.h>
@@ -1217,6 +1220,15 @@ static NSMutableSet* hostList;
             }
             break;
     }
+
+#if !TARGET_OS_TV && defined(VIDEO_FORMAT_MASK_PYROWAVE)
+    // PyroWave (Vibepollo hosts, opt-in): offer it on top of the normal codecs,
+    // which remain the fallback if the host doesn't offer a compatible stream.
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"pyrowaveEnabled"] && !streamSettings.enableHdr &&
+        (_streamConfig.serverCodecModeSupport & SCM_PYROWAVE) && [PyroWaveDecoder isSupported]) {
+        _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_PYROWAVE;
+    }
+#endif
     
     // HEVC is supported if the user wants it (or it's required by the chosen resolution) and the SoC supports it
     if ((_streamConfig.width > 4096 || _streamConfig.height > 4096 || streamSettings.enableHdr) && VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)) {

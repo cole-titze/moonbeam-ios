@@ -25,6 +25,12 @@
 #import "ImGuiPlots.h"
 #import "VoidLink-Swift.h"
 
+// PyroWave needs the patched moonlight-common-c (VIDEO_FORMAT_PYROWAVE) and is iOS-only.
+#if !TARGET_OS_TV && defined(VIDEO_FORMAT_MASK_PYROWAVE)
+#define MOONBEAM_PYROWAVE 1
+#import "PyroWaveDecoder.h"
+#endif
+
 #include <libavcodec/avcodec.h>
 #include <libavcodec/cbs.h>
 #include <libavcodec/cbs_av1.h>
@@ -53,6 +59,9 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
 @end
 
 @implementation VideoDecoderRenderer {
+#if MOONBEAM_PYROWAVE
+    PyroWaveDecoder* _pyroWaveDecoder;
+#endif
     dispatch_queue_t _sq, _vtq;
     StreamView* _view;
     __weak id<ConnectionCallbacks> _callbacks;
@@ -336,6 +345,13 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
 {
     self->_videoFormat = videoFormat;
     self->_frameRate = frameRate;
+#if MOONBEAM_PYROWAVE
+    _pyroWaveDecoder = nil;
+    if (videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
+        _pyroWaveDecoder = [[PyroWaveDecoder alloc] initWithWidth:videoWidth height:videoHeight fullRange:fullRange];
+        Log(_pyroWaveDecoder ? LOG_I : LOG_E, @"PyroWave decoder %s", _pyroWaveDecoder ? "ready" : "failed to start");
+    }
+#endif
     self->_fullRange = fullRange;
     self->_request10BitCodec = request10BitCodec;
 
@@ -1061,6 +1077,12 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
 {
     OSStatus status;
 
+#if MOONBEAM_PYROWAVE
+    if (_videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
+        return [self submitPyroWaveFrame:data length:length bufferType:bufferType decodeUnit:du decodeStartTime:decodeStartTime];
+    }
+#endif
+
     // Construct a new format description object each time we receive an IDR frame
     if (du->frameType == FRAME_TYPE_IDR) {
         if (bufferType != BUFFER_TYPE_PICDATA) {
@@ -1338,7 +1360,51 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
             sampleBuffer,
             0,
             NULL,
-            ^(OSStatus status, VTDecodeInfoFlags infoFlags, CVImageBufferRef _Nullable imageBuffer, CMTime presentationTimestamp, CMTime presentationDuration) {
+            [self decodeOutputHandlerForFrameNumber:frameNumber frameType:frameType formatOwner:frameFormatOwner decodeStartTime:decodeStartTime]);
+
+        return status;
+    }
+}
+
+#if MOONBEAM_PYROWAVE
+// PyroWave frames are decoded on the GPU into an NV12 pixel buffer, then go
+// through the same output path as VideoToolbox frames.
+- (int)submitPyroWaveFrame:(unsigned char *)data
+                    length:(int)length
+                bufferType:(int)bufferType
+                decodeUnit:(PDECODE_UNIT)du
+           decodeStartTime:(CFTimeInterval)decodeStartTime {
+    // Only picture data carries a frame; the caller owns other buffers.
+    if (bufferType != BUFFER_TYPE_PICDATA) return DR_OK;
+    CVPixelBufferRef pixelBuffer = _pyroWaveDecoder ? [_pyroWaveDecoder copyDecodedFrame:data length:length] : NULL;
+    free(data); // picture data is ours to free
+    if (!pixelBuffer) return DR_OK; // every frame is independent, so just skip it
+
+    CMVideoFormatDescriptionRef format = NULL;
+    if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixelBuffer, &format) != noErr) {
+        CVPixelBufferRelease(pixelBuffer);
+        return DR_OK;
+    }
+    CMTime pts = (_framePacingMode == FramePacingModeLegacy || _framePacingMode == FramePacingModeOff)
+        ? CMTimeMake(du->presentationTimeUs / 1000, 1000)
+        : CMTimeMake((int64_t)du->rtpTimestamp, 90000);
+    VTDecompressionOutputHandler handler = [self decodeOutputHandlerForFrameNumber:du->frameNumber
+                                                                          frameType:du->frameType
+                                                                        formatOwner:(__bridge_transfer id)format
+                                                                    decodeStartTime:decodeStartTime];
+    handler(noErr, 0, pixelBuffer, pts, kCMTimeInvalid);
+    CVPixelBufferRelease(pixelBuffer); // the handler retains what it keeps
+    return DR_OK;
+}
+#endif
+
+// Output handler shared by VideoToolbox decodes and PyroWave frames: wraps the
+// decoded image in a Frame and queues it for display.
+- (VTDecompressionOutputHandler)decodeOutputHandlerForFrameNumber:(int)frameNumber
+                                                        frameType:(int)frameType
+                                                      formatOwner:(id)frameFormatOwner
+                                                  decodeStartTime:(CFTimeInterval)decodeStartTime {
+    return [^(OSStatus status, VTDecodeInfoFlags infoFlags, CVImageBufferRef _Nullable imageBuffer, CMTime presentationTimestamp, CMTime presentationDuration) {
                 if (status != noErr || !imageBuffer) {
                     NSError *error = [NSError errorWithDomain:NSOSStatusErrorDomain code:status userInfo:nil];
                     Log(LOG_E, @"Decompression session error: %@", error);
@@ -1461,10 +1527,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
                         [self safeCopyMetricsTo:&self->_decodeMetrics from:&decodeMetrics];
                     }
                 });
-            });
-
-        return status;
-    }
+            } copy];
 }
 
 - (void)setHdrMode:(BOOL)enabled {

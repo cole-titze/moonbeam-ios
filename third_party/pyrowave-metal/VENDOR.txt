@@ -1,0 +1,4 @@
+Metal port of PyroWave (MIT), from https://github.com/Themaister/pyrowave
+metal/ at commit a32b05e03d70826b19d4d11ff74fe166ed74371b.
+Only the sources needed to build into the app are copied; shaders are embedded
+in shaders/pyrowave_msl.h and compiled at runtime.
