@@ -55,5 +55,7 @@ jobs:
           if xcrun -f metal >/dev/null 2>&1; then echo "already installed"; exit 0; fi
           xcodebuild -downloadComponent MetalToolchain
 
+      # CI only checks that everything compiles: build Apple Silicon only (no
+      # Intel simulator slice) and skip Xcode's code-search index.
       - name: Build ${{ matrix.configuration }}
-        run: xcodebuild -project VoidLink.xcodeproj -scheme "${{ matrix.scheme }}" -configuration ${{ matrix.configuration }} -sdk ${{ matrix.sdk }} clean build
+        run: xcodebuild -project VoidLink.xcodeproj -scheme "${{ matrix.scheme }}" -configuration ${{ matrix.configuration }} -sdk ${{ matrix.sdk }} ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO build
