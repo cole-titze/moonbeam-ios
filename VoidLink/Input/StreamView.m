@@ -70,6 +70,9 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
     float lastMouseX;
     float lastMouseY;
     CGPoint lastScrollTranslation;
+#if !TARGET_OS_TV
+    PhysicalTrackpadForwarder* trackpadForwarder API_AVAILABLE(ios(13.4)); // trackpad gestures -> host touchpad frames
+#endif
     
     // Citrix X1 mouse support
     X1Mouse* x1mouse;
@@ -262,6 +265,10 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
         continuousMouseWheelRecognizer.allowedScrollTypesMask = UIScrollTypeMaskContinuous;
         continuousMouseWheelRecognizer.allowedTouchTypes = @[@(UITouchTypeIndirectPointer)];
         [self addGestureRecognizer:continuousMouseWheelRecognizer];
+        
+        // Setup runs again after settings change; add the trackpad recognizers once.
+        if (!trackpadForwarder) trackpadForwarder = [[PhysicalTrackpadForwarder alloc] initWithView:self];
+        trackpadForwarder.enabled = !settings.trackpadScrollAsWheel;
         
         isPencilHovering = false;
     }
@@ -1831,6 +1838,10 @@ static CGFloat previousRollAngle = 0;
 }
 
 - (void)mouseWheelMovedContinuous:(UIPanGestureRecognizer *)gesture {
+    // Hosts that take touchpad frames get two-finger scroll as a real touchpad gesture.
+    if (@available(iOS 13.4, *)) {
+        if (trackpadForwarder && [trackpadForwarder handleScroll:gesture]) return;
+    }
     switch (gesture.state) {
         case UIGestureRecognizerStateBegan:
         case UIGestureRecognizerStateChanged:

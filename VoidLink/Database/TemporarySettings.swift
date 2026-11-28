@@ -19,6 +19,8 @@ let CursorInertiaDecelerationDefault: Float = 5.0
 let PortraitStreamOffsetDefaultsKey = "portraitStreamVerticalOffset"
 // Hardware keyboard: send Cmd as Ctrl and Ctrl as Cmd (Windows key).
 let SwapCommandControlDefaultsKey = "swapCommandControl"
+// Physical trackpad: send two-finger scroll as mouse wheel even when the host takes touchpad frames.
+let TrackpadScrollAsWheelDefaultsKey = "trackpadScrollAsWheel"
 
 // Keep raw values stable for existing persisted codec preferences.
 @objc enum TemporarySettingsCodecPreference: Int {
@@ -124,6 +126,7 @@ class TemporarySettings: NSObject {
     var btMouseSupport: Bool = false
     var globeAsEscape: Bool = false
     var swapCommandControl: Bool = false
+    var trackpadScrollAsWheel: Bool = false
 
     // MARK: Audio
 
@@ -271,6 +274,7 @@ class TemporarySettings: NSObject {
         btMouseSupport = settings.btMouseSupport
         globeAsEscape = settings.globeAsEscape
         swapCommandControl = UserDefaults.standard.bool(forKey: SwapCommandControlDefaultsKey)
+        trackpadScrollAsWheel = UserDefaults.standard.bool(forKey: TrackpadScrollAsWheelDefaultsKey)
 #endif
 
         // MARK: Audio

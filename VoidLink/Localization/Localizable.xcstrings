@@ -11873,6 +11873,17 @@
         }
       }
     },
+    "trackpadScrollAsWheelStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the host supports touchpad input, a trackpad's two-finger scroll, pinch and rotate are sent as real touchpad gestures. Turn this on to send scrolling as a mouse wheel instead (pinch and rotate are then not sent)."
+          }
+        }
+      }
+    },
     "swapCommandControlStackTip" : {
       "extractionState" : "manual",
       "localizations" : {
