@@ -206,6 +206,12 @@ private typealias VLDeviceMotion = CMDeviceMotion
         self.startMotionUpdate()
     }
     
+    // Unassigned controllers (playerIndex -1) sort after numbered ones.
+    private static func playerOrder(_ controller: GCController) -> Int {
+        let index = controller.playerIndex.rawValue
+        return index < 0 ? Int.max : index
+    }
+
     @objc public func startMotionUpdate() {
         if !motionControlStarted {
             motionControlStarted = true
@@ -222,14 +228,14 @@ private typealias VLDeviceMotion = CMDeviceMotion
             }
             else {
                 if #available(iOS 14.0, *) {
-                    if activeGCController == nil {
+                    if activeGCController?.motion == nil {
+                        // Use the lowest-numbered physical gamepad with motion sensors.
+                        // Physical controllers start at player 2 when the on-screen
+                        // controller is also emulated, so player 1 may not exist.
                         if let controllers = ControllerUtil.activeStreamingGCControllers as? Set<GCController> {
-                            for controller in controllers {
-                                if controller.playerIndex == .index1 {
-                                    activeGCController = controller
-                                    break
-                                }
-                            }
+                            activeGCController = controllers
+                                .filter { $0.extendedGamepad != nil && $0.motion != nil }
+                                .min { Self.playerOrder($0) < Self.playerOrder($1) }
                         }
                     }
                 if let motion = activeGCController?.motion {
@@ -270,6 +276,7 @@ private typealias VLDeviceMotion = CMDeviceMotion
 #endif
         if #available(iOS 14.0, *) {
             activeGCController?.motion?.sensorsActive = false
+            activeGCController?.motion?.valueChangedHandler = nil
         }
         self.clearGyroInput(interruptNonGyroInput:interruptNoneGyroInput)
     }
