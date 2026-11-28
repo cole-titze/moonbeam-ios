@@ -1,0 +1,36 @@
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  linked-issue:
+    name: Linked issue
+    runs-on: ubuntu-latest
+    steps:
+      # Passes only if the PR will close at least one issue: "Closes #123"
+      # (or Fixes/Resolves) in the description, or an issue linked in the
+      # PR's Development sidebar.
+      - name: Check the PR closes an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          count=$(gh api graphql \
+            -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){closingIssuesReferences(first:10){totalCount nodes{number}}}}}' \
+            -f owner="$OWNER" -f repo="$REPO" -F pr="$PR" \
+            --jq '.data.repository.pullRequest.closingIssuesReferences.totalCount')
+          if [ "$count" -gt 0 ]; then
+            echo "PR closes $count issue(s)."
+          else
+            echo "::error::This PR doesn't close an issue. Add 'Closes #<issue>' to the description or link an issue in the Development sidebar."
+            exit 1
+          fi
