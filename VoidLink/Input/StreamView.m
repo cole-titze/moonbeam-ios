@@ -269,6 +269,12 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
         // Setup runs again after settings change; add the trackpad recognizers once.
         if (!trackpadForwarder) trackpadForwarder = [[PhysicalTrackpadForwarder alloc] initWithView:self];
         trackpadForwarder.enabled = !settings.trackpadScrollAsWheel;
+        trackpadForwarder.pinchZoomsStream = settings.trackpadPinchZoomsStream;
+        __weak StreamView* weakSelf = self;
+        trackpadForwarder.zoomHandler = ^(CGFloat step) {
+            // The magnifier adds pinchDelta / 240 to the zoom scale.
+            [weakSelf.streamFrameVC magnifierMoveStreamViewWithTranslation:CGVectorMake(0, 0) pinchDelta:step * 240.0];
+        };
         
         isPencilHovering = false;
     }

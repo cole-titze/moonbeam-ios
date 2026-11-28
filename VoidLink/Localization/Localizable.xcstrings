@@ -11884,6 +11884,17 @@
         }
       }
     },
+    "trackpadPinchZoomsStreamStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A trackpad pinch magnifies the stream on this device instead of being sent to the PC as a touchpad pinch. Two-finger scroll and rotate still go to the PC when it supports touchpad input."
+          }
+        }
+      }
+    },
     "trackpadScrollAsWheelStackTip" : {
       "extractionState" : "manual",
       "localizations" : {

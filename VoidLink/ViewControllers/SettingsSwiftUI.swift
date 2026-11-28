@@ -286,6 +286,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "swapCommandControlStack": .init(messageKey: "swapCommandControlStackTip", learnMoreURLKey: nil),
     "streamProfileStack": .init(messageKey: "streamProfileStackTip", learnMoreURLKey: nil),
     "trackpadScrollAsWheelStack": .init(messageKey: "trackpadScrollAsWheelStackTip", learnMoreURLKey: nil),
+    "trackpadPinchZoomsStreamStack": .init(messageKey: "trackpadPinchZoomsStreamStackTip", learnMoreURLKey: nil),
 
     // Audio
     "redirectMicStack": .init(messageKey: "redirectMicStackTip", learnMoreURLKey: nil),
@@ -408,6 +409,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case globeAsEscape = "globeAsEscapeStack"
     case swapCommandControl = "swapCommandControlStack"
     case trackpadScrollAsWheel = "trackpadScrollAsWheelStack"
+    case trackpadPinchZoomsStream = "trackpadPinchZoomsStreamStack"
 
     // MARK: Audio
 
@@ -531,6 +533,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .globeAsEscape: return "Globe Key as Escape"
         case .swapCommandControl: return "Swap Cmd and Ctrl"
         case .trackpadScrollAsWheel: return "Trackpad Scroll as Mouse Wheel"
+        case .trackpadPinchZoomsStream: return "Trackpad Pinch Zooms Stream"
         case .audioOnPC: return "Play Audio on PC"
         case .localVolume: return "Local Volume"
         case .redirectMic: return "Redirect Mic"
@@ -1328,6 +1331,7 @@ final class SettingsItemRegistry: ObservableObject {
     let globeAsEscape = SettingsItemModel<Bool>(id: .globeAsEscape, value: false)
     let swapCommandControl = SettingsItemModel<Bool>(id: .swapCommandControl, value: false)
     let trackpadScrollAsWheel = SettingsItemModel<Bool>(id: .trackpadScrollAsWheel, value: false)
+    let trackpadPinchZoomsStream = SettingsItemModel<Bool>(id: .trackpadPinchZoomsStream, value: false)
     
     // MARK: Audio
 
@@ -1461,6 +1465,7 @@ final class SettingsItemRegistry: ObservableObject {
             globeAsEscape.objectWillChange,
             swapCommandControl.objectWillChange,
             trackpadScrollAsWheel.objectWillChange,
+            trackpadPinchZoomsStream.objectWillChange,
 
             // Audio
             audioOnPC.objectWillChange,
@@ -2018,6 +2023,7 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.globeAsEscape.value = snapshot.globeAsEscape
         itemRegistry.swapCommandControl.value = snapshot.swapCommandControl
         itemRegistry.trackpadScrollAsWheel.value = snapshot.trackpadScrollAsWheel
+        itemRegistry.trackpadPinchZoomsStream.value = snapshot.trackpadPinchZoomsStream
 #endif
 
         // MARK: Audio
@@ -3448,6 +3454,11 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             toggleItem(
                 \.trackpadScrollAsWheel,
+                isAvailable: PublicUtils.isIPad || PublicUtils.isRunningOnMacAsiPadApp,
+                hasInfo: true
+            ),
+            toggleItem(
+                \.trackpadPinchZoomsStream,
                 isAvailable: PublicUtils.isIPad || PublicUtils.isRunningOnMacAsiPadApp,
                 hasInfo: true
             )
@@ -5119,6 +5130,7 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.globeAsEscape = itemRegistry.globeAsEscape.value
         UserDefaults.standard.set(itemRegistry.swapCommandControl.value, forKey: SwapCommandControlDefaultsKey)
         UserDefaults.standard.set(itemRegistry.trackpadScrollAsWheel.value, forKey: TrackpadScrollAsWheelDefaultsKey)
+        UserDefaults.standard.set(itemRegistry.trackpadPinchZoomsStream.value, forKey: TrackpadPinchZoomsStreamDefaultsKey)
 
         // MARK: Audio
 

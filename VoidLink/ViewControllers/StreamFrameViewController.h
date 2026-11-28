@@ -54,6 +54,8 @@
 
 
 + (StreamFrameViewController *)sharedInstance;
+// Pans/zooms the stream's magnifier; pinchDelta / 240 is added to the zoom scale.
+- (void)magnifierMoveStreamViewWithTranslation:(CGVector)translation pinchDelta:(CGFloat)pinchDelta;
 
 #if !TARGET_OS_TV
 // Zero when this stream has no active orientation lock.
