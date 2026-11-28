@@ -1749,6 +1749,11 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 
 - (void)applicationDidBecomeActive:(NSNotification *)notification {
     [Connection resetSysAudioPlaybackCooldown];
+    // Let the audio session settle, then restart playback if it stalled while
+    // backgrounded or in picture-in-picture.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [Connection recoverSysAudioPlaybackIfStalled];
+    });
     appDidEnterBackgroundWithoutPip = false;
     PublicUtils.appDidEnterBackground = false;
     
