@@ -284,6 +284,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "externalDisplayModeStack": .init(messageKey: "externalDisplayModeStackTip", learnMoreURLKey: "externalDisplayModeStackDoc"),
     "globeAsEscapeStack": .init(messageKey: "globeAsEscapeStackTip", learnMoreURLKey: nil),
     "swapCommandControlStack": .init(messageKey: "swapCommandControlStackTip", learnMoreURLKey: nil),
+    "streamProfileStack": .init(messageKey: "streamProfileStackTip", learnMoreURLKey: nil),
     "trackpadScrollAsWheelStack": .init(messageKey: "trackpadScrollAsWheelStackTip", learnMoreURLKey: nil),
 
     // Audio
@@ -310,6 +311,8 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
 enum SettingsItemID: String, Hashable, Identifiable {
     // MARK: Video
 
+    case streamProfile = "streamProfileStack"
+    case streamProfileActions = "streamProfileActionsStack"
     case resolution = "resolutionSelectorStack"
     case customResolution = "customResolutionStack"
     case frameRate = "fpsStack"
@@ -449,6 +452,8 @@ enum SettingsItemID: String, Hashable, Identifiable {
 
     var titleKey: String {
         switch self {
+        case .streamProfile: return "Stream Profile"
+        case .streamProfileActions: return "Profiles"
         case .resolution: return "Resolution"
         case .customResolution: return "Custom Resolution"
         case .frameRate: return "Frame Rate"
@@ -1221,6 +1226,9 @@ private func settingsMaximumMicVolumeForCurrentDevice() -> Double {
 final class SettingsItemRegistry: ObservableObject {
     // MARK: Video
 
+    let streamProfile = SettingsItemModel<Int>(id: .streamProfile, value: 0)
+    // Momentary: tapping a segment runs an action; nothing stays selected.
+    let streamProfileActions = SettingsItemModel<Int>(id: .streamProfileActions, value: -1)
     let resolution = SettingsItemModel<Int>(id: .resolution, value: 0)
     let usesCustomResolution = SettingsItemModel<Bool>(id: .customResolution, value: false)
     let frameRate = SettingsItemModel<Int>(id: .frameRate, value: 60)
@@ -1362,6 +1370,7 @@ final class SettingsItemRegistry: ObservableObject {
     init() {
         [
             // Video
+            streamProfile.objectWillChange,
             resolution.objectWillChange,
             usesCustomResolution.objectWillChange,
             frameRate.objectWillChange,
@@ -1934,6 +1943,7 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.bitrateSliderPosition.value = Double(bitrateIndex)
         itemRegistry.codec.value = requestedCodec == 0 ? (supportsHEVC ? VideoCodec.hevc.rawValue : VideoCodec.h264.rawValue) : requestedCodec
         itemRegistry.hdr.value = snapshot.enableHdr
+        itemRegistry.streamProfile.value = StreamProfileManager.shared.selectionValue
         itemRegistry.yuv444.value = snapshot.enableYUV444
         itemRegistry.framePacing.value = snapshot.framePacingMode.intValue
         itemRegistry.streamDimensionScale.value = min(1, max(0, snapshot.streamDimensionScale.doubleValue))
@@ -2491,6 +2501,22 @@ final class SettingsSession: NSObject, ObservableObject {
 
     var videoSettingsCatalog: [SettingsItemDescriptor] {
         [
+            pickerItem(
+                \.streamProfile,
+                options: { $0.streamProfileOptions },
+                distribution: .proportionalToContent,
+                isVisible: { !$0.isStreaming },
+                hasInfo: true
+            ),
+            pickerItem(
+                \.streamProfileActions,
+                setValue: { session, _, newValue in
+                    session.runStreamProfileAction(newValue)
+                },
+                options: { $0.streamProfileActionOptions },
+                distribution: .equal,
+                isVisible: { !$0.isStreaming }
+            ),
             pickerItem(
                 \.resolution,
                 setValue: { session, model, newValue in
@@ -5023,6 +5049,7 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.bitrate = NSNumber(value: Int(itemRegistry.bitrate.value.rounded()))
         settings.preferredCodec = Int32(itemRegistry.codec.value)
         settings.enableHdr = itemRegistry.hdr.value
+        StreamProfileManager.shared.selectionValue = itemRegistry.streamProfile.value
         settings.enableYUV444 = itemRegistry.yuv444.value
         settings.framePacingMode = NSNumber(value: resolution.framePacingMode)
         settings.interpolationMaximumDimension = NSNumber(value: interpolationConfiguration.maximumDimension)
@@ -8254,5 +8281,212 @@ extension SettingsViewController {
             safeAreaLayoutFrame: view.safeAreaLayoutGuide.layoutFrame
         )
 #endif
+    }
+}
+
+// MARK: - Stream profiles
+
+@available(iOS 13.0, tvOS 13.0, *)
+extension SettingsSession {
+    var streamProfileOptions: [SettingsPickerOption<Int>] {
+        var options: [SettingsPickerOption<Int>] = [
+            .init(value: StreamProfileManager.selectionManual, title: "Manual".localized),
+            .init(value: StreamProfileManager.selectionAuto, title: "Auto".localized)
+        ]
+        for (index, profile) in StreamProfileManager.shared.profiles.enumerated() {
+            options.append(.init(value: StreamProfileManager.profileBase + index, title: profile.name))
+        }
+        return options
+    }
+
+    var streamProfileActionOptions: [SettingsPickerOption<Int>] {
+        [
+            .init(value: 0, title: "Save Current…".localized),
+            .init(value: 1, title: "Edit…".localized)
+        ]
+    }
+
+    fileprivate func runStreamProfileAction(_ action: Int) {
+        itemRegistry.streamProfileActions.value = -1
+        switch action {
+        case 0: promptNewStreamProfile()
+        case 1: chooseStreamProfileToEdit()
+        default: break
+        }
+    }
+
+    /// Re-reads the selection after profiles change, so the picker shows the new list.
+    private func refreshStreamProfilePicker() {
+        let manager = StreamProfileManager.shared
+        // A selection the user changed but hasn't saved yet stays, if still valid.
+        let current = itemRegistry.streamProfile.value
+        let valid = current < StreamProfileManager.profileBase
+            || current - StreamProfileManager.profileBase < manager.profiles.count
+        itemRegistry.streamProfile.value = valid ? current : StreamProfileManager.selectionManual
+    }
+
+    private func currentVideoSettingsProfile(named name: String) -> StreamProfile {
+        let dimensions = resolveVideoResolution().streamDimensions
+        return StreamProfileManager.shared.makeProfile(
+            name: name,
+            width: Int(dimensions.width),
+            height: Int(dimensions.height),
+            framerate: itemRegistry.frameRate.value,
+            bitrateKbps: Int(itemRegistry.bitrate.value.rounded()),
+            preferredCodec: Int32(itemRegistry.codec.value),
+            enableHdr: itemRegistry.hdr.value
+        )
+    }
+
+    private func presentStreamProfileAlert(_ alert: UIAlertController) {
+        guard let presenter = presentingController else { return }
+        presenter.present(alert, animated: true)
+    }
+
+    private func promptNewStreamProfile() {
+        let alert = UIAlertController(
+            title: "Save Current Settings as Profile".localized,
+            message: "Saves the resolution, frame rate, bitrate, codec and HDR settings below.".localized,
+            preferredStyle: .alert
+        )
+        alert.addTextField { field in
+            field.placeholder = "Name, e.g. Home Wi-Fi".localized
+            field.autocapitalizationType = .words
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        alert.addAction(UIAlertAction(title: "Next".localized, style: .default) { [weak self] _ in
+            guard let self else { return }
+            let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            var profile = self.currentVideoSettingsProfile(named: name.isEmpty ? "Profile".localized : name)
+            self.chooseNetworkRule(for: profile) { rule in
+                profile.network = rule
+                self.chooseLatencyRule(for: profile) { latency in
+                    profile.maxLatencyMs = latency
+                    StreamProfileManager.shared.add(profile)
+                    self.refreshStreamProfilePicker()
+                }
+            }
+        })
+        presentStreamProfileAlert(alert)
+    }
+
+    private func chooseNetworkRule(for profile: StreamProfile, completion: @escaping (StreamProfile.NetworkRule) -> Void) {
+        let alert = UIAlertController(
+            title: String(format: "When should Auto use \"%@\"?".localized, profile.name),
+            message: "Auto picks the highest-bitrate profile that fits the current connection.".localized,
+            preferredStyle: .alert
+        )
+        let choices: [(StreamProfile.NetworkRule, String)] = [
+            (.any, "Any Network".localized),
+            (.wifiOrWired, "Wi-Fi or Wired".localized),
+            (.cellular, "Cellular".localized)
+        ]
+        for (rule, title) in choices {
+            alert.addAction(UIAlertAction(title: title, style: .default) { _ in completion(rule) })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        presentStreamProfileAlert(alert)
+    }
+
+    private func chooseLatencyRule(for profile: StreamProfile, completion: @escaping (Int) -> Void) {
+        let alert = UIAlertController(
+            title: "Maximum Latency".localized,
+            message: "Auto skips this profile when the PC takes longer than this to answer.".localized,
+            preferredStyle: .alert
+        )
+        for ms in [0, 10, 20, 40, 80] {
+            let title = ms == 0 ? "Any Latency".localized : String(format: "Up to %d ms".localized, ms)
+            alert.addAction(UIAlertAction(title: title, style: .default) { _ in completion(ms) })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        presentStreamProfileAlert(alert)
+    }
+
+    private func chooseStreamProfileToEdit() {
+        let profiles = StreamProfileManager.shared.profiles
+        guard !profiles.isEmpty else {
+            let alert = UIAlertController(title: "No Profiles Yet".localized,
+                                          message: "Use Save Current… to save the settings below as a profile.".localized,
+                                          preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Reset Auto Learning".localized, style: .default) { _ in
+                StreamProfileManager.shared.resetLearning()
+            })
+            alert.addAction(UIAlertAction(title: "OK".localized, style: .default))
+            presentStreamProfileAlert(alert)
+            return
+        }
+        let alert = UIAlertController(title: "Edit Profile".localized, message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Reset Auto Learning".localized, style: .default) { _ in
+            StreamProfileManager.shared.resetLearning()
+        })
+        for profile in profiles {
+            alert.addAction(UIAlertAction(title: profile.name, style: .default) { [weak self] _ in
+                self?.editStreamProfile(profile)
+            })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        presentStreamProfileAlert(alert)
+    }
+
+    private func editStreamProfile(_ profile: StreamProfile) {
+        let manager = StreamProfileManager.shared
+        let alert = UIAlertController(title: profile.name, message: StreamProfileManager.summary(profile), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Update to Current Settings".localized, style: .default) { [weak self] _ in
+            guard let self else { return }
+            var updated = self.currentVideoSettingsProfile(named: profile.name)
+            updated.id = profile.id
+            updated.network = profile.network
+            updated.maxLatencyMs = profile.maxLatencyMs
+            manager.update(updated)
+            self.refreshStreamProfilePicker()
+        })
+        alert.addAction(UIAlertAction(title: "Change Auto Rules".localized, style: .default) { [weak self] _ in
+            guard let self else { return }
+            var updated = profile
+            self.chooseNetworkRule(for: profile) { rule in
+                updated.network = rule
+                self.chooseLatencyRule(for: profile) { latency in
+                    updated.maxLatencyMs = latency
+                    manager.update(updated)
+                    self.refreshStreamProfilePicker()
+                }
+            }
+        })
+        alert.addAction(UIAlertAction(title: "Rename".localized, style: .default) { [weak self] _ in
+            self?.renameStreamProfile(profile)
+        })
+        alert.addAction(UIAlertAction(title: "Delete".localized, style: .destructive) { [weak self] _ in
+            guard let self else { return }
+            // The picker value is a list position: keep it on the same profile.
+            let deletedIndex = manager.profiles.firstIndex { $0.id == profile.id } ?? -1
+            let selected = self.itemRegistry.streamProfile.value - StreamProfileManager.profileBase
+            manager.delete(id: profile.id)
+            if selected == deletedIndex {
+                self.itemRegistry.streamProfile.value = StreamProfileManager.selectionManual
+            } else if deletedIndex >= 0 && selected > deletedIndex {
+                self.itemRegistry.streamProfile.value -= 1
+            }
+            self.refreshStreamProfilePicker()
+        })
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        presentStreamProfileAlert(alert)
+    }
+
+    private func renameStreamProfile(_ profile: StreamProfile) {
+        let alert = UIAlertController(title: "Rename Profile".localized, message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = profile.name
+            field.autocapitalizationType = .words
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        alert.addAction(UIAlertAction(title: "Save".localized, style: .default) { [weak self] _ in
+            let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            guard !name.isEmpty else { return }
+            var updated = profile
+            updated.name = name
+            StreamProfileManager.shared.update(updated)
+            self?.refreshStreamProfilePicker()
+        })
+        presentStreamProfileAlert(alert)
     }
 }

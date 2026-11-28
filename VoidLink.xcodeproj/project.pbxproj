@@ -284,6 +284,8 @@
 		FB89462D19F646E200339C8A /* MDNSManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FB89461219F646E200339C8A /* MDNSManager.m */; };
 		FB89462E19F646E200339C8A /* PairManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FB89461419F646E200339C8A /* PairManager.m */; };
 		FB89462F19F646E200339C8A /* Connection.m in Sources */ = {isa = PBXBuildFile; fileRef = FB89461719F646E200339C8A /* Connection.m */; };
+		C0DE5A1E2F80000100000042 /* StreamProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000041 /* StreamProfiles.swift */; };
+		C0DE5A1E2F80000100000043 /* StreamProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000041 /* StreamProfiles.swift */; };
 		FB89463019F646E200339C8A /* StreamConfiguration.m in Sources */ = {isa = PBXBuildFile; fileRef = FB89461919F646E200339C8A /* StreamConfiguration.m */; };
 		FB89463119F646E200339C8A /* StreamManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FB89461B19F646E200339C8A /* StreamManager.m */; };
 		FB89463219F646E200339C8A /* VideoDecoderRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = FB89461D19F646E200339C8A /* VideoDecoderRenderer.m */; };
@@ -578,6 +580,7 @@
 		FB89461419F646E200339C8A /* PairManager.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PairManager.m; sourceTree = "<group>"; };
 		FB89461619F646E200339C8A /* Connection.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Connection.h; sourceTree = "<group>"; };
 		FB89461719F646E200339C8A /* Connection.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = Connection.m; sourceTree = "<group>"; };
+		C0DE5A1E2F80000100000041 /* StreamProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamProfiles.swift; sourceTree = "<group>"; };
 		FB89461819F646E200339C8A /* StreamConfiguration.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = StreamConfiguration.h; sourceTree = "<group>"; };
 		FB89461919F646E200339C8A /* StreamConfiguration.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = StreamConfiguration.m; sourceTree = "<group>"; };
 		FB89461A19F646E200339C8A /* StreamManager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = StreamManager.h; sourceTree = "<group>"; };
@@ -1059,6 +1062,7 @@
 			children = (
 				FB89461619F646E200339C8A /* Connection.h */,
 				FB89461719F646E200339C8A /* Connection.m */,
+				C0DE5A1E2F80000100000041 /* StreamProfiles.swift */,
 				FB89461819F646E200339C8A /* StreamConfiguration.h */,
 				FB89461919F646E200339C8A /* StreamConfiguration.m */,
 				FB89461A19F646E200339C8A /* StreamManager.h */,
@@ -1467,6 +1471,7 @@
 				A70100000000000000000013 /* UIAppView.swift in Sources */,
 				A70100000000000000000014 /* GamepadNavigationIllustrationHud.swift in Sources */,
 				A70100000000000000000015 /* Connection.m in Sources */,
+				C0DE5A1E2F80000100000042 /* StreamProfiles.swift in Sources */,
 				A70100000000000000000016 /* AppAssetRetriever.m in Sources */,
 				A70100000000000000000017 /* OrientationHelper.swift in Sources */,
 				A70100000000000000000018 /* WakeOnLanManager.m in Sources */,
@@ -1595,6 +1600,7 @@
 				2A7113FF2F5A6C65001D852D /* UIAppView.swift in Sources */,
 				2A7114012F5A6C65001D852D /* GamepadNavigationIllustrationHud.swift in Sources */,
 				FB89462F19F646E200339C8A /* Connection.m in Sources */,
+				C0DE5A1E2F80000100000043 /* StreamProfiles.swift in Sources */,
 				FB9AFD321A7D867C00872C98 /* AppAssetRetriever.m in Sources */,
 				843E93BE2C41528700B1651F /* OrientationHelper.swift in Sources */,
 				FB4678FF1A565DAC00377732 /* WakeOnLanManager.m in Sources */,
