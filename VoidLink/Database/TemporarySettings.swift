@@ -21,6 +21,8 @@ let PortraitStreamOffsetDefaultsKey = "portraitStreamVerticalOffset"
 let SwapCommandControlDefaultsKey = "swapCommandControl"
 // Physical trackpad: send two-finger scroll as mouse wheel even when the host takes touchpad frames.
 let TrackpadScrollAsWheelDefaultsKey = "trackpadScrollAsWheel"
+// Physical trackpad: pinch zooms the stream locally instead of going to the host.
+let TrackpadPinchZoomsStreamDefaultsKey = "trackpadPinchZoomsStream"
 
 // Keep raw values stable for existing persisted codec preferences.
 @objc enum TemporarySettingsCodecPreference: Int {
@@ -127,6 +129,7 @@ class TemporarySettings: NSObject {
     var globeAsEscape: Bool = false
     var swapCommandControl: Bool = false
     var trackpadScrollAsWheel: Bool = false
+    var trackpadPinchZoomsStream: Bool = false
 
     // MARK: Audio
 
@@ -275,6 +278,7 @@ class TemporarySettings: NSObject {
         globeAsEscape = settings.globeAsEscape
         swapCommandControl = UserDefaults.standard.bool(forKey: SwapCommandControlDefaultsKey)
         trackpadScrollAsWheel = UserDefaults.standard.bool(forKey: TrackpadScrollAsWheelDefaultsKey)
+        trackpadPinchZoomsStream = UserDefaults.standard.bool(forKey: TrackpadPinchZoomsStreamDefaultsKey)
 #endif
 
         // MARK: Audio

@@ -40,6 +40,13 @@ import UIKit
     /// Off when the user prefers mouse-wheel scrolling; checked with the host's flags at each gesture.
     @objc var enabled = true
 
+    /// When set, a trackpad pinch zooms the stream locally instead of going to the host.
+    @objc var pinchZoomsStream = false
+    /// Zooms the stream by an additive zoom-scale step (set by StreamView).
+    @objc var zoomHandler: ((CGFloat) -> Void)?
+    private var zoomPinching = false
+    private var lastZoomPinchScale: CGFloat = 1
+
     @objc init(view: UIView) {
         self.view = view
         super.init()
@@ -100,6 +107,10 @@ import UIKit
     // MARK: - Pinch and rotate
 
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        if zoomPinching || (pinchZoomsStream && !pinching) {
+            handleZoomPinch(gesture)
+            return
+        }
         switch gesture.state {
         case .began, .changed:
             guard pinching || isActive else { return }
@@ -111,6 +122,22 @@ import UIKit
             pinching = false
         }
         update()
+    }
+
+    // Local zoom: feed the change in pinch scale to the stream's magnifier.
+    private func handleZoomPinch(_ gesture: UIPinchGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            zoomPinching = true
+            lastZoomPinchScale = gesture.scale
+        case .changed:
+            let step = gesture.scale - lastZoomPinchScale
+            lastZoomPinchScale = gesture.scale
+            zoomHandler?(step)
+        default:
+            zoomPinching = false
+            lastZoomPinchScale = 1
+        }
     }
 
     @objc private func handleRotation(_ gesture: UIRotationGestureRecognizer) {
@@ -127,7 +154,8 @@ import UIKit
 
     // Don't claim trackpad pinches/rotations unless they go to the host.
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        isActive
+        if gestureRecognizer === pinchRecognizer && pinchZoomsStream { return zoomHandler != nil }
+        return isActive
     }
 
     // Pinch, rotate and two-finger scroll can happen together on a trackpad.
@@ -138,9 +166,9 @@ import UIKit
                 && other.allowedTouchTypes.contains(NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)))
     }
 
-    // While forwarding, a trackpad pinch goes to the host, not to the stream's
-    // zooming scroll view. When inactive this recognizer fails at once, so the
-    // scroll view zooms as before.
+    // While forwarding (or zooming through the magnifier), a trackpad pinch is
+    // handled here, not by the stream's zooming scroll view. When this
+    // recognizer can't begin it fails at once, so the scroll view zooms as before.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
         gestureRecognizer === pinchRecognizer && other is UIPinchGestureRecognizer && other.view is UIScrollView
