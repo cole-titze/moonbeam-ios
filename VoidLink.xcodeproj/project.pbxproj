@@ -1888,7 +1888,7 @@
 					"$(PROJECT_DIR)/VoidLink/Database",
 				);
 				INFOPLIST_FILE = "VoidLink TV/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Moonbeam;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(MOONBEAM_DISPLAY_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1961,7 +1961,7 @@
 					"$(PROJECT_DIR)/VoidLink/Database",
 				);
 				INFOPLIST_FILE = "VoidLink TV/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Moonbeam;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(MOONBEAM_DISPLAY_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2147,7 +2147,7 @@
 					"$(PROJECT_DIR)/Limelight/Database",
 				);
 				INFOPLIST_FILE = "VoidLink/Limelight-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Moonbeam;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(MOONBEAM_DISPLAY_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2175,7 +2175,7 @@
 				MARKETING_VERSION = 0.0.1;
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a";
 				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.half-built.moonbeam";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.half-built.moonbeam$(MOONBEAM_BUNDLE_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -2218,7 +2218,7 @@
 					"$(PROJECT_DIR)/Limelight/Database",
 				);
 				INFOPLIST_FILE = "VoidLink/Limelight-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Moonbeam;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(MOONBEAM_DISPLAY_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2246,7 +2246,7 @@
 				MARKETING_VERSION = 0.0.1;
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a";
 				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.half-built.moonbeam";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.half-built.moonbeam$(MOONBEAM_BUNDLE_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
 				SKIP_INSTALL = NO;

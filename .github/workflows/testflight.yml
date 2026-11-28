@@ -1,0 +1,121 @@
+name: TestFlight
+
+# Builds the iOS app and uploads it to TestFlight.
+# - push to dev  -> "Moonbeam Dev" (com.half-built.moonbeam.dev)
+# - push to main -> "Moonbeam"     (com.half-built.moonbeam)
+# - manual run   -> variant of the branch it runs on
+#
+# Off until the repo variable TESTFLIGHT_ENABLED is "true". Needs:
+#   secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (App Store Connect API
+#            key, Admin role, the .p8 file's full text)
+#   variables: APPLE_TEAM_ID, TESTFLIGHT_ENABLED
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+  workflow_dispatch:
+
+# Queue uploads per branch; never cancel one partway.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Upload to TestFlight
+    if: vars.TESTFLIGHT_ENABLED == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # TestFlight builds must use the iOS 27.x SDK or newer (e.g. so the app
+      # fills the iPhone Duo's inner display).
+      - name: Xcode version
+        run: |
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          if [ "${sdk%%.*}" -lt 27 ]; then echo "::error::iOS SDK $sdk is older than 27"; exit 1; fi
+
+      # The Metal video renderer's shaders need Xcode's optional Metal Toolchain
+      - name: Install Metal Toolchain
+        run: |
+          if xcrun -f metal >/dev/null 2>&1; then echo "already installed"; exit 0; fi
+          xcodebuild -downloadComponent MetalToolchain
+
+      - name: Pick variant
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            echo "BUNDLE_SUFFIX=" >> "$GITHUB_ENV"
+            echo "DISPLAY_NAME=Moonbeam" >> "$GITHUB_ENV"
+          else
+            echo "BUNDLE_SUFFIX=.dev" >> "$GITHUB_ENV"
+            echo "DISPLAY_NAME=Moonbeam Dev" >> "$GITHUB_ENV"
+          fi
+
+      - name: Write API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Archive
+        env:
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild -project VoidLink.xcodeproj -scheme VoidLink -configuration Release \
+            -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/Moonbeam.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            MOONBEAM_BUNDLE_SUFFIX="$BUNDLE_SUFFIX" \
+            MOONBEAM_DISPLAY_NAME="$DISPLAY_NAME" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            archive
+
+      - name: Upload
+        env:
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Moonbeam.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
