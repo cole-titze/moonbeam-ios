@@ -1,0 +1,6 @@
+// Project-wide signing settings.
+// Your Apple Developer Team ID goes in Config/Local.xcconfig (gitignored),
+// so it never ends up in the repo. Copy Local.xcconfig.example to start.
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

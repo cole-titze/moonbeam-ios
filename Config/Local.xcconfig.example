@@ -1,0 +1,6 @@
+// Copy to Config/Local.xcconfig (gitignored) and fill in your Team ID.
+// To find it: pick your Team in Xcode (Signing & Capabilities), run
+// `git diff VoidLink.xcodeproj/project.pbxproj` to read the
+// DEVELOPMENT_TEAM value Xcode added, put it here, then revert the
+// project file: `git checkout -- VoidLink.xcodeproj/project.pbxproj`.
+DEVELOPMENT_TEAM = XXXXXXXXXX
