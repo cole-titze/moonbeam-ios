@@ -23,11 +23,17 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
           PR: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           count=$(gh api graphql \
             -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){closingIssuesReferences(first:10){totalCount nodes{number}}}}}' \
             -f owner="$OWNER" -f repo="$REPO" -F pr="$PR" \
             --jq '.data.repository.pullRequest.closingIssuesReferences.totalCount')
+          # GitHub only links "Closes #N" for PRs into the default branch, so
+          # for PRs into dev, read the keyword from the description instead.
+          if [ "$count" -eq 0 ] && printf '%s' "$PR_BODY" | grep -qiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+'; then
+            count=$(printf '%s' "$PR_BODY" | grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' | wc -l | tr -d ' ')
+          fi
           if [ "$count" -gt 0 ]; then
             echo "PR closes $count issue(s)."
           else
