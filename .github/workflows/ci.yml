@@ -46,7 +46,7 @@ jobs:
     needs: check
     if: needs.check.outputs.skip != 'true'
     name: Build (${{ matrix.platform }} ${{ matrix.configuration }})
-    runs-on: macos-latest
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
