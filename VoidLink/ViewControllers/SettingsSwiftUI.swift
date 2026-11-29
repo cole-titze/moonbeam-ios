@@ -284,6 +284,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "externalDisplayModeStack": .init(messageKey: "externalDisplayModeStackTip", learnMoreURLKey: "externalDisplayModeStackDoc"),
     "globeAsEscapeStack": .init(messageKey: "globeAsEscapeStackTip", learnMoreURLKey: nil),
     "colorThemeStack": .init(messageKey: "colorThemeStackTip", learnMoreURLKey: nil),
+    "matchAppIconStack": .init(messageKey: "matchAppIconStackTip", learnMoreURLKey: nil),
     "swapCommandControlStack": .init(messageKey: "swapCommandControlStackTip", learnMoreURLKey: nil),
     "streamProfileStack": .init(messageKey: "streamProfileStackTip", learnMoreURLKey: nil),
     "trackpadScrollAsWheelStack": .init(messageKey: "trackpadScrollAsWheelStackTip", learnMoreURLKey: nil),
@@ -433,6 +434,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case appTheme = "appThemeStack"
     case colorTheme = "colorThemeStack"
     case colorThemeAnimations = "colorThemeAnimationsStack"
+    case matchAppIcon = "matchAppIconStack"
     case optimizeGames = "optimizeGamesStack"
     case multiController = "multiControllerStack"
 
@@ -553,6 +555,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .appTheme: return "Theme"
         case .colorTheme: return "Color Theme"
         case .colorThemeAnimations: return "Theme Animations"
+        case .matchAppIcon: return "Match App Icon to Theme"
         case .optimizeGames: return "Optimize Game Settings"
         case .multiController: return "Multi-Controller Mode"
         case .softKeyboardToolbar: return "Soft Keyboard Toolbar"
@@ -1359,6 +1362,7 @@ final class SettingsItemRegistry: ObservableObject {
     let appTheme = SettingsItemModel<Int>(id: .appTheme, value: UIUserInterfaceStyle.light.rawValue)
     let colorTheme = SettingsItemModel<Int>(id: .colorTheme, value: 0)
     let colorThemeAnimations = SettingsItemModel<Bool>(id: .colorThemeAnimations, value: true)
+    let matchAppIcon = SettingsItemModel<Bool>(id: .matchAppIcon, value: true)
     let optimizeGames = SettingsItemModel<Bool>(id: .optimizeGames, value:true)
     let multiController = SettingsItemModel<Bool>(id: .multiController, value: true)
     let softKeyboardToolbar = SettingsItemModel<Bool>(id: .softKeyboardToolbar, value: true)
@@ -1493,6 +1497,7 @@ final class SettingsItemRegistry: ObservableObject {
             appTheme.objectWillChange,
             colorTheme.objectWillChange,
             colorThemeAnimations.objectWillChange,
+            matchAppIcon.objectWillChange,
             optimizeGames.objectWillChange,
             multiController.objectWillChange,
             softKeyboardToolbar.objectWillChange,
@@ -2060,6 +2065,7 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.appTheme.value = snapshot.appTheme.intValue
         itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
         itemRegistry.colorThemeAnimations.value = ColorThemeManager.animationsEnabled
+        itemRegistry.matchAppIcon.value = ColorThemeManager.matchAppIcon
         itemRegistry.optimizeGames.value = snapshot.optimizeGames
         itemRegistry.multiController.value = snapshot.multiController
 #if !os(tvOS)
@@ -3732,6 +3738,16 @@ final class SettingsSession: NSObject, ObservableObject {
                     ColorThemeManager.animationsEnabled = newValue
                 },
                 isVisible: { $0.itemRegistry.colorTheme.value != 0 }
+            ),
+            toggleItem(
+                \.matchAppIcon,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    ColorThemeManager.matchAppIcon = newValue
+                },
+                isAvailable: !PublicUtils.isTVOS,
+                isVisible: { $0.itemRegistry.colorTheme.value != 0 },
+                hasInfo: true
             ),
             toggleItem(
                 \.optimizeGames,

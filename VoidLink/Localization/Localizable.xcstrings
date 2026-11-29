@@ -11917,6 +11917,17 @@
         }
       }
     },
+    "matchAppIconStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The home-screen icon switches to the theme's color. iOS shows a short \"You have changed the icon\" message each time it switches, including when Auto Holidays changes the theme. Moonbeam Dev keeps its DEV icon."
+          }
+        }
+      }
+    },
     "colorThemeStackTip" : {
       "extractionState" : "manual",
       "localizations" : {

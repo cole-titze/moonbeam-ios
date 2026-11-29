@@ -2341,6 +2341,7 @@ static ThemeEffectsView* themeEffectsView;
     TemporarySettings* tempSettings = [dataMan getSettings];
     [ThemeManager setUserInterfaceStyle:tempSettings.appTheme.intValue];
     [ColorThemeManager applyWindowTint];
+    [ColorThemeManager startObservingAppActivation];
     
     self.settingsExpandedInStreamView = false; // init this flag
     self.revealViewController.isStreaming = false; //init this flag for rvlVC
@@ -2811,6 +2812,8 @@ static ThemeEffectsView* themeEffectsView;
     
     [self updateTheme];
     [self showThemeEffects:YES];
+    // Auto Holidays can change the theme between launches; keep the icon in step.
+    [ColorThemeManager applyAppIcon];
 }
 
 - (void)viewDidDisappear:(BOOL)animated

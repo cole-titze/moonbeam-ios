@@ -37,6 +37,28 @@ import UIKit
     static let holidays: [ColorTheme] = [.newYear, .valentines, .stPatricks, .easter, .fourthOfJuly,
                                           .halloween, .thanksgiving, .christmas, .winter]
 
+    /// Alternate app icon for this theme (VoidLink/AppIcons/Moonbeam-<suffix>.icon).
+    var appIconSuffix: String? {
+        switch self {
+        case .standard, .autoHolidays: return nil
+        case .ocean: return "Ocean"
+        case .forest: return "Forest"
+        case .sunset: return "Sunset"
+        case .grape: return "Grape"
+        case .rose: return "Rose"
+        case .midnight: return "Midnight"
+        case .newYear: return "NewYear"
+        case .valentines: return "Valentines"
+        case .stPatricks: return "StPatricks"
+        case .easter: return "Easter"
+        case .fourthOfJuly: return "FourthOfJuly"
+        case .halloween: return "Halloween"
+        case .thanksgiving: return "Thanksgiving"
+        case .christmas: return "Christmas"
+        case .winter: return "Winter"
+        }
+    }
+
     var name: String {
         switch self {
         case .standard: return "Default".localized
@@ -83,6 +105,7 @@ private func rgb(_ hex: UInt32) -> UIColor {
 class ColorThemeManager: NSObject {
     private static let themeKey = "colorTheme"
     private static let animationsKey = "colorThemeAnimations"
+    private static let matchAppIconKey = "matchAppIconToTheme"
 
     /// The original accent (#0A84FF-ish) used by the default theme.
     static let defaultAccent = UIColor(red: 0.0, green: 0.48, blue: 1.0, alpha: 1.0)
@@ -102,6 +125,47 @@ class ColorThemeManager: NSObject {
             UserDefaults.standard.set(newValue, forKey: animationsKey)
             themeDidChange()
         }
+    }
+
+    /// Whether the home-screen icon follows the theme (on by default).
+    static var matchAppIcon: Bool {
+        get { UserDefaults.standard.object(forKey: matchAppIconKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: matchAppIconKey)
+            applyAppIcon()
+        }
+    }
+
+    private static var observingActivation = false
+
+    /// Re-checks the icon whenever the app becomes active (switching only works
+    /// while active, and Auto Holidays can change the theme between launches).
+    static func startObservingAppActivation() {
+#if os(iOS)
+        guard !observingActivation else { return }
+        observingActivation = true
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                                               object: nil, queue: .main) { _ in applyAppIcon() }
+#endif
+    }
+
+    /// Switches the home-screen icon to match the active theme. iOS shows its
+    /// own "You have changed the icon" alert, so only switch when it differs.
+    /// The Dev app keeps its DEV-badged icon.
+    static func applyAppIcon() {
+#if os(iOS)
+        let apply = {
+            let app = UIApplication.shared
+            guard app.supportsAlternateIcons, app.applicationState == .active,
+                  !(Bundle.main.bundleIdentifier ?? "").hasSuffix(".dev") else { return }
+            let wanted = matchAppIcon ? activeTheme.appIconSuffix.map { "Moonbeam-" + $0 } : nil
+            guard app.alternateIconName != wanted else { return }
+            app.setAlternateIconName(wanted) { error in
+                if let error { NSLog("App icon change failed: \(error.localizedDescription)") }
+            }
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+#endif
     }
 
     /// The theme in effect now (resolves Auto to today's holiday, or Default).
@@ -125,6 +189,7 @@ class ColorThemeManager: NSObject {
     static func themeDidChange() {
         let apply = {
             applyWindowTint()
+            applyAppIcon()
             NotificationCenter.default.post(name: Notification.Name(ThemeManager.ThemeDidChangeNotification), object: nil)
         }
         if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
