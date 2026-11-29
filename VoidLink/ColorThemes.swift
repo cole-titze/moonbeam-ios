@@ -301,7 +301,7 @@ class ColorThemeManager: NSObject {
     private func updateEmitterGeometry() {
         guard let effect = currentEffect else { return }
         switch effect {
-        case .sparks, .embers:
+        case .embers:
             // Rise from the bottom edge.
             emitter.emitterPosition = CGPoint(x: bounds.midX, y: bounds.maxY + 10)
             emitter.emitterSize = CGSize(width: bounds.width, height: 1)
@@ -355,13 +355,15 @@ class ColorThemeManager: NSObject {
                 cell.spin = 0.8; cell.spinRange = 2
                 cell.scale = 0.6; cell.scaleRange = 0.3
             case .sparks:
-                cell.birthRate = 6 / perColor
-                cell.lifetime = 6
-                cell.velocity = 180; cell.velocityRange = 80
-                cell.yAcceleration = 60
-                cell.emissionLongitude = -.pi / 2; cell.emissionRange = .pi / 10
+                // Red, white and blue stars drifting down, twinkling as they spin
+                cell.birthRate = 5 / perColor
+                cell.lifetime = 16
+                cell.velocity = 45; cell.velocityRange = 20
+                cell.yAcceleration = 5
+                cell.emissionLongitude = .pi; cell.emissionRange = .pi / 6
+                cell.spin = 0.6; cell.spinRange = 1.5
                 cell.scale = 0.45; cell.scaleRange = 0.25
-                cell.alphaSpeed = -0.2
+                cell.alphaRange = 0.4
             case .embers:
                 cell.birthRate = 5 / perColor
                 cell.lifetime = 20
