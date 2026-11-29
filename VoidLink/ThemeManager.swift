@@ -186,6 +186,11 @@ class ThemeManager: NSObject {
     }
     
     @objc static var hostViewBackgroundColor: UIColor {
+        // The color theme tints the main screens' background (unchanged for Default).
+        return ColorThemeManager.tintedBackground(baseHostViewBackgroundColor, dark: userInterfaceStyle() != .light)
+    }
+
+    private static var baseHostViewBackgroundColor: UIColor {
         _ = setPublicUIStyle()
         
         switch userInterfaceStyle() {
@@ -363,12 +368,8 @@ class ThemeManager: NSObject {
     }
     
     @objc static var appPrimaryColor: UIColor {
-        return UIColor(
-            red: 0.0,
-            green: 0.48,
-            blue: 1.0,
-            alpha: 1.0
-        ) // #0A84FF
+        // The color theme's accent; the Default theme keeps #0A84FF.
+        return ColorThemeManager.accentColor
     }
     
     @objc static var appSecondaryColor: UIColor {

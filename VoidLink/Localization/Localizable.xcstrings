@@ -11917,6 +11917,17 @@
         }
       }
     },
+    "colorThemeStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes the accent color and tints the home screens. Choose a color or a holiday theme; holiday themes add a light animation (snow, leaves, hearts, confetti...) on the home screens, never while streaming. Auto Holidays switches to the matching holiday theme around each holiday and uses Default the rest of the year. Animations follow Reduce Motion."
+          }
+        }
+      }
+    },
     "globeAsEscapeStackTip" : {
       "extractionState" : "manual",
       "localizations" : {
