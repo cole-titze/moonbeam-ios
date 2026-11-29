@@ -8,6 +8,7 @@ VOIDLINK_SCHEME_com_voidlinkextreme_tvOS = voidlikex
 VOIDLINK_SCHEME_com_voidlink_tf_tvOS = voidlinktf
 VOIDLINK_SCHEME_com_voidlink_tf_debug10_tvOS = voidlinktf2
 VOIDLINK_SCHEME_com_half_built_moonbeam = moonbeam
+VOIDLINK_SCHEME_com_half_built_moonbeam_dev = moonbeamdev
 VOIDLINK_SCHEME_com_half_built_moonbeam_tv = moonbeam
 VOIDLINK_DEEPLINK_SCHEME = $(VOIDLINK_SCHEME_$(PRODUCT_BUNDLE_IDENTIFIER:identifier):default=voidlinkwild)
 

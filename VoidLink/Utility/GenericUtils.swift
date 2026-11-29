@@ -1093,4 +1093,5 @@ import UIKit
     
         
     @objc public static var globeAsEscape: Bool = false
+    @objc public static var swapCommandControl: Bool = false
 }

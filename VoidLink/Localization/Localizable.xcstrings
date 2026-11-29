@@ -11873,6 +11873,72 @@
         }
       }
     },
+    "streamProfileStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manual streams with the settings below. A saved profile replaces the resolution, frame rate, bitrate, codec and HDR settings. Auto picks the highest-bitrate profile whose rules fit: connection type (Wi-Fi/wired or cellular) and the PC's response time, measured when you open its app list. If a stream keeps reporting a poor connection, Auto starts lower on that kind of network for a week."
+          }
+        }
+      }
+    },
+    "trackpadPinchZoomsStreamStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A trackpad pinch magnifies the stream on this device instead of being sent to the PC as a touchpad pinch. Two-finger scroll and rotate still go to the PC when it supports touchpad input."
+          }
+        }
+      }
+    },
+    "trackpadScrollAsWheelStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the host supports touchpad input, a trackpad's two-finger scroll, pinch and rotate are sent as real touchpad gestures. Turn this on to send scrolling as a mouse wheel instead (pinch and rotate are then not sent)."
+          }
+        }
+      }
+    },
+    "swapCommandControlStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends Cmd as Ctrl and Ctrl as Cmd (the Windows key) from a hardware keyboard, so Cmd+C and Cmd+V copy and paste on a Windows PC. If you already swapped these keys in iPadOS Settings › General › Keyboard › Hardware Keyboard › Modifier Keys, this may swap them back."
+          }
+        }
+      }
+    },
+    "matchAppIconStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The home-screen icon switches to the theme's color. iOS shows a short \"You have changed the icon\" message each time it switches, including when Auto Holidays changes the theme. Moonbeam Dev keeps its DEV icon."
+          }
+        }
+      }
+    },
+    "colorThemeStackTip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes the accent color and tints the home screens. Choose a color or a holiday theme; holiday themes add a light animation (snow, leaves, hearts, confetti...) on the home screens, never while streaming. Auto Holidays switches to the matching holiday theme around each holiday and uses Default the rest of the year. Animations follow Reduce Motion."
+          }
+        }
+      }
+    },
     "globeAsEscapeStackTip" : {
       "extractionState" : "manual",
       "localizations" : {

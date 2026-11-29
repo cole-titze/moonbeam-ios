@@ -70,6 +70,10 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
     float lastMouseX;
     float lastMouseY;
     CGPoint lastScrollTranslation;
+    CGPoint preKeyboardLiftOrigin; // stream view origin before lifting it above the keyboard
+#if !TARGET_OS_TV
+    PhysicalTrackpadForwarder* trackpadForwarder API_AVAILABLE(ios(13.4)); // trackpad gestures -> host touchpad frames
+#endif
     
     // Citrix X1 mouse support
     X1Mouse* x1mouse;
@@ -262,6 +266,16 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
         continuousMouseWheelRecognizer.allowedScrollTypesMask = UIScrollTypeMaskContinuous;
         continuousMouseWheelRecognizer.allowedTouchTypes = @[@(UITouchTypeIndirectPointer)];
         [self addGestureRecognizer:continuousMouseWheelRecognizer];
+        
+        // Setup runs again after settings change; add the trackpad recognizers once.
+        if (!trackpadForwarder) trackpadForwarder = [[PhysicalTrackpadForwarder alloc] initWithView:self];
+        trackpadForwarder.enabled = !settings.trackpadScrollAsWheel;
+        trackpadForwarder.pinchZoomsStream = settings.trackpadPinchZoomsStream;
+        __weak StreamView* weakSelf = self;
+        trackpadForwarder.zoomHandler = ^(CGFloat step) {
+            // The magnifier adds pinchDelta / 240 to the zoom scale.
+            [weakSelf.streamFrameVC magnifierMoveStreamViewWithTranslation:CGVectorMake(0, 0) pinchDelta:step * 240.0];
+        };
         
         isPencilHovering = false;
     }
@@ -473,6 +487,7 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
         HeightViewLiftedTo = totalKeyboardHeight - keyboardToggleRecognizer.lowestTouchPointHeight + [PublicUtils screenForView:self].bounds.size.height * (useDesignatedKeyboardHeight ? 0.1 : 0.15); // lift the StreamView to the height of lowest touch point of multi-finger tap gesture, while reserving the view of 1/10 screen height for remote typing.
         if(HeightViewLiftedTo < 0) HeightViewLiftedTo = 0;  // set HeightViewLiftedTo to 0 if it is high enough and not going to be covered by keyboard.
         CGRect liftedStreamFrame = self.frame;
+        preKeyboardLiftOrigin = liftedStreamFrame.origin;
         liftedStreamFrame.origin.y -= HeightViewLiftedTo;
         self.frame = liftedStreamFrame;
         
@@ -568,7 +583,12 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
         [RelativeTouchGestureHandler updateKeyboardOcclusion:0];
     }
     else if(isInputingText){
-        self.frame = _originalFrame;
+        // Put the view back where it was before the lift, keeping its current
+        // (possibly zoomed) size. Restoring the unzoomed start-of-stream frame
+        // here broke touch mapping and zoom while zoomed in.
+        CGRect restoredFrame = self.frame;
+        restoredFrame.origin = preKeyboardLiftOrigin;
+        self.frame = restoredFrame;
         
         // Also restore Metal video view if using Metal rendering backend
         [self liftMetalVideoViewIfNeeded:0];
@@ -1831,6 +1851,10 @@ static CGFloat previousRollAngle = 0;
 }
 
 - (void)mouseWheelMovedContinuous:(UIPanGestureRecognizer *)gesture {
+    // Hosts that take touchpad frames get two-finger scroll as a real touchpad gesture.
+    if (@available(iOS 13.4, *)) {
+        if (trackpadForwarder && [trackpadForwarder handleScroll:gesture]) return;
+    }
     switch (gesture.state) {
         case UIGestureRecognizerStateBegan:
         case UIGestureRecognizerStateChanged:
@@ -2175,6 +2199,12 @@ static CGFloat previousRollAngle = 0;
 
 - (BOOL)isMultipleTouchEnabled {
     return YES;
+}
+
+// Three-finger pinches/swipes are used for zooming the stream (Single Point with
+// passthrough on); don't let iPadOS treat them as copy/paste/undo gestures.
+- (UIEditingInteractionConfiguration)editingInteractionConfiguration {
+    return UIEditingInteractionConfigurationNone;
 }
 
 #endif

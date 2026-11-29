@@ -153,7 +153,7 @@ public struct AboutView: View {
                     }
                 }
                 .padding()
-                .background(Color.blue.opacity(1))
+                .background(Color(ThemeManager.appPrimaryColor))
                 .foregroundColor(.white)
                 .frame(height: 46)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -168,7 +168,7 @@ public struct AboutView: View {
             aboutVC.dismiss(animated:true)
         }
         .padding()
-        .background(Color.blue)
+        .background(Color(ThemeManager.appPrimaryColor))
         .foregroundColor(.white)
         .frame(height: 46)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -183,7 +183,7 @@ public struct AboutView: View {
             }
         }
         .padding()
-        .background(Color.blue)
+        .background(Color(ThemeManager.appPrimaryColor))
         .foregroundColor(.white)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .frame(height: 33)
@@ -195,7 +195,7 @@ public struct AboutView: View {
             aboutVC.dismiss(animated:true)
         }
         .padding()
-        .background(Color.blue)
+        .background(Color(ThemeManager.appPrimaryColor))
         .foregroundColor(.white)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .frame(height: 33)

@@ -679,6 +679,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     
     if (reloadSettings) {
         _settings = [[[DataManager alloc] init] getSettings];  //StreamFrameViewController retrieve the settings here.
+        [StreamProfileManager.shared applyTo:_settings]; // the stream's profile overrides video settings
     }
     _oscProfile = [[OSCProfilesManager sharedManager:CGRectZero] getSelectedProfile];
     
@@ -791,6 +792,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     [self setMagnifierViewportInteractionEnabled:_oscProfile.touchMode == TouchModeAbsolute && !_settings.passthroughGestures];
     
     GenericUtils.globeAsEscape = _settings.globeAsEscape;
+    GenericUtils.swapCommandControl = _settings.swapCommandControl;
     
     if (@available(iOS 13.0, *)) {
         ControllerNavigator.localRadialMenuButton = (ControllerElement)_settings.localRadialMenuButton.intValue;
@@ -990,6 +992,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     [UIApplication sharedApplication].idleTimerDisabled = YES;
     
     _settings = [[[DataManager alloc] init] getSettings];  //StreamFrameViewController retrieve the settings here.
+    [StreamProfileManager.shared applyTo:_settings]; // the stream's profile overrides video settings
     
     _stageLabel = [[UILabel alloc] init];
     [_stageLabel setUserInteractionEnabled:NO];
@@ -1746,6 +1749,11 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 
 - (void)applicationDidBecomeActive:(NSNotification *)notification {
     [Connection resetSysAudioPlaybackCooldown];
+    // Let the audio session settle, then restart playback if it stalled while
+    // backgrounded or in picture-in-picture.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [Connection recoverSysAudioPlaybackIfStalled];
+    });
     appDidEnterBackgroundWithoutPip = false;
     PublicUtils.appDidEnterBackground = false;
     
@@ -2200,6 +2208,20 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 
 - (void)connectionStatusUpdate:(int)status {
     Log(LOG_W, @"Connection status update: %d", status);
+    
+    // Stream profiles learn from streams that keep struggling.
+    // Status only changes on transitions, so also learn when POOR lasts 20 s.
+    NSString* profileHint = nil;
+    int bitrate = self->_streamConfig.bitRate;
+    if (status == CONN_STATUS_POOR) {
+        profileHint = [StreamProfileManager.shared notePoorConnectionWithBitrateKbps:bitrate];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSString* hint = [StreamProfileManager.shared noteSustainedPoorConnectionWithBitrateKbps:bitrate];
+            if (hint && self->_statsUpdateTimer == nil) [self updateOverlayText:hint];
+        });
+    } else {
+        [StreamProfileManager.shared noteConnectionOkay];
+    }
 
     // The stats overlay takes precedence over these warnings
     if (_statsUpdateTimer != nil) {
@@ -2213,7 +2235,10 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
                 break;
                 
             case CONN_STATUS_POOR:
-                if (self->_streamConfig.bitRate > 5000) {
+                if (profileHint) {
+                    [self updateOverlayText:profileHint];
+                }
+                else if (self->_streamConfig.bitRate > 5000) {
                     [self updateOverlayText:[LocalizationHelper localizedStringForKey:@"Slow connection to PC, Reduce your bitrate"]];
                 }
                 else {

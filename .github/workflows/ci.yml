@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - main
+      - dev
   workflow_dispatch:
 
 concurrency:
@@ -13,9 +14,37 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  # A push to a feature branch that already has an open PR is built by the
+  # PR's own run, so skip the duplicate push builds.
+  check:
+    name: Check for open PR
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.pr.outputs.skip }}
+    steps:
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          skip=false
+          if [ "${{ github.event_name }}" = "push" ] && [ "$BRANCH" != "$DEFAULT" ]; then
+            open=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq 'length')
+            if [ "$open" -gt 0 ]; then
+              skip=true
+              echo "Open PR from $BRANCH; its PR run builds this commit."
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: check
+    if: needs.check.outputs.skip != 'true'
     name: Build (${{ matrix.platform }} ${{ matrix.configuration }})
     runs-on: macos-latest
     strategy:

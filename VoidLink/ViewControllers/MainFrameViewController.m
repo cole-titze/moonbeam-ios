@@ -1090,12 +1090,16 @@ static NSMutableSet* hostList;
     _streamConfig.appName = app.name;
     _streamConfig.serverCert = app.host.serverCert;
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
+    // Pick the stream profile (manual, a saved one, or Auto) once per stream.
+    NSString* profileName = [StreamProfileManager.shared beginStreamWithHostKey:app.host.uuid usesUSBTunnel:app.host.usesUSBStreamTunnel];
+    if (profileName) Log(LOG_I, @"Using stream profile: %@", profileName);
     [self reloadStreamConfig];
 }
 
 - (void) reloadStreamConfig {
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* streamSettings = [dataMan getSettings];
+    [StreamProfileManager.shared applyTo:streamSettings];
     [VideoDecoderRenderer setFrameInterpolationEnabled: streamSettings.framePacingMode.intValue == FramePacingModeInterpolation];
     _streamConfig.frameRate = [streamSettings.framerate intValue];
     if (@available(iOS 10.3, *)) {
@@ -2227,6 +2231,22 @@ static NSMutableSet* hostList;
     [_upButton setAction:@selector(switchToHostView)];
 }
 
+// Particle animation for the active color theme, drawn over the main screens.
+static ThemeEffectsView* themeEffectsView;
+
+- (void)showThemeEffects:(BOOL)active {
+    if (!themeEffectsView) {
+        themeEffectsView = [[ThemeEffectsView alloc] initWithFrame:self.view.bounds];
+        themeEffectsView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    }
+    if (active) {
+        if (themeEffectsView.superview != self.view) [self.view addSubview:themeEffectsView];
+        themeEffectsView.frame = self.view.bounds;
+        [self.view bringSubviewToFront:themeEffectsView];
+    }
+    [themeEffectsView setActive:active];
+}
+
 - (void)updateTheme {
     self.view.backgroundColor = ThemeManager.hostViewBackgroundColor;
     self.hostCollectionVC.view.backgroundColor = ThemeManager.hostViewBackgroundColor;
@@ -2320,6 +2340,8 @@ static NSMutableSet* hostList;
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* tempSettings = [dataMan getSettings];
     [ThemeManager setUserInterfaceStyle:tempSettings.appTheme.intValue];
+    [ColorThemeManager applyWindowTint];
+    [ColorThemeManager startObservingAppActivation];
     
     self.settingsExpandedInStreamView = false; // init this flag
     self.revealViewController.isStreaming = false; //init this flag for rvlVC
@@ -2789,11 +2811,15 @@ static NSMutableSet* hostList;
     else if (@available(iOS 13.0, *)) [ControllerNavigator setUINavigationDelegate:self];
     
     [self updateTheme];
+    [self showThemeEffects:YES];
+    // Auto Holidays can change the theme between launches; keep the icon in step.
+    [ColorThemeManager applyAppIcon];
 }
 
 - (void)viewDidDisappear:(BOOL)animated
 {
     [super viewDidDisappear:animated];
+    [self showThemeEffects:NO]; // no particles while streaming
     // when discovery stops, we must create a new instance because
     // you cannot restart an NSOperation when it is finished
     [_discMan stopDiscovery];
@@ -3006,6 +3032,10 @@ static NSMutableSet* hostList;
     }
     
     self.sortedAppList = [host.appList allObjects];
+    // Measure latency now so Auto stream profiles can use it when an app starts.
+    if (!host.usesUSBStreamTunnel && host.activeAddress) {
+        [StreamProfileManager.shared measureLatencyWithHostKey:host.uuid address:host.activeAddress port:host.httpsPort];
+    }
     self.sortedAppList = [self.sortedAppList sortedArrayUsingSelector:@selector(compareName:)];
     
     if (!_showHiddenApps) {

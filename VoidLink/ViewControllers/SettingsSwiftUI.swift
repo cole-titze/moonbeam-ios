@@ -283,6 +283,12 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "localMousePointerModeStack": .init(messageKey: "localMousePointerModeStackTip", learnMoreURLKey: "localMousePointerModeStackDoc"),
     "externalDisplayModeStack": .init(messageKey: "externalDisplayModeStackTip", learnMoreURLKey: "externalDisplayModeStackDoc"),
     "globeAsEscapeStack": .init(messageKey: "globeAsEscapeStackTip", learnMoreURLKey: nil),
+    "colorThemeStack": .init(messageKey: "colorThemeStackTip", learnMoreURLKey: nil),
+    "matchAppIconStack": .init(messageKey: "matchAppIconStackTip", learnMoreURLKey: nil),
+    "swapCommandControlStack": .init(messageKey: "swapCommandControlStackTip", learnMoreURLKey: nil),
+    "streamProfileStack": .init(messageKey: "streamProfileStackTip", learnMoreURLKey: nil),
+    "trackpadScrollAsWheelStack": .init(messageKey: "trackpadScrollAsWheelStackTip", learnMoreURLKey: nil),
+    "trackpadPinchZoomsStreamStack": .init(messageKey: "trackpadPinchZoomsStreamStackTip", learnMoreURLKey: nil),
 
     // Audio
     "redirectMicStack": .init(messageKey: "redirectMicStackTip", learnMoreURLKey: nil),
@@ -308,6 +314,8 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
 enum SettingsItemID: String, Hashable, Identifiable {
     // MARK: Video
 
+    case streamProfile = "streamProfileStack"
+    case streamProfileActions = "streamProfileActionsStack"
     case resolution = "resolutionSelectorStack"
     case customResolution = "customResolutionStack"
     case frameRate = "fpsStack"
@@ -401,6 +409,9 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case reverseMouseWheelDirection = "reverseMouseWheelDirectionStack"
     case citrixX1Mouse = "citrixX1MouseStack"
     case globeAsEscape = "globeAsEscapeStack"
+    case swapCommandControl = "swapCommandControlStack"
+    case trackpadScrollAsWheel = "trackpadScrollAsWheelStack"
+    case trackpadPinchZoomsStream = "trackpadPinchZoomsStreamStack"
 
     // MARK: Audio
 
@@ -421,6 +432,9 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case portraitStreamOffset = "portraitStreamOffsetStack"
     case backgroundSessionTimer = "backgroundSessionTimerStack"
     case appTheme = "appThemeStack"
+    case colorTheme = "colorThemeStack"
+    case colorThemeAnimations = "colorThemeAnimationsStack"
+    case matchAppIcon = "matchAppIconStack"
     case optimizeGames = "optimizeGamesStack"
     case multiController = "multiControllerStack"
 
@@ -445,6 +459,8 @@ enum SettingsItemID: String, Hashable, Identifiable {
 
     var titleKey: String {
         switch self {
+        case .streamProfile: return "Stream Profile"
+        case .streamProfileActions: return "Profiles"
         case .resolution: return "Resolution"
         case .customResolution: return "Custom Resolution"
         case .frameRate: return "Frame Rate"
@@ -520,6 +536,9 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .reverseMouseWheelDirection: return "Physical Mouse Wheel Scroll"
         case .citrixX1Mouse: return "Citrix X1 Mouse"
         case .globeAsEscape: return "Globe Key as Escape"
+        case .swapCommandControl: return "Swap Cmd and Ctrl"
+        case .trackpadScrollAsWheel: return "Trackpad Scroll as Mouse Wheel"
+        case .trackpadPinchZoomsStream: return "Trackpad Pinch Zooms Stream"
         case .audioOnPC: return "Play Audio on PC"
         case .localVolume: return "Local Volume"
         case .redirectMic: return "Redirect Mic"
@@ -534,6 +553,9 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .portraitStreamOffset: return "Portrait Stream Position"
         case .backgroundSessionTimer: return "Background Session"
         case .appTheme: return "Theme"
+        case .colorTheme: return "Color Theme"
+        case .colorThemeAnimations: return "Theme Animations"
+        case .matchAppIcon: return "Match App Icon to Theme"
         case .optimizeGames: return "Optimize Game Settings"
         case .multiController: return "Multi-Controller Mode"
         case .softKeyboardToolbar: return "Soft Keyboard Toolbar"
@@ -1215,6 +1237,9 @@ private func settingsMaximumMicVolumeForCurrentDevice() -> Double {
 final class SettingsItemRegistry: ObservableObject {
     // MARK: Video
 
+    let streamProfile = SettingsItemModel<Int>(id: .streamProfile, value: 0)
+    // Momentary: tapping a segment runs an action; nothing stays selected.
+    let streamProfileActions = SettingsItemModel<Int>(id: .streamProfileActions, value: -1)
     let resolution = SettingsItemModel<Int>(id: .resolution, value: 0)
     let usesCustomResolution = SettingsItemModel<Bool>(id: .customResolution, value: false)
     let frameRate = SettingsItemModel<Int>(id: .frameRate, value: 60)
@@ -1312,6 +1337,9 @@ final class SettingsItemRegistry: ObservableObject {
     let reverseMouseWheelDirection = SettingsItemModel<Int>(id: .reverseMouseWheelDirection, value: 0)
     let citrixX1Mouse = SettingsItemModel<Bool>(id: .citrixX1Mouse, value: false)
     let globeAsEscape = SettingsItemModel<Bool>(id: .globeAsEscape, value: false)
+    let swapCommandControl = SettingsItemModel<Bool>(id: .swapCommandControl, value: false)
+    let trackpadScrollAsWheel = SettingsItemModel<Bool>(id: .trackpadScrollAsWheel, value: false)
+    let trackpadPinchZoomsStream = SettingsItemModel<Bool>(id: .trackpadPinchZoomsStream, value: false)
     
     // MARK: Audio
 
@@ -1332,6 +1360,9 @@ final class SettingsItemRegistry: ObservableObject {
     let portraitStreamOffset = SettingsItemModel<Double>(id: .portraitStreamOffset, value: 0)
     let backgroundSessionTimer = SettingsItemModel<Double>(id: .backgroundSessionTimer, value: 0)
     let appTheme = SettingsItemModel<Int>(id: .appTheme, value: UIUserInterfaceStyle.light.rawValue)
+    let colorTheme = SettingsItemModel<Int>(id: .colorTheme, value: 0)
+    let colorThemeAnimations = SettingsItemModel<Bool>(id: .colorThemeAnimations, value: true)
+    let matchAppIcon = SettingsItemModel<Bool>(id: .matchAppIcon, value: true)
     let optimizeGames = SettingsItemModel<Bool>(id: .optimizeGames, value:true)
     let multiController = SettingsItemModel<Bool>(id: .multiController, value: true)
     let softKeyboardToolbar = SettingsItemModel<Bool>(id: .softKeyboardToolbar, value: true)
@@ -1354,6 +1385,7 @@ final class SettingsItemRegistry: ObservableObject {
     init() {
         [
             // Video
+            streamProfile.objectWillChange,
             resolution.objectWillChange,
             usesCustomResolution.objectWillChange,
             frameRate.objectWillChange,
@@ -1442,6 +1474,9 @@ final class SettingsItemRegistry: ObservableObject {
             reverseMouseWheelDirection.objectWillChange,
             citrixX1Mouse.objectWillChange,
             globeAsEscape.objectWillChange,
+            swapCommandControl.objectWillChange,
+            trackpadScrollAsWheel.objectWillChange,
+            trackpadPinchZoomsStream.objectWillChange,
 
             // Audio
             audioOnPC.objectWillChange,
@@ -1460,6 +1495,9 @@ final class SettingsItemRegistry: ObservableObject {
             portraitStreamOffset.objectWillChange,
             backgroundSessionTimer.objectWillChange,
             appTheme.objectWillChange,
+            colorTheme.objectWillChange,
+            colorThemeAnimations.objectWillChange,
+            matchAppIcon.objectWillChange,
             optimizeGames.objectWillChange,
             multiController.objectWillChange,
             softKeyboardToolbar.objectWillChange,
@@ -1924,6 +1962,7 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.bitrateSliderPosition.value = Double(bitrateIndex)
         itemRegistry.codec.value = requestedCodec == 0 ? (supportsHEVC ? VideoCodec.hevc.rawValue : VideoCodec.h264.rawValue) : requestedCodec
         itemRegistry.hdr.value = snapshot.enableHdr
+        itemRegistry.streamProfile.value = StreamProfileManager.shared.selectionValue
         itemRegistry.yuv444.value = snapshot.enableYUV444
         itemRegistry.framePacing.value = snapshot.framePacingMode.intValue
         itemRegistry.streamDimensionScale.value = min(1, max(0, snapshot.streamDimensionScale.doubleValue))
@@ -1996,6 +2035,9 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.reverseMouseWheelDirection.value = snapshot.reverseMouseWheelDirection ? 1 : 0
         itemRegistry.citrixX1Mouse.value = snapshot.btMouseSupport
         itemRegistry.globeAsEscape.value = snapshot.globeAsEscape
+        itemRegistry.swapCommandControl.value = snapshot.swapCommandControl
+        itemRegistry.trackpadScrollAsWheel.value = snapshot.trackpadScrollAsWheel
+        itemRegistry.trackpadPinchZoomsStream.value = snapshot.trackpadPinchZoomsStream
 #endif
 
         // MARK: Audio
@@ -2021,6 +2063,9 @@ final class SettingsSession: NSObject, ObservableObject {
 #endif
         itemRegistry.backgroundSessionTimer.value = Double(snapshot.backgroundSessionTimer.intValue)
         itemRegistry.appTheme.value = snapshot.appTheme.intValue
+        itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
+        itemRegistry.colorThemeAnimations.value = ColorThemeManager.animationsEnabled
+        itemRegistry.matchAppIcon.value = ColorThemeManager.matchAppIcon
         itemRegistry.optimizeGames.value = snapshot.optimizeGames
         itemRegistry.multiController.value = snapshot.multiController
 #if !os(tvOS)
@@ -2479,6 +2524,22 @@ final class SettingsSession: NSObject, ObservableObject {
 
     var videoSettingsCatalog: [SettingsItemDescriptor] {
         [
+            pickerItem(
+                \.streamProfile,
+                options: { $0.streamProfileOptions },
+                distribution: .proportionalToContent,
+                isVisible: { !$0.isStreaming },
+                hasInfo: true
+            ),
+            pickerItem(
+                \.streamProfileActions,
+                setValue: { session, _, newValue in
+                    session.runStreamProfileAction(newValue)
+                },
+                options: { $0.streamProfileActionOptions },
+                distribution: .equal,
+                isVisible: { !$0.isStreaming }
+            ),
             pickerItem(
                 \.resolution,
                 setValue: { session, model, newValue in
@@ -3402,6 +3463,21 @@ final class SettingsSession: NSObject, ObservableObject {
                 \.globeAsEscape,
                 isAvailable: PublicUtils.isIPad || PublicUtils.isRunningOnMacAsiPadApp,
                 hasInfo: true
+            ),
+            toggleItem(
+                \.swapCommandControl,
+                isAvailable: !PublicUtils.isTVOS,
+                hasInfo: true
+            ),
+            toggleItem(
+                \.trackpadScrollAsWheel,
+                isAvailable: PublicUtils.isIPad || PublicUtils.isRunningOnMacAsiPadApp,
+                hasInfo: true
+            ),
+            toggleItem(
+                \.trackpadPinchZoomsStream,
+                isAvailable: PublicUtils.isIPad || PublicUtils.isRunningOnMacAsiPadApp,
+                hasInfo: true
             )
         ]
     }
@@ -3645,6 +3721,33 @@ final class SettingsSession: NSObject, ObservableObject {
                 onValueChanged: { session in
                     session.appThemeChanged()
                 }
+            ),
+            pickerItem(
+                \.colorTheme,
+                setValue: { session, _, newValue in
+                    session.colorThemePickerChanged(newValue)
+                },
+                options: { $0.colorThemeOptions },
+                distribution: .proportionalToContent,
+                hasInfo: true
+            ),
+            toggleItem(
+                \.colorThemeAnimations,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    ColorThemeManager.animationsEnabled = newValue
+                },
+                isVisible: { $0.itemRegistry.colorTheme.value != 0 }
+            ),
+            toggleItem(
+                \.matchAppIcon,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    ColorThemeManager.matchAppIcon = newValue
+                },
+                isAvailable: !PublicUtils.isTVOS,
+                isVisible: { $0.itemRegistry.colorTheme.value != 0 },
+                hasInfo: true
             ),
             toggleItem(
                 \.optimizeGames,
@@ -5001,6 +5104,7 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.bitrate = NSNumber(value: Int(itemRegistry.bitrate.value.rounded()))
         settings.preferredCodec = Int32(itemRegistry.codec.value)
         settings.enableHdr = itemRegistry.hdr.value
+        StreamProfileManager.shared.selectionValue = itemRegistry.streamProfile.value
         settings.enableYUV444 = itemRegistry.yuv444.value
         settings.framePacingMode = NSNumber(value: resolution.framePacingMode)
         settings.interpolationMaximumDimension = NSNumber(value: interpolationConfiguration.maximumDimension)
@@ -5068,6 +5172,9 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.reverseMouseWheelDirection = itemRegistry.reverseMouseWheelDirection.value == 1
         settings.btMouseSupport = itemRegistry.citrixX1Mouse.value
         settings.globeAsEscape = itemRegistry.globeAsEscape.value
+        UserDefaults.standard.set(itemRegistry.swapCommandControl.value, forKey: SwapCommandControlDefaultsKey)
+        UserDefaults.standard.set(itemRegistry.trackpadScrollAsWheel.value, forKey: TrackpadScrollAsWheelDefaultsKey)
+        UserDefaults.standard.set(itemRegistry.trackpadPinchZoomsStream.value, forKey: TrackpadPinchZoomsStreamDefaultsKey)
 
         // MARK: Audio
 
@@ -8230,5 +8337,281 @@ extension SettingsViewController {
             safeAreaLayoutFrame: view.safeAreaLayoutGuide.layoutFrame
         )
 #endif
+    }
+}
+
+// MARK: - Stream profiles
+
+@available(iOS 13.0, tvOS 13.0, *)
+extension SettingsSession {
+    var streamProfileOptions: [SettingsPickerOption<Int>] {
+        var options: [SettingsPickerOption<Int>] = [
+            .init(value: StreamProfileManager.selectionManual, title: "Manual".localized),
+            .init(value: StreamProfileManager.selectionAuto, title: "Auto".localized)
+        ]
+        for (index, profile) in StreamProfileManager.shared.profiles.enumerated() {
+            options.append(.init(value: StreamProfileManager.profileBase + index, title: profile.name))
+        }
+        return options
+    }
+
+    var streamProfileActionOptions: [SettingsPickerOption<Int>] {
+        [
+            .init(value: 0, title: "Save Current…".localized),
+            .init(value: 1, title: "Edit…".localized)
+        ]
+    }
+
+    fileprivate func runStreamProfileAction(_ action: Int) {
+        itemRegistry.streamProfileActions.value = -1
+        switch action {
+        case 0: promptNewStreamProfile()
+        case 1: chooseStreamProfileToEdit()
+        default: break
+        }
+    }
+
+    /// Re-reads the selection after profiles change, so the picker shows the new list.
+    private func refreshStreamProfilePicker() {
+        let manager = StreamProfileManager.shared
+        // A selection the user changed but hasn't saved yet stays, if still valid.
+        let current = itemRegistry.streamProfile.value
+        let valid = current < StreamProfileManager.profileBase
+            || current - StreamProfileManager.profileBase < manager.profiles.count
+        itemRegistry.streamProfile.value = valid ? current : StreamProfileManager.selectionManual
+    }
+
+    private func currentVideoSettingsProfile(named name: String) -> StreamProfile {
+        let dimensions = resolveVideoResolution().streamDimensions
+        return StreamProfileManager.shared.makeProfile(
+            name: name,
+            width: Int(dimensions.width),
+            height: Int(dimensions.height),
+            framerate: itemRegistry.frameRate.value,
+            bitrateKbps: Int(itemRegistry.bitrate.value.rounded()),
+            preferredCodec: Int32(itemRegistry.codec.value),
+            enableHdr: itemRegistry.hdr.value
+        )
+    }
+
+    private func presentStreamProfileAlert(_ alert: UIAlertController) {
+        guard let presenter = presentingController else { return }
+        presenter.present(alert, animated: true)
+    }
+
+    private func promptNewStreamProfile() {
+        let alert = UIAlertController(
+            title: "Save Current Settings as Profile".localized,
+            message: "Saves the resolution, frame rate, bitrate, codec and HDR settings below.".localized,
+            preferredStyle: .alert
+        )
+        alert.addTextField { field in
+            field.placeholder = "Name, e.g. Home Wi-Fi".localized
+            field.autocapitalizationType = .words
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        alert.addAction(UIAlertAction(title: "Next".localized, style: .default) { [weak self] _ in
+            guard let self else { return }
+            let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            var profile = self.currentVideoSettingsProfile(named: name.isEmpty ? "Profile".localized : name)
+            self.chooseNetworkRule(for: profile) { rule in
+                profile.network = rule
+                self.chooseLatencyRule(for: profile) { latency in
+                    profile.maxLatencyMs = latency
+                    StreamProfileManager.shared.add(profile)
+                    self.refreshStreamProfilePicker()
+                }
+            }
+        })
+        presentStreamProfileAlert(alert)
+    }
+
+    private func chooseNetworkRule(for profile: StreamProfile, completion: @escaping (StreamProfile.NetworkRule) -> Void) {
+        let alert = UIAlertController(
+            title: String(format: "When should Auto use \"%@\"?".localized, profile.name),
+            message: "Auto picks the highest-bitrate profile that fits the current connection.".localized,
+            preferredStyle: .alert
+        )
+        let choices: [(StreamProfile.NetworkRule, String)] = [
+            (.any, "Any Network".localized),
+            (.wifiOrWired, "Wi-Fi or Wired".localized),
+            (.cellular, "Cellular".localized)
+        ]
+        for (rule, title) in choices {
+            alert.addAction(UIAlertAction(title: title, style: .default) { _ in completion(rule) })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        presentStreamProfileAlert(alert)
+    }
+
+    private func chooseLatencyRule(for profile: StreamProfile, completion: @escaping (Int) -> Void) {
+        let alert = UIAlertController(
+            title: "Maximum Latency".localized,
+            message: "Auto skips this profile when the PC takes longer than this to answer.".localized,
+            preferredStyle: .alert
+        )
+        for ms in [0, 10, 20, 40, 80] {
+            let title = ms == 0 ? "Any Latency".localized : String(format: "Up to %d ms".localized, ms)
+            alert.addAction(UIAlertAction(title: title, style: .default) { _ in completion(ms) })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        presentStreamProfileAlert(alert)
+    }
+
+    private func chooseStreamProfileToEdit() {
+        let profiles = StreamProfileManager.shared.profiles
+        guard !profiles.isEmpty else {
+            let alert = UIAlertController(title: "No Profiles Yet".localized,
+                                          message: "Use Save Current… to save the settings below as a profile.".localized,
+                                          preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Reset Auto Learning".localized, style: .default) { _ in
+                StreamProfileManager.shared.resetLearning()
+            })
+            alert.addAction(UIAlertAction(title: "OK".localized, style: .default))
+            presentStreamProfileAlert(alert)
+            return
+        }
+        let alert = UIAlertController(title: "Edit Profile".localized, message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Reset Auto Learning".localized, style: .default) { _ in
+            StreamProfileManager.shared.resetLearning()
+        })
+        for profile in profiles {
+            alert.addAction(UIAlertAction(title: profile.name, style: .default) { [weak self] _ in
+                self?.editStreamProfile(profile)
+            })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        presentStreamProfileAlert(alert)
+    }
+
+    private func editStreamProfile(_ profile: StreamProfile) {
+        let manager = StreamProfileManager.shared
+        let alert = UIAlertController(title: profile.name, message: StreamProfileManager.summary(profile), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Update to Current Settings".localized, style: .default) { [weak self] _ in
+            guard let self else { return }
+            var updated = self.currentVideoSettingsProfile(named: profile.name)
+            updated.id = profile.id
+            updated.network = profile.network
+            updated.maxLatencyMs = profile.maxLatencyMs
+            manager.update(updated)
+            self.refreshStreamProfilePicker()
+        })
+        alert.addAction(UIAlertAction(title: "Change Auto Rules".localized, style: .default) { [weak self] _ in
+            guard let self else { return }
+            var updated = profile
+            self.chooseNetworkRule(for: profile) { rule in
+                updated.network = rule
+                self.chooseLatencyRule(for: profile) { latency in
+                    updated.maxLatencyMs = latency
+                    manager.update(updated)
+                    self.refreshStreamProfilePicker()
+                }
+            }
+        })
+        alert.addAction(UIAlertAction(title: "Rename".localized, style: .default) { [weak self] _ in
+            self?.renameStreamProfile(profile)
+        })
+        alert.addAction(UIAlertAction(title: "Delete".localized, style: .destructive) { [weak self] _ in
+            guard let self else { return }
+            // The picker value is a list position: keep it on the same profile.
+            let deletedIndex = manager.profiles.firstIndex { $0.id == profile.id } ?? -1
+            let selected = self.itemRegistry.streamProfile.value - StreamProfileManager.profileBase
+            manager.delete(id: profile.id)
+            if selected == deletedIndex {
+                self.itemRegistry.streamProfile.value = StreamProfileManager.selectionManual
+            } else if deletedIndex >= 0 && selected > deletedIndex {
+                self.itemRegistry.streamProfile.value -= 1
+            }
+            self.refreshStreamProfilePicker()
+        })
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        presentStreamProfileAlert(alert)
+    }
+
+    private func renameStreamProfile(_ profile: StreamProfile) {
+        let alert = UIAlertController(title: "Rename Profile".localized, message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = profile.name
+            field.autocapitalizationType = .words
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+        alert.addAction(UIAlertAction(title: "Save".localized, style: .default) { [weak self] _ in
+            let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            guard !name.isEmpty else { return }
+            var updated = profile
+            updated.name = name
+            StreamProfileManager.shared.update(updated)
+            self?.refreshStreamProfilePicker()
+        })
+        presentStreamProfileAlert(alert)
+    }
+}
+
+// MARK: - Color themes
+
+@available(iOS 13.0, tvOS 13.0, *)
+extension SettingsSession {
+    /// Picker positions: 0 Default, 1 Auto Holidays, 2 a chosen theme (opens the chooser).
+    static var colorThemePickerValue: Int {
+        switch ColorThemeManager.selectedTheme {
+        case .standard: return 0
+        case .autoHolidays: return 1
+        default: return 2
+        }
+    }
+
+    var colorThemeOptions: [SettingsPickerOption<Int>] {
+        let selected = ColorThemeManager.selectedTheme
+        let chosenTitle = (selected == .standard || selected == .autoHolidays) ? "Choose…".localized : selected.name
+        return [
+            .init(value: 0, title: "Default".localized),
+            .init(value: 1, title: "Auto Holidays".localized),
+            .init(value: 2, title: chosenTitle)
+        ]
+    }
+
+    fileprivate func colorThemePickerChanged(_ value: Int) {
+        switch value {
+        case 0: setColorTheme(.standard)
+        case 1: setColorTheme(.autoHolidays)
+        default: chooseColorTheme()
+        }
+    }
+
+    private func setColorTheme(_ theme: ColorTheme) {
+        ColorThemeManager.selectedTheme = theme // applies immediately
+        itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
+    }
+
+    private func chooseColorTheme() {
+        guard let presenter = presentingController else { return }
+        let alert = UIAlertController(title: "Color Theme".localized, message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Colors…".localized, style: .default) { [weak self] _ in
+            self?.chooseColorTheme(from: ColorTheme.colors.filter { $0 != .standard }, title: "Colors".localized)
+        })
+        alert.addAction(UIAlertAction(title: "Holidays…".localized, style: .default) { [weak self] _ in
+            self?.chooseColorTheme(from: ColorTheme.holidays, title: "Holidays".localized)
+        })
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { [weak self] _ in
+            guard let self else { return }
+            self.itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
+        })
+        presenter.present(alert, animated: true)
+    }
+
+    private func chooseColorTheme(from themes: [ColorTheme], title: String) {
+        guard let presenter = presentingController else { return }
+        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+        for theme in themes {
+            let mark = ColorThemeManager.selectedTheme == theme ? " ✓" : ""
+            alert.addAction(UIAlertAction(title: theme.name + mark, style: .default) { [weak self] _ in
+                self?.setColorTheme(theme)
+            })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { [weak self] _ in
+            guard let self else { return }
+            self.itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
+        })
+        presenter.present(alert, animated: true)
     }
 }
