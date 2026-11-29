@@ -9,5 +9,7 @@ DEVELOPMENT_TEAM =
 // Keep these above the include so Local.xcconfig can override them.
 MOONBEAM_BUNDLE_SUFFIX =
 MOONBEAM_DISPLAY_NAME = Moonbeam
+// App icon (VoidLink/AppIcons). Dev builds use Moonbeam-Dev (DEV badge).
+MOONBEAM_APPICON_NAME = Moonbeam
 
 #include? "Local.xcconfig"

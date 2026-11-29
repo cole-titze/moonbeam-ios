@@ -271,6 +271,23 @@
 		FB290D0419B2C406004C83CF /* AppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = FB290D0319B2C406004C83CF /* AppDelegate.m */; };
 		FB290D0719B2C406004C83CF /* Limelight.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = FB290D0519B2C406004C83CF /* Limelight.xcdatamodeld */; };
 		FB290D0919B2C406004C83CF /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FB290D0819B2C406004C83CF /* Images.xcassets */; };
+		C0DE5A1E2F80000100000092 /* Moonbeam.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000091 /* Moonbeam.icon */; };
+		C0DE5A1E2F80000100000094 /* Moonbeam-Christmas.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000093 /* Moonbeam-Christmas.icon */; };
+		C0DE5A1E2F80000100000096 /* Moonbeam-Dev.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000095 /* Moonbeam-Dev.icon */; };
+		C0DE5A1E2F80000100000098 /* Moonbeam-Easter.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000097 /* Moonbeam-Easter.icon */; };
+		C0DE5A1E2F8000010000009A /* Moonbeam-Forest.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000099 /* Moonbeam-Forest.icon */; };
+		C0DE5A1E2F8000010000009C /* Moonbeam-FourthOfJuly.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F8000010000009B /* Moonbeam-FourthOfJuly.icon */; };
+		C0DE5A1E2F8000010000009E /* Moonbeam-Grape.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F8000010000009D /* Moonbeam-Grape.icon */; };
+		C0DE5A1E2F800001000000A0 /* Moonbeam-Halloween.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F8000010000009F /* Moonbeam-Halloween.icon */; };
+		C0DE5A1E2F800001000000A2 /* Moonbeam-Midnight.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F800001000000A1 /* Moonbeam-Midnight.icon */; };
+		C0DE5A1E2F800001000000A4 /* Moonbeam-NewYear.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F800001000000A3 /* Moonbeam-NewYear.icon */; };
+		C0DE5A1E2F800001000000A6 /* Moonbeam-Ocean.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F800001000000A5 /* Moonbeam-Ocean.icon */; };
+		C0DE5A1E2F800001000000A8 /* Moonbeam-Rose.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F800001000000A7 /* Moonbeam-Rose.icon */; };
+		C0DE5A1E2F800001000000AA /* Moonbeam-StPatricks.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F800001000000A9 /* Moonbeam-StPatricks.icon */; };
+		C0DE5A1E2F800001000000AC /* Moonbeam-Sunset.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F800001000000AB /* Moonbeam-Sunset.icon */; };
+		C0DE5A1E2F800001000000AE /* Moonbeam-Thanksgiving.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F800001000000AD /* Moonbeam-Thanksgiving.icon */; };
+		C0DE5A1E2F800001000000B0 /* Moonbeam-Valentines.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F800001000000AF /* Moonbeam-Valentines.icon */; };
+		C0DE5A1E2F800001000000B2 /* Moonbeam-Winter.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F800001000000B1 /* Moonbeam-Winter.icon */; };
 		FB4678ED1A50C40900377732 /* OnScreenControls.m in Sources */ = {isa = PBXBuildFile; fileRef = FB4678EC1A50C40900377732 /* OnScreenControls.m */; };
 		FB4678FA1A55FFAD00377732 /* DiscoveryManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FB4678F91A55FFAD00377732 /* DiscoveryManager.m */; };
 		FB4678FF1A565DAC00377732 /* WakeOnLanManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FB4678FE1A565DAC00377732 /* WakeOnLanManager.m */; };
@@ -554,6 +571,23 @@
 		FB290D0319B2C406004C83CF /* AppDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AppDelegate.m; sourceTree = "<group>"; };
 		FB290D0619B2C406004C83CF /* Limelight.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Limelight.xcdatamodel; sourceTree = "<group>"; };
 		FB290D0819B2C406004C83CF /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Images.xcassets; sourceTree = "<group>"; };
+		C0DE5A1E2F80000100000091 /* Moonbeam.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam.icon; path = "AppIcons/Moonbeam.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F80000100000093 /* Moonbeam-Christmas.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Christmas.icon; path = "AppIcons/Moonbeam-Christmas.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F80000100000095 /* Moonbeam-Dev.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Dev.icon; path = "AppIcons/Moonbeam-Dev.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F80000100000097 /* Moonbeam-Easter.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Easter.icon; path = "AppIcons/Moonbeam-Easter.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F80000100000099 /* Moonbeam-Forest.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Forest.icon; path = "AppIcons/Moonbeam-Forest.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F8000010000009B /* Moonbeam-FourthOfJuly.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-FourthOfJuly.icon; path = "AppIcons/Moonbeam-FourthOfJuly.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F8000010000009D /* Moonbeam-Grape.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Grape.icon; path = "AppIcons/Moonbeam-Grape.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F8000010000009F /* Moonbeam-Halloween.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Halloween.icon; path = "AppIcons/Moonbeam-Halloween.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F800001000000A1 /* Moonbeam-Midnight.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Midnight.icon; path = "AppIcons/Moonbeam-Midnight.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F800001000000A3 /* Moonbeam-NewYear.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-NewYear.icon; path = "AppIcons/Moonbeam-NewYear.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F800001000000A5 /* Moonbeam-Ocean.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Ocean.icon; path = "AppIcons/Moonbeam-Ocean.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F800001000000A7 /* Moonbeam-Rose.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Rose.icon; path = "AppIcons/Moonbeam-Rose.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F800001000000A9 /* Moonbeam-StPatricks.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-StPatricks.icon; path = "AppIcons/Moonbeam-StPatricks.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F800001000000AB /* Moonbeam-Sunset.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Sunset.icon; path = "AppIcons/Moonbeam-Sunset.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F800001000000AD /* Moonbeam-Thanksgiving.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Thanksgiving.icon; path = "AppIcons/Moonbeam-Thanksgiving.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F800001000000AF /* Moonbeam-Valentines.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Valentines.icon; path = "AppIcons/Moonbeam-Valentines.icon"; sourceTree = "<group>"; };
+		C0DE5A1E2F800001000000B1 /* Moonbeam-Winter.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Winter.icon; path = "AppIcons/Moonbeam-Winter.icon"; sourceTree = "<group>"; };
 		FB4678EB1A50C40900377732 /* OnScreenControls.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = OnScreenControls.h; sourceTree = "<group>"; };
 		FB4678EC1A50C40900377732 /* OnScreenControls.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = OnScreenControls.m; sourceTree = "<group>"; };
 		FB4678F81A55FFAD00377732 /* DiscoveryManager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = DiscoveryManager.h; sourceTree = "<group>"; };
@@ -948,6 +982,23 @@
 				1888C1912E24C33100108730 /* AboutViewController.swift */,
 				FB89463719F6473800339C8A /* Launch Screen.xib */,
 				FB290D0819B2C406004C83CF /* Images.xcassets */,
+				C0DE5A1E2F80000100000091 /* Moonbeam.icon */,
+				C0DE5A1E2F80000100000093 /* Moonbeam-Christmas.icon */,
+				C0DE5A1E2F80000100000095 /* Moonbeam-Dev.icon */,
+				C0DE5A1E2F80000100000097 /* Moonbeam-Easter.icon */,
+				C0DE5A1E2F80000100000099 /* Moonbeam-Forest.icon */,
+				C0DE5A1E2F8000010000009B /* Moonbeam-FourthOfJuly.icon */,
+				C0DE5A1E2F8000010000009D /* Moonbeam-Grape.icon */,
+				C0DE5A1E2F8000010000009F /* Moonbeam-Halloween.icon */,
+				C0DE5A1E2F800001000000A1 /* Moonbeam-Midnight.icon */,
+				C0DE5A1E2F800001000000A3 /* Moonbeam-NewYear.icon */,
+				C0DE5A1E2F800001000000A5 /* Moonbeam-Ocean.icon */,
+				C0DE5A1E2F800001000000A7 /* Moonbeam-Rose.icon */,
+				C0DE5A1E2F800001000000A9 /* Moonbeam-StPatricks.icon */,
+				C0DE5A1E2F800001000000AB /* Moonbeam-Sunset.icon */,
+				C0DE5A1E2F800001000000AD /* Moonbeam-Thanksgiving.icon */,
+				C0DE5A1E2F800001000000AF /* Moonbeam-Valentines.icon */,
+				C0DE5A1E2F800001000000B1 /* Moonbeam-Winter.icon */,
 				18A0EE282EFBCBFB00BA853A /* SVGs */,
 				C76000000000000000000001 /* ThirdParty/SwiftCollections */,
 				FB290D0519B2C406004C83CF /* Limelight.xcdatamodeld */,
@@ -1423,6 +1474,23 @@
 			files = (
 				FB290CFE19B2C406004C83CF /* InfoPlist.strings in Resources */,
 				FB290D0919B2C406004C83CF /* Images.xcassets in Resources */,
+				C0DE5A1E2F80000100000092 /* Moonbeam.icon in Resources */,
+				C0DE5A1E2F80000100000094 /* Moonbeam-Christmas.icon in Resources */,
+				C0DE5A1E2F80000100000096 /* Moonbeam-Dev.icon in Resources */,
+				C0DE5A1E2F80000100000098 /* Moonbeam-Easter.icon in Resources */,
+				C0DE5A1E2F8000010000009A /* Moonbeam-Forest.icon in Resources */,
+				C0DE5A1E2F8000010000009C /* Moonbeam-FourthOfJuly.icon in Resources */,
+				C0DE5A1E2F8000010000009E /* Moonbeam-Grape.icon in Resources */,
+				C0DE5A1E2F800001000000A0 /* Moonbeam-Halloween.icon in Resources */,
+				C0DE5A1E2F800001000000A2 /* Moonbeam-Midnight.icon in Resources */,
+				C0DE5A1E2F800001000000A4 /* Moonbeam-NewYear.icon in Resources */,
+				C0DE5A1E2F800001000000A6 /* Moonbeam-Ocean.icon in Resources */,
+				C0DE5A1E2F800001000000A8 /* Moonbeam-Rose.icon in Resources */,
+				C0DE5A1E2F800001000000AA /* Moonbeam-StPatricks.icon in Resources */,
+				C0DE5A1E2F800001000000AC /* Moonbeam-Sunset.icon in Resources */,
+				C0DE5A1E2F800001000000AE /* Moonbeam-Thanksgiving.icon in Resources */,
+				C0DE5A1E2F800001000000B0 /* Moonbeam-Valentines.icon in Resources */,
+				C0DE5A1E2F800001000000B2 /* Moonbeam-Winter.icon in Resources */,
 				188973D32E386A670025E48C /* widgetTemplatesIPhone.bin in Resources */,
 				FB89463819F6473800339C8A /* Launch Screen.xib in Resources */,
 				8454AC662C31907F00F0A302 /* iPad.storyboard in Resources */,
@@ -2140,7 +2208,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = D33F11000000000000000013 /* Deeplink.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "Moonbeam-Christmas Moonbeam-Easter Moonbeam-Forest Moonbeam-FourthOfJuly Moonbeam-Grape Moonbeam-Halloween Moonbeam-Midnight Moonbeam-NewYear Moonbeam-Ocean Moonbeam-Rose Moonbeam-StPatricks Moonbeam-Sunset Moonbeam-Thanksgiving Moonbeam-Valentines Moonbeam-Winter";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "$(MOONBEAM_APPICON_NAME)";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
@@ -2211,7 +2280,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = D33F11000000000000000013 /* Deeplink.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "Moonbeam-Christmas Moonbeam-Easter Moonbeam-Forest Moonbeam-FourthOfJuly Moonbeam-Grape Moonbeam-Halloween Moonbeam-Midnight Moonbeam-NewYear Moonbeam-Ocean Moonbeam-Rose Moonbeam-StPatricks Moonbeam-Sunset Moonbeam-Thanksgiving Moonbeam-Valentines Moonbeam-Winter";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "$(MOONBEAM_APPICON_NAME)";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
