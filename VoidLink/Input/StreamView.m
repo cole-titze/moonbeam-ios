@@ -2201,6 +2201,12 @@ static CGFloat previousRollAngle = 0;
     return YES;
 }
 
+// Three-finger pinches/swipes are used for zooming the stream (Single Point with
+// passthrough on); don't let iPadOS treat them as copy/paste/undo gestures.
+- (UIEditingInteractionConfiguration)editingInteractionConfiguration {
+    return UIEditingInteractionConfigurationNone;
+}
+
 #endif
 
 - (void)cleanUp{
