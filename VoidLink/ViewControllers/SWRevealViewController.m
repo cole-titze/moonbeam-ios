@@ -864,6 +864,12 @@ const int FrontViewPositionNone = 0xff;
     } else {
         _dockedNavBar.barTintColor = ThemeManager.menuBackgroundColor;
     }
+    // Bar buttons built earlier keep the accent they were created with.
+    if (PublicUtils.liquidGlassEnabled) {
+        _navItem.leftBarButtonItem.tintColor = ThemeManager.appPrimaryColor;
+        _moreButton.tintColor = ThemeManager.appPrimaryColor;
+    }
+    _disconnectButton.tintColor = ThemeManager.appPrimaryColor;
 #endif
 }
 
