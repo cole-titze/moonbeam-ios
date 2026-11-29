@@ -271,6 +271,7 @@
 		FB290D0419B2C406004C83CF /* AppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = FB290D0319B2C406004C83CF /* AppDelegate.m */; };
 		FB290D0719B2C406004C83CF /* Limelight.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = FB290D0519B2C406004C83CF /* Limelight.xcdatamodeld */; };
 		FB290D0919B2C406004C83CF /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FB290D0819B2C406004C83CF /* Images.xcassets */; };
+		C0DE5A1E2F80000200000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000200000001 /* PrivacyInfo.xcprivacy */; };
 		C0DE5A1E2F80000100000092 /* Moonbeam.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000091 /* Moonbeam.icon */; };
 		C0DE5A1E2F80000100000094 /* Moonbeam-Christmas.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000093 /* Moonbeam-Christmas.icon */; };
 		C0DE5A1E2F80000100000096 /* Moonbeam-Dev.icon in Resources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000095 /* Moonbeam-Dev.icon */; };
@@ -571,6 +572,7 @@
 		FB290D0319B2C406004C83CF /* AppDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AppDelegate.m; sourceTree = "<group>"; };
 		FB290D0619B2C406004C83CF /* Limelight.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Limelight.xcdatamodel; sourceTree = "<group>"; };
 		FB290D0819B2C406004C83CF /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Images.xcassets; sourceTree = "<group>"; };
+		C0DE5A1E2F80000200000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C0DE5A1E2F80000100000091 /* Moonbeam.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam.icon; path = "AppIcons/Moonbeam.icon"; sourceTree = "<group>"; };
 		C0DE5A1E2F80000100000093 /* Moonbeam-Christmas.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Christmas.icon; path = "AppIcons/Moonbeam-Christmas.icon"; sourceTree = "<group>"; };
 		C0DE5A1E2F80000100000095 /* Moonbeam-Dev.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Moonbeam-Dev.icon; path = "AppIcons/Moonbeam-Dev.icon"; sourceTree = "<group>"; };
@@ -982,6 +984,7 @@
 				1888C1912E24C33100108730 /* AboutViewController.swift */,
 				FB89463719F6473800339C8A /* Launch Screen.xib */,
 				FB290D0819B2C406004C83CF /* Images.xcassets */,
+				C0DE5A1E2F80000200000001 /* PrivacyInfo.xcprivacy */,
 				C0DE5A1E2F80000100000091 /* Moonbeam.icon */,
 				C0DE5A1E2F80000100000093 /* Moonbeam-Christmas.icon */,
 				C0DE5A1E2F80000100000095 /* Moonbeam-Dev.icon */,
@@ -1474,6 +1477,7 @@
 			files = (
 				FB290CFE19B2C406004C83CF /* InfoPlist.strings in Resources */,
 				FB290D0919B2C406004C83CF /* Images.xcassets in Resources */,
+				C0DE5A1E2F80000200000002 /* PrivacyInfo.xcprivacy in Resources */,
 				C0DE5A1E2F80000100000092 /* Moonbeam.icon in Resources */,
 				C0DE5A1E2F80000100000094 /* Moonbeam-Christmas.icon in Resources */,
 				C0DE5A1E2F80000100000096 /* Moonbeam-Dev.icon in Resources */,
