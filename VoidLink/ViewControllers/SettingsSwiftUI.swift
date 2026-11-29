@@ -283,6 +283,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "localMousePointerModeStack": .init(messageKey: "localMousePointerModeStackTip", learnMoreURLKey: "localMousePointerModeStackDoc"),
     "externalDisplayModeStack": .init(messageKey: "externalDisplayModeStackTip", learnMoreURLKey: "externalDisplayModeStackDoc"),
     "globeAsEscapeStack": .init(messageKey: "globeAsEscapeStackTip", learnMoreURLKey: nil),
+    "colorThemeStack": .init(messageKey: "colorThemeStackTip", learnMoreURLKey: nil),
     "swapCommandControlStack": .init(messageKey: "swapCommandControlStackTip", learnMoreURLKey: nil),
     "streamProfileStack": .init(messageKey: "streamProfileStackTip", learnMoreURLKey: nil),
     "trackpadScrollAsWheelStack": .init(messageKey: "trackpadScrollAsWheelStackTip", learnMoreURLKey: nil),
@@ -430,6 +431,8 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case portraitStreamOffset = "portraitStreamOffsetStack"
     case backgroundSessionTimer = "backgroundSessionTimerStack"
     case appTheme = "appThemeStack"
+    case colorTheme = "colorThemeStack"
+    case colorThemeAnimations = "colorThemeAnimationsStack"
     case optimizeGames = "optimizeGamesStack"
     case multiController = "multiControllerStack"
 
@@ -548,6 +551,8 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .portraitStreamOffset: return "Portrait Stream Position"
         case .backgroundSessionTimer: return "Background Session"
         case .appTheme: return "Theme"
+        case .colorTheme: return "Color Theme"
+        case .colorThemeAnimations: return "Theme Animations"
         case .optimizeGames: return "Optimize Game Settings"
         case .multiController: return "Multi-Controller Mode"
         case .softKeyboardToolbar: return "Soft Keyboard Toolbar"
@@ -1352,6 +1357,8 @@ final class SettingsItemRegistry: ObservableObject {
     let portraitStreamOffset = SettingsItemModel<Double>(id: .portraitStreamOffset, value: 0)
     let backgroundSessionTimer = SettingsItemModel<Double>(id: .backgroundSessionTimer, value: 0)
     let appTheme = SettingsItemModel<Int>(id: .appTheme, value: UIUserInterfaceStyle.light.rawValue)
+    let colorTheme = SettingsItemModel<Int>(id: .colorTheme, value: 0)
+    let colorThemeAnimations = SettingsItemModel<Bool>(id: .colorThemeAnimations, value: true)
     let optimizeGames = SettingsItemModel<Bool>(id: .optimizeGames, value:true)
     let multiController = SettingsItemModel<Bool>(id: .multiController, value: true)
     let softKeyboardToolbar = SettingsItemModel<Bool>(id: .softKeyboardToolbar, value: true)
@@ -1484,6 +1491,8 @@ final class SettingsItemRegistry: ObservableObject {
             portraitStreamOffset.objectWillChange,
             backgroundSessionTimer.objectWillChange,
             appTheme.objectWillChange,
+            colorTheme.objectWillChange,
+            colorThemeAnimations.objectWillChange,
             optimizeGames.objectWillChange,
             multiController.objectWillChange,
             softKeyboardToolbar.objectWillChange,
@@ -2049,6 +2058,8 @@ final class SettingsSession: NSObject, ObservableObject {
 #endif
         itemRegistry.backgroundSessionTimer.value = Double(snapshot.backgroundSessionTimer.intValue)
         itemRegistry.appTheme.value = snapshot.appTheme.intValue
+        itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
+        itemRegistry.colorThemeAnimations.value = ColorThemeManager.animationsEnabled
         itemRegistry.optimizeGames.value = snapshot.optimizeGames
         itemRegistry.multiController.value = snapshot.multiController
 #if !os(tvOS)
@@ -3704,6 +3715,23 @@ final class SettingsSession: NSObject, ObservableObject {
                 onValueChanged: { session in
                     session.appThemeChanged()
                 }
+            ),
+            pickerItem(
+                \.colorTheme,
+                setValue: { session, _, newValue in
+                    session.colorThemePickerChanged(newValue)
+                },
+                options: { $0.colorThemeOptions },
+                distribution: .proportionalToContent,
+                hasInfo: true
+            ),
+            toggleItem(
+                \.colorThemeAnimations,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    ColorThemeManager.animationsEnabled = newValue
+                },
+                isVisible: { $0.itemRegistry.colorTheme.value != 0 }
             ),
             toggleItem(
                 \.optimizeGames,
@@ -8500,5 +8528,74 @@ extension SettingsSession {
             self?.refreshStreamProfilePicker()
         })
         presentStreamProfileAlert(alert)
+    }
+}
+
+// MARK: - Color themes
+
+@available(iOS 13.0, tvOS 13.0, *)
+extension SettingsSession {
+    /// Picker positions: 0 Default, 1 Auto Holidays, 2 a chosen theme (opens the chooser).
+    static var colorThemePickerValue: Int {
+        switch ColorThemeManager.selectedTheme {
+        case .standard: return 0
+        case .autoHolidays: return 1
+        default: return 2
+        }
+    }
+
+    var colorThemeOptions: [SettingsPickerOption<Int>] {
+        let selected = ColorThemeManager.selectedTheme
+        let chosenTitle = (selected == .standard || selected == .autoHolidays) ? "Choose…".localized : selected.name
+        return [
+            .init(value: 0, title: "Default".localized),
+            .init(value: 1, title: "Auto Holidays".localized),
+            .init(value: 2, title: chosenTitle)
+        ]
+    }
+
+    fileprivate func colorThemePickerChanged(_ value: Int) {
+        switch value {
+        case 0: setColorTheme(.standard)
+        case 1: setColorTheme(.autoHolidays)
+        default: chooseColorTheme()
+        }
+    }
+
+    private func setColorTheme(_ theme: ColorTheme) {
+        ColorThemeManager.selectedTheme = theme // applies immediately
+        itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
+    }
+
+    private func chooseColorTheme() {
+        guard let presenter = presentingController else { return }
+        let alert = UIAlertController(title: "Color Theme".localized, message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Colors…".localized, style: .default) { [weak self] _ in
+            self?.chooseColorTheme(from: ColorTheme.colors.filter { $0 != .standard }, title: "Colors".localized)
+        })
+        alert.addAction(UIAlertAction(title: "Holidays…".localized, style: .default) { [weak self] _ in
+            self?.chooseColorTheme(from: ColorTheme.holidays, title: "Holidays".localized)
+        })
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { [weak self] _ in
+            guard let self else { return }
+            self.itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
+        })
+        presenter.present(alert, animated: true)
+    }
+
+    private func chooseColorTheme(from themes: [ColorTheme], title: String) {
+        guard let presenter = presentingController else { return }
+        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+        for theme in themes {
+            let mark = ColorThemeManager.selectedTheme == theme ? " ✓" : ""
+            alert.addAction(UIAlertAction(title: theme.name + mark, style: .default) { [weak self] _ in
+                self?.setColorTheme(theme)
+            })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { [weak self] _ in
+            guard let self else { return }
+            self.itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
+        })
+        presenter.present(alert, animated: true)
     }
 }

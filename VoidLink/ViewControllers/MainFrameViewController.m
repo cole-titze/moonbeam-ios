@@ -2231,6 +2231,22 @@ static NSMutableSet* hostList;
     [_upButton setAction:@selector(switchToHostView)];
 }
 
+// Particle animation for the active color theme, drawn over the main screens.
+static ThemeEffectsView* themeEffectsView;
+
+- (void)showThemeEffects:(BOOL)active {
+    if (!themeEffectsView) {
+        themeEffectsView = [[ThemeEffectsView alloc] initWithFrame:self.view.bounds];
+        themeEffectsView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    }
+    if (active) {
+        if (themeEffectsView.superview != self.view) [self.view addSubview:themeEffectsView];
+        themeEffectsView.frame = self.view.bounds;
+        [self.view bringSubviewToFront:themeEffectsView];
+    }
+    [themeEffectsView setActive:active];
+}
+
 - (void)updateTheme {
     self.view.backgroundColor = ThemeManager.hostViewBackgroundColor;
     self.hostCollectionVC.view.backgroundColor = ThemeManager.hostViewBackgroundColor;
@@ -2324,6 +2340,7 @@ static NSMutableSet* hostList;
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* tempSettings = [dataMan getSettings];
     [ThemeManager setUserInterfaceStyle:tempSettings.appTheme.intValue];
+    [ColorThemeManager applyWindowTint];
     
     self.settingsExpandedInStreamView = false; // init this flag
     self.revealViewController.isStreaming = false; //init this flag for rvlVC
@@ -2793,11 +2810,13 @@ static NSMutableSet* hostList;
     else if (@available(iOS 13.0, *)) [ControllerNavigator setUINavigationDelegate:self];
     
     [self updateTheme];
+    [self showThemeEffects:YES];
 }
 
 - (void)viewDidDisappear:(BOOL)animated
 {
     [super viewDidDisappear:animated];
+    [self showThemeEffects:NO]; // no particles while streaming
     // when discovery stops, we must create a new instance because
     // you cannot restart an NSOperation when it is finished
     [_discMan stopDiscovery];
