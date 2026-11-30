@@ -58,12 +58,6 @@ private final class TouchVelocityPreviewView: UIView {
         layer.masksToBounds = true
         layer.borderWidth = 1
 
-        let tapGesture = UITapGestureRecognizer(target: self, action: #selector(openUrl))
-        addGestureRecognizer(tapGesture)
-    }
-
-    @objc private func openUrl() {
-        PublicUtils.openUrl("https://www.bilibili.com/video/BV1A1421r7qA")
     }
 
     override func draw(_ rect: CGRect) {

@@ -4013,13 +4013,6 @@ final class SettingsSession: NSObject, ObservableObject {
         alertController.addAction(UIAlertAction(title: "Apply".localized, style: .default) { _ in
             applyChange()
         })
-        alertController.addAction(UIAlertAction(title: "Learn More".localized, style: .default) { _ in
-            revertChange()
-            if let url = URL(string: "betterPerformanceLink".localized),
-               UIApplication.shared.canOpenURL(url) {
-                UIApplication.shared.open(url, options: [:])
-            }
-        })
         alertController.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { _ in
             revertChange()
         })
@@ -5268,9 +5261,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
         if itemRegistry.bitrate.value >= 50_000 {
             GenericUtils.handleFirstSettingHighBitrate(in: presentingController) {
-                if AlertControllerUtil.actionCancelled {
-                    PublicUtils.openUrl("awdlTipLink".localized)
-                }
             }
         }
     }
@@ -6237,7 +6227,8 @@ final class SettingsSession: NSObject, ObservableObject {
             message: message,
             preferredStyle: .alert
         )
-        if let urlKey = content?.learnMoreURLKey {
+        // Only offer Learn More when the link points somewhere (VoidLink's wiki links were removed).
+        if let urlKey = content?.learnMoreURLKey, !urlKey.localized.isEmpty, urlKey.localized.hasPrefix("http") {
             alert.addAction(UIAlertAction(title: "Learn More".localized, style: .cancel) { _ in
                 PublicUtils.openUrl(urlKey.localized)
             })
