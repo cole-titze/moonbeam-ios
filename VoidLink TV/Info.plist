@@ -54,17 +54,17 @@
 		<true/>
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Bluetooth access allows Moonlight to connect to Citrix X1 mice.</string>
+	<string>Moonbeam uses Bluetooth to connect to Citrix X1 mice.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Bluetooth access allows Moonlight to connect to Citrix X1 mice.</string>
+	<string>Moonbeam uses Bluetooth to connect to Citrix X1 mice.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_nvstream._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Moonlight uses the local network to connect to your gaming PC for streaming.</string>
+	<string>Moonbeam uses the local network to find and connect to your PC for streaming.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Request permission to access microphone (Requires Sunshine-Foundation, 仅支持Sunshine-Foundation)</string>
+	<string>Moonbeam uses the microphone to send your voice to your PC when Redirect Mic is on. This needs a streaming host that supports microphone input.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

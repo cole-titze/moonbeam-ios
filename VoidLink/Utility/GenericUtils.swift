@@ -290,19 +290,14 @@ import UIKit
     }
     @objc public static func handleVelocityBasedTouchpadTip(in vc: UIViewController?) {
         if isFirstTappingVelocityBasedTouchpad() {
-            AlertControllerUtil.cancelButtonString = LocalizationHelper.localizedString(forKey: "Detailed Tutorial")
             AlertControllerUtil.showAlert(
                 in: vc,
                 title: LocalizationHelper.localizedString(forKey: "Tips"),
                 message: "\n\(LocalizationHelper.localizedString(forKey: "velocityBasedTouchpadTip"))",
-                withCancel: true,
+                withCancel: false,
                 buttonTitle: LocalizationHelper.localizedString(forKey: "Got it!"),
                 countdown: 5,
-                completion: {
-                    if AlertControllerUtil.actionCancelled {
-                        PublicUtils.openUrl(LocalizationHelper.localizedString(forKey: "velocityBasedTouchpadLink"))
-                    }
-                }
+                completion: {}
             )
         }
     }
@@ -449,11 +444,9 @@ import UIKit
                 title: LocalizationHelper.localizedString(forKey: "Tips"),
                 message: "\n\(LocalizationHelper.localizedString(forKey: "buttonModeTip"))",
                 withCancel: false,
-                buttonTitle: LocalizationHelper.localizedString(forKey: "Tutorial"),
+                buttonTitle: LocalizationHelper.localizedString(forKey: "OK"),
                 countdown: 3,
-                completion: {
-                    PublicUtils.openUrl(LocalizationHelper.localizedString(forKey: "buttonModeLink"))
-                }
+                completion: {}
             )
         }
     }
@@ -474,19 +467,14 @@ import UIKit
     }
     @objc public static func handleStickWheelTip(in vc: UIViewController?) {
         if isFirstTappingStickWheel() {
-            AlertControllerUtil.cancelButtonString = LocalizationHelper.localizedString(forKey: "Detailed Tutorial")
             AlertControllerUtil.showAlert(
                 in: vc,
                 title: LocalizationHelper.localizedString(forKey: "Tips"),
                 message: "\n\(LocalizationHelper.localizedString(forKey: "stickWheelTip"))",
-                withCancel: true,
+                withCancel: false,
                 buttonTitle: LocalizationHelper.localizedString(forKey: "Got it!"),
                 countdown: 5,
-                completion: {
-                    if AlertControllerUtil.actionCancelled {
-                        PublicUtils.openUrl(LocalizationHelper.localizedString(forKey: "stickWheelLink"))
-                    }
-                }
+                completion: {}
             )
         }
     }
@@ -514,11 +502,7 @@ import UIKit
                 withCancel: false,
                 buttonTitle: LocalizationHelper.localizedString(forKey: "Got it!"),
                 countdown: 6,
-                completion: {
-                    if AlertControllerUtil.actionCancelled {
-                        PublicUtils.openUrl(LocalizationHelper.localizedString(forKey: "widgetPanelLink"))
-                    }
-                }
+                completion: {}
             )
         }
     }
@@ -644,12 +628,11 @@ import UIKit
     }
     @objc public static func handleFirstSettingHighBitrate(in vc: UIViewController?, handler: @escaping () -> Void) {
         if isFirstSettingHighBitrate() {
-            AlertControllerUtil.cancelButtonString = "Learn More".localized
             AlertControllerUtil.showAlert(
                 in: vc,
                 title: "Tips".localized,
                 message: "highBitrateTip".localized,
-                withCancel: true,
+                withCancel: false,
                 buttonTitle: "Got it!".localized,
                 countdown: 6,
                 completion: {
@@ -671,14 +654,10 @@ import UIKit
                 in: vc,
                 title: LocalizationHelper.localizedString(forKey: "Tips"),
                 message: LocalizationHelper.localizedString(forKey: "nativeTrackpadTip"),
-                withCancel: true,
-                buttonTitle: LocalizationHelper.localizedString(forKey: "Learn More"),
+                withCancel: false,
+                buttonTitle: LocalizationHelper.localizedString(forKey: "OK"),
                 countdown: 0,
-                completion: {
-                    if !AlertControllerUtil.actionCancelled {
-                        PublicUtils.openUrl("nativeTrackpadHostLink".localized)
-                    }
-                }
+                completion: {}
             )
         }
     }
@@ -792,14 +771,10 @@ import UIKit
             buttonTitle: "This tip won't be shown again".localized,
             countdown: 6,
             completion: {
-                let opensFoundationSunshine = AlertControllerUtil.actionCancelled
                 let alert = AlertControllerUtil.alertController
                 DispatchQueue.main.async {
                     AlertControllerUtil.afterActionDismissal(of: alert) {
                         completion()
-                        if opensFoundationSunshine {
-                            PublicUtils.openUrl("wiredStreamingSunshineLink".localized)
-                        }
                     }
                 }
             })

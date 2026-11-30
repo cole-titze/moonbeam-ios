@@ -1836,11 +1836,7 @@ static NSMutableSet* hostList;
 }
 
 - (void)waterMarkTapped {
-    // Handle the tap action here, e.g., open a URL
-    NSURL *url = [NSURL URLWithString:[LocalizationHelper localizedStringForKey:@"supportLink"]];
-    if ([[UIApplication sharedApplication] canOpenURL:url]) {
-        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
-    }
+    // The watermark used to open VoidLink's support wiki; Moonbeam has no support site.
 }
 
 - (BOOL)isFullScreenRequired {
