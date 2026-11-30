@@ -7185,6 +7185,10 @@ private struct SettingsCatalogItemView: View {
                             .foregroundColor(Color(ThemeManager.appPrimaryColor))
                     }
                 }
+                // Leave room for the info button overlaid at the trailing edge.
+                .padding(.trailing, showsInfo
+                    ? 24 + SettingsItemDecorationMetrics.infoTrailing + SettingsItemDecorationMetrics.dynamicToInfoSpacing
+                    : 0)
             }
             .settingRow(
                 id: item.id,
