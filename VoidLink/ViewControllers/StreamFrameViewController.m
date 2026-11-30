@@ -1560,7 +1560,19 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
                                            _overlayView.frame.size.height)];
         [_overlayView setText:text];
         [_overlayView sizeToFit];
-        [_overlayView setCenter:CGPointMake(self.view.frame.size.width / 2, (4 + (_overlayView.frame.size.height / 2)))];
+        // Overlay Position setting: 0 top, 1 top left, 2 top right, 3 bottom.
+        CGSize size = _overlayView.frame.size;
+        CGSize viewSize = self.view.frame.size;
+        UIEdgeInsets safe = self.view.safeAreaInsets;
+        CGFloat x = viewSize.width / 2;
+        CGFloat y = 4 + size.height / 2;
+        switch ([NSUserDefaults.standardUserDefaults integerForKey:@"statsOverlayPosition"]) {
+            case 1: x = safe.left + 8 + size.width / 2; break;
+            case 2: x = viewSize.width - safe.right - 8 - size.width / 2; break;
+            case 3: y = viewSize.height - MAX(safe.bottom, 4) - size.height / 2; break;
+            default: break;
+        }
+        [_overlayView setCenter:CGPointMake(x, y)];
         [_overlayView setHidden:NO];
     }
     else {
