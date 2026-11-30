@@ -499,7 +499,16 @@ class HostCardView: UIView {
     }
 
     private func updateBackgroundLayerTheme() {
-        let gradientColorDark = UIColor(red: 0, green: 0.319, blue: 0.64, alpha: 1)
+        // A darker shade of the theme accent (the Default theme keeps its original blue).
+        let accent = ThemeManager.appPrimaryColor
+        let gradientColorDark: UIColor
+        if accent.isEqual(ColorThemeManager.defaultAccent) {
+            gradientColorDark = UIColor(red: 0, green: 0.319, blue: 0.64, alpha: 1)
+        } else {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            accent.getRed(&r, green: &g, blue: &b, alpha: &a)
+            gradientColorDark = UIColor(red: r * 0.65, green: g * 0.65, blue: b * 0.65, alpha: 1)
+        }
         let gradientColorLight = gradientColorDark.withAlphaComponent(0.52)
         let gradientColor = ThemeManager.userInterfaceStyle() == .dark ? gradientColorDark.cgColor : gradientColorLight.cgColor
         backgroundLayer.colors = [
@@ -532,6 +541,10 @@ class HostCardView: UIView {
     }
 
     func updateTheme() {
+        // Pick up the current theme accent; buttons were colored with the old one.
+        defaultBlue = ThemeManager.appPrimaryColor
+        pairButton?.backgroundColor = ThemeManager.textTintColorWithAlpha
+        pairButton?.setTitleColor(defaultBlue, for: .normal)
         backgroundColor = ThemeManager.widgetBackgroundColor
         hostNameLabel?.textColor = ThemeManager.textColor
         appButton?.setTitleColor(ThemeManager.appPrimaryColor, for: .normal)

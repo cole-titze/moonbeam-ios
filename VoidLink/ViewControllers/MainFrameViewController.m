@@ -1632,6 +1632,10 @@ static NSMutableSet* hostList;
         [self.settingsViewController saveSettings];
         _settingsButton.enabled = YES; // make sure these 2 buttons are enabled after closing setting view.
         _upButton.enabled = YES; // here is the select new host button
+        // The theme may have changed while settings were open.
+        _settingsButton.tintColor = ThemeManager.appPrimaryColor;
+        _profilesButton.tintColor = ThemeManager.appPrimaryColor;
+        _upButton.tintColor = ThemeManager.appPrimaryColor;
     }
     
     currentPosition = position;
