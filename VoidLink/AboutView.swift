@@ -72,16 +72,12 @@ public struct AboutView: View {
             }
             
             // 说明文字
-            Text(LocalizationHelper.localizedString(forKey: "From the player community, to the player community."))
+            Text("Based on VoidLink and Moonlight")
                 .multilineTextAlignment(.center)
                 .font(Font.caption.italic())
                 .lineLimit(nil)
                 .frame(maxWidth:PublicUtils.isTVOS ? 760 : 570) // ✅ 避免 Text 被拉得太宽无法换行
                 .paddingWhenNotTVOS()
-
-            Text("Based on VoidLink and Moonlight")
-                .font(.caption2)
-                .foregroundColor(.gray)
 
             if !PublicUtils.isTVOS {
                 if #available(iOS 14.0, *) {
