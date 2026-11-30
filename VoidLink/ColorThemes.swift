@@ -271,7 +271,10 @@ class ColorThemeManager: NSObject {
            let start = calendar.date(byAdding: .day, value: -7, to: thanksgiving),
            let end = calendar.date(byAdding: .day, value: 1, to: thanksgiving),
            date >= start && date < end { return .thanksgiving }
-        if (1201...1226).contains(md) { return .christmas }
+        // Christmas runs from Black Friday (the day after Thanksgiving) through Dec 26.
+        if let thanksgiving = thanksgivingDay(year: year, calendar: calendar),
+           let blackFriday = calendar.date(byAdding: .day, value: 1, to: thanksgiving),
+           date >= blackFriday && md <= 1226 { return .christmas }
         if (1227...1230).contains(md) || (103...206).contains(md) { return .winter }
         return nil
     }

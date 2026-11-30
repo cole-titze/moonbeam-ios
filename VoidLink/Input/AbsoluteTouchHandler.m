@@ -38,6 +38,11 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     bool threeFingerZooming;
     CGFloat lastThreeFingerSpread;
     CGPoint lastThreeFingerCentroid;
+    // Three-finger double-tap resets the zoom.
+    bool threeFingerTapCandidate;
+    NSTimeInterval threeFingerTapStart;
+    NSTimeInterval lastThreeFingerTapEnd;
+    CGFloat threeFingerMovement;
     bool passthroughGestures;
     
     NSTimer* longPressTimer;
@@ -115,7 +120,13 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
     rightButtonClicked = false;
 
-    if([UITouchUtil touchesIn:streamView from:event].count>=2){
+    NSUInteger touchCount = [UITouchUtil touchesIn:streamView from:event].count;
+    if(passthroughGestures && touchCount == 3){
+        threeFingerTapCandidate = true;
+        threeFingerTapStart = ((UITouch*)[touches anyObject]).timestamp;
+        threeFingerMovement = 0;
+    }
+    if(touchCount>=2){
         multiTouchesDetected = true;
         [longPressTimer invalidate];
         longPressTimer = nil;
@@ -200,9 +211,9 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
         return;
     }
     if(threeFingerZooming){
-        // A finger lifted mid-zoom: hand two-finger gestures back to the PC.
-        threeFingerZooming = false;
-        [[StreamFrameViewController sharedInstance] setMagnifierViewportInteractionEnabled:NO];
+        // Fingers are lifting after a zoom: don't send the leftover one- or
+        // two-finger movement to the PC until every finger is up.
+        return;
     }
     
     if(currentTouchesCount == 2){
@@ -235,14 +246,16 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
 
 - (void)handleThreeFingerZoom:(NSSet*)touches {
     CGPoint centroid = CGPointZero;
+    // Measure in window coordinates: the stream's own views move and scale
+    // with the zoom, which made the measurements feed back and jitter.
     for (UITouch* touch in touches) {
-        CGPoint p = [touch locationInView:streamView.superview];
+        CGPoint p = [touch locationInView:nil];
         centroid.x += p.x / touches.count;
         centroid.y += p.y / touches.count;
     }
     CGFloat spread = 0;
     for (UITouch* touch in touches) {
-        CGPoint p = [touch locationInView:streamView.superview];
+        CGPoint p = [touch locationInView:nil];
         spread += hypot(p.x - centroid.x, p.y - centroid.y) / touches.count;
     }
     if(!threeFingerZooming){
@@ -257,6 +270,8 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     // points maps to roughly the same feel as the two-finger magnifier pinch.
     CGFloat pinchDelta = (spread - lastThreeFingerSpread) * 2.0;
     CGVector translation = CGVectorMake(centroid.x - lastThreeFingerCentroid.x, centroid.y - lastThreeFingerCentroid.y);
+    threeFingerMovement += fabs(spread - lastThreeFingerSpread) + hypot(translation.dx, translation.dy);
+    if(threeFingerMovement > 12) threeFingerTapCandidate = false;
     lastThreeFingerSpread = spread;
     lastThreeFingerCentroid = centroid;
     [[StreamFrameViewController sharedInstance] magnifierMoveStreamViewWithTranslation:translation pinchDelta:pinchDelta];
@@ -265,11 +280,28 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
 - (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
     [longPressTimer invalidate];
     longPressTimer = nil;
-    if(threeFingerZooming && [UITouchUtil touchesIn:streamView from:event].count == touches.count) {
+    bool allFingersUp = [UITouchUtil touchesIn:streamView from:event].count == touches.count;
+    if(allFingersUp && threeFingerTapCandidate) {
+        threeFingerTapCandidate = false;
+        NSTimeInterval now = ((UITouch*)[touches anyObject]).timestamp;
+        if(now - threeFingerTapStart < 0.3) {
+            if(now - lastThreeFingerTapEnd < 0.45) {
+                // Three-finger double-tap: back to normal full screen.
+                lastThreeFingerTapEnd = 0;
+                [[StreamFrameViewController sharedInstance] resetMagnifierStreamViewWithAnimated:YES];
+            } else {
+                lastThreeFingerTapEnd = now;
+            }
+        }
+    }
+    if(threeFingerZooming && allFingersUp) {
         threeFingerZooming = false;
+        StreamFrameViewController* stream = [StreamFrameViewController sharedInstance];
+        // Snap back to full screen when the zoom ends close to it.
+        if(stream.streamViewMagnifierZoomScale < 1.15) [stream resetMagnifierStreamViewWithAnimated:YES];
         // The magnifier turned on the scroll view's own pan/pinch; turn it back
         // off so two-finger gestures keep going to the PC.
-        [[StreamFrameViewController sharedInstance] setMagnifierViewportInteractionEnabled:NO];
+        [stream setMagnifierViewportInteractionEnabled:NO];
     }
     
     [gestureHandler endGestureWithStartInertialScroll:NO];

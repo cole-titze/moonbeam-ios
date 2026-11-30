@@ -833,3 +833,48 @@ private struct SettingsIOSSegmentedPicker<Value: Hashable>: UIViewRepresentable 
         )
     }
 }
+
+/// A settings value shown as a tappable label that opens a pop-up menu of
+/// sectioned options, with a checkmark on the current one.
+@available(iOS 14.0, tvOS 17.0, *)
+struct SettingsMenuButton: View {
+    let title: String
+    let selection: Int
+    let sections: [SettingsMenuSection]
+    let onSelect: (Int) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                if let header = section.title {
+                    Section(header: Text(header)) { buttons(for: section) }
+                } else {
+                    Section { buttons(for: section) }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(title)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .imageScale(.small)
+            }
+            .foregroundColor(Color(ThemeManager.appPrimaryColor))
+        }
+    }
+
+    @ViewBuilder
+    private func buttons(for section: SettingsMenuSection) -> some View {
+        ForEach(section.options) { option in
+            Button {
+                onSelect(option.value)
+            } label: {
+                if option.value == selection {
+                    Label(option.title, systemImage: "checkmark")
+                } else {
+                    Text(option.title)
+                }
+            }
+        }
+    }
+}

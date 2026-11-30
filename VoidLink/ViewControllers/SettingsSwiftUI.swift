@@ -428,6 +428,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     // MARK: Others
 
     case statsOverlay = "statsOverlayStack"
+    case statsOverlayPosition = "statsOverlayPositionStack"
     case unlockDisplayOrientation = "unlockDisplayOrientationStack"
     case portraitStreamOffset = "portraitStreamOffsetStack"
     case backgroundSessionTimer = "backgroundSessionTimerStack"
@@ -549,6 +550,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .audioConfig: return "Audio Configuration"
         case .audioBufferLimit: return "Audio Buffer Limit"
         case .statsOverlay: return "Statistics Overlay"
+        case .statsOverlayPosition: return "Overlay Position"
         case .unlockDisplayOrientation: return "90° Display Rotation"
         case .portraitStreamOffset: return "Portrait Stream Position"
         case .backgroundSessionTimer: return "Background Session"
@@ -584,6 +586,7 @@ enum SettingsSectionID: String, CaseIterable, Identifiable {
     case gestures = "SettingsSectionGestures"
     case peripherals = "SettingsSectionPeripherals"
     case audio = "SettingsSectionAudio"
+    case themes = "SettingsSectionThemes"
 
     // MARK: Remaining sections
 
@@ -696,6 +699,9 @@ struct SettingsItemDescriptor: Identifiable {
     let continuousInteraction: SettingsContinuousInteractionDescriptor?
     let onValueChanged: ((SettingsSession) -> Void)?
     let onNavigate: ((SettingsSession, Bool) -> Void)?
+    /// When set, a picker item renders as a pop-up menu with these sections
+    /// instead of a segmented control (controller navigation still cycles).
+    let menuSections: ((SettingsSession) -> [SettingsMenuSection])?
 
     init(
         id: SettingsItemID,
@@ -710,7 +716,8 @@ struct SettingsItemDescriptor: Identifiable {
         onDisabledOptionTapped: ((SettingsSession, Int) -> Void)? = nil,
         continuousInteraction: SettingsContinuousInteractionDescriptor? = nil,
         onValueChanged: ((SettingsSession) -> Void)? = nil,
-        onNavigate: ((SettingsSession, Bool) -> Void)? = nil
+        onNavigate: ((SettingsSession, Bool) -> Void)? = nil,
+        menuSections: ((SettingsSession) -> [SettingsMenuSection])? = nil
     ) {
         self.id = id
         self.control = control
@@ -725,7 +732,14 @@ struct SettingsItemDescriptor: Identifiable {
         self.continuousInteraction = continuousInteraction
         self.onValueChanged = onValueChanged
         self.onNavigate = onNavigate
+        self.menuSections = menuSections
     }
+}
+
+/// A group of options in a menu-style picker (title nil = no header).
+struct SettingsMenuSection {
+    let title: String?
+    let options: [SettingsPickerOption<Int>]
 }
 
 @available(iOS 13.0, tvOS 13.0, *)
@@ -800,7 +814,8 @@ extension SettingsSession {
         onDisabledOptionTapped: ((SettingsSession, Int) -> Void)? = nil,
         continuousInteraction: SettingsContinuousInteractionDescriptor? = nil,
         onValueChanged: ((SettingsSession) -> Void)? = nil,
-        onNavigate: ((SettingsSession, Bool) -> Void)? = nil
+        onNavigate: ((SettingsSession, Bool) -> Void)? = nil,
+        menuSections: ((SettingsSession) -> [SettingsMenuSection])? = nil
     ) -> SettingsItemDescriptor {
         let item = itemRegistry[keyPath: itemKeyPath]
         let itemPreviousSelectedIndex: (SettingsSession) -> Binding<Int>? = { session in
@@ -836,7 +851,8 @@ extension SettingsSession {
             onDisabledOptionTapped: onDisabledOptionTapped,
             continuousInteraction: continuousInteraction,
             onValueChanged: onValueChanged,
-            onNavigate: onNavigate
+            onNavigate: onNavigate,
+            menuSections: menuSections
         )
     }
 
@@ -1356,6 +1372,7 @@ final class SettingsItemRegistry: ObservableObject {
     // MARK: Others
 
     let statsOverlay = SettingsItemModel<Int>(id: .statsOverlay, value: StatsOverlayLevel.off.rawValue)
+    let statsOverlayPosition = SettingsItemModel<Int>(id: .statsOverlayPosition, value: 0)
     let unlockDisplayOrientation = SettingsItemModel<Int>(id: .unlockDisplayOrientation, value: 1)
     let portraitStreamOffset = SettingsItemModel<Double>(id: .portraitStreamOffset, value: 0)
     let backgroundSessionTimer = SettingsItemModel<Double>(id: .backgroundSessionTimer, value: 0)
@@ -1491,6 +1508,7 @@ final class SettingsItemRegistry: ObservableObject {
 
             // Others
             statsOverlay.objectWillChange,
+            statsOverlayPosition.objectWillChange,
             unlockDisplayOrientation.objectWillChange,
             portraitStreamOffset.objectWillChange,
             backgroundSessionTimer.objectWillChange,
@@ -2057,6 +2075,7 @@ final class SettingsSession: NSObject, ObservableObject {
         // MARK: Others
 
         itemRegistry.statsOverlay.value = snapshot.statsOverlayLevel.intValue
+        itemRegistry.statsOverlayPosition.value = UserDefaults.standard.integer(forKey: "statsOverlayPosition")
 #if !os(tvOS)
         itemRegistry.unlockDisplayOrientation.value = snapshot.unlockDisplayOrientation ? 1 : 0
         itemRegistry.portraitStreamOffset.value = min(100, max(-100, snapshot.portraitStreamOffset.doubleValue))
@@ -3667,12 +3686,69 @@ final class SettingsSession: NSObject, ObservableObject {
         return options
     }
 
+    var themeSettingsCatalog: [SettingsItemDescriptor] {
+        [
+            pickerItem(
+                \.appTheme,
+                options: { $0.appThemeOptions },
+                distribution: .equal,
+                onValueChanged: { session in
+                    session.appThemeChanged()
+                }
+            ),
+            pickerItem(
+                \.colorTheme,
+                setValue: { session, _, newValue in
+                    session.colorThemePickerChanged(newValue)
+                },
+                options: { $0.colorThemeOptions },
+                distribution: .proportionalToContent,
+                hasInfo: true,
+                menuSections: { $0.colorThemeMenuSections }
+            ),
+            toggleItem(
+                \.colorThemeAnimations,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    ColorThemeManager.animationsEnabled = newValue
+                },
+                isVisible: { $0.itemRegistry.colorTheme.value != 0 }
+            ),
+            toggleItem(
+                \.matchAppIcon,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    ColorThemeManager.matchAppIcon = newValue
+                },
+                isAvailable: !PublicUtils.isTVOS,
+                isVisible: { $0.itemRegistry.colorTheme.value != 0 },
+                hasInfo: true
+            ),
+        ]
+    }
+
     var OthersSettingsCatalog: [SettingsItemDescriptor] {
         [
             pickerItem(
                 \.statsOverlay,
                 options: { $0.statsOverlayOptions },
                 distribution: .equal
+            ),
+            pickerItem(
+                \.statsOverlayPosition,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    // Read by StreamFrameViewController each time the overlay updates.
+                    UserDefaults.standard.set(newValue, forKey: "statsOverlayPosition")
+                },
+                options: { _ in [
+                    .init(value: 0, title: "Top".localized),
+                    .init(value: 1, title: "Top Left".localized),
+                    .init(value: 2, title: "Top Right".localized),
+                    .init(value: 3, title: "Bottom".localized)
+                ] },
+                distribution: .equal,
+                isVisible: { $0.itemRegistry.statsOverlay.value != StatsOverlayLevel.off.rawValue }
             ),
             pickerItem(
                 \.unlockDisplayOrientation,
@@ -3713,41 +3789,6 @@ final class SettingsSession: NSObject, ObservableObject {
                     if value >= 61 { labelString = "  keep alive  ".localized }
                     return labelString
                 }
-            ),
-            pickerItem(
-                \.appTheme,
-                options: { $0.appThemeOptions },
-                distribution: .equal,
-                onValueChanged: { session in
-                    session.appThemeChanged()
-                }
-            ),
-            pickerItem(
-                \.colorTheme,
-                setValue: { session, _, newValue in
-                    session.colorThemePickerChanged(newValue)
-                },
-                options: { $0.colorThemeOptions },
-                distribution: .proportionalToContent,
-                hasInfo: true
-            ),
-            toggleItem(
-                \.colorThemeAnimations,
-                setValue: { _, model, newValue in
-                    model.value = newValue
-                    ColorThemeManager.animationsEnabled = newValue
-                },
-                isVisible: { $0.itemRegistry.colorTheme.value != 0 }
-            ),
-            toggleItem(
-                \.matchAppIcon,
-                setValue: { _, model, newValue in
-                    model.value = newValue
-                    ColorThemeManager.matchAppIcon = newValue
-                },
-                isAvailable: !PublicUtils.isTVOS,
-                isVisible: { $0.itemRegistry.colorTheme.value != 0 },
-                hasInfo: true
             ),
             toggleItem(
                 \.optimizeGames,
@@ -4110,6 +4151,17 @@ final class SettingsSession: NSObject, ObservableObject {
                 iconWeight: .regular,
                 iconSizeConstraint: -15.7,
                 items: audioSettingsCatalog
+            ),
+
+            // Themes
+            SettingsSectionDescriptor(
+                id: .themes,
+                titleKey: "Themes",
+                icon: UIImage(systemName: "paintpalette"),
+                iconPointSize: 19.5,
+                iconWeight: .regular,
+                iconSizeConstraint: -17,
+                items: themeSettingsCatalog
             ),
 
             // Others
@@ -7144,6 +7196,45 @@ private struct SettingsCatalogItemView: View {
         let showsInfo = (item.hasInfo || item.isGameProfileSetting) && !suppressInfo
         let controlLayoutWidth = min(max(0, controlContainerWidth), layout.controlMaxWidth)
         switch item.control {
+        case let .picker(value, _, options, _) where item.menuSections != nil:
+            itemTitleLine(
+                dynamicText: item.dynamicText?(store),
+                showsInfo: showsInfo
+            ) {
+                HStack(spacing: layout.switchSpacing) {
+                    Text(item.id.titleKey.localized)
+                        .font(.system(size: layout.itemMainLabelFontSize))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Spacer(minLength: 0)
+                    let current = value(store)
+                    let currentTitle = options(store).first { $0.value == current }?.title ?? ""
+                    if #available(iOS 14.0, tvOS 17.0, *) {
+                        SettingsMenuButton(
+                            title: currentTitle,
+                            selection: current,
+                            sections: item.menuSections?(store) ?? [],
+                            onSelect: { newValue in store.applyPickerValue(newValue, for: item) }
+                        )
+                        .disabled(!isEnabled || !isUserInteractionEnabled)
+                    } else {
+                        Text(currentTitle)
+                            .font(.system(size: layout.itemMainLabelFontSize))
+                            .foregroundColor(Color(ThemeManager.appPrimaryColor))
+                    }
+                }
+                // Leave room for the info button overlaid at the trailing edge.
+                .padding(.trailing, showsInfo
+                    ? 24 + SettingsItemDecorationMetrics.infoTrailing + SettingsItemDecorationMetrics.dynamicToInfoSpacing
+                    : 0)
+            }
+            .settingRow(
+                id: item.id,
+                store: store,
+                enabled: isEnabled,
+                userInteractionEnabled: isUserInteractionEnabled,
+                participatesInControllerNavigation: participatesInControllerNavigation
+            )
         case let .picker(value, _, options, distribution):
             VStack(alignment: .leading, spacing: layout.itemVerticalSpacing) {
                 itemTitleLine(
@@ -8551,67 +8642,32 @@ extension SettingsSession {
 
 @available(iOS 13.0, tvOS 13.0, *)
 extension SettingsSession {
-    /// Picker positions: 0 Default, 1 Auto Holidays, 2 a chosen theme (opens the chooser).
+    /// The picker value is the selected theme's raw value (Default is 0).
     static var colorThemePickerValue: Int {
-        switch ColorThemeManager.selectedTheme {
-        case .standard: return 0
-        case .autoHolidays: return 1
-        default: return 2
-        }
+        ColorThemeManager.selectedTheme.rawValue
     }
 
-    var colorThemeOptions: [SettingsPickerOption<Int>] {
-        let selected = ColorThemeManager.selectedTheme
-        let chosenTitle = (selected == .standard || selected == .autoHolidays) ? "Choose…".localized : selected.name
+    var colorThemeMenuSections: [SettingsMenuSection] {
+        func options(_ themes: [ColorTheme]) -> [SettingsPickerOption<Int>] {
+            themes.map { .init(value: $0.rawValue, title: $0.name) }
+        }
         return [
-            .init(value: 0, title: "Default".localized),
-            .init(value: 1, title: "Auto Holidays".localized),
-            .init(value: 2, title: chosenTitle)
+            SettingsMenuSection(title: nil, options: [
+                .init(value: ColorTheme.standard.rawValue, title: "Default".localized),
+                .init(value: ColorTheme.autoHolidays.rawValue, title: "Auto Holidays".localized)
+            ]),
+            SettingsMenuSection(title: "Colors".localized, options: options(ColorTheme.colors.filter { $0 != .standard })),
+            SettingsMenuSection(title: "Holidays".localized, options: options(ColorTheme.holidays))
         ]
     }
 
+    /// Every theme in menu order (controller navigation cycles through these).
+    var colorThemeOptions: [SettingsPickerOption<Int>] {
+        colorThemeMenuSections.flatMap(\.options)
+    }
+
     fileprivate func colorThemePickerChanged(_ value: Int) {
-        switch value {
-        case 0: setColorTheme(.standard)
-        case 1: setColorTheme(.autoHolidays)
-        default: chooseColorTheme()
-        }
-    }
-
-    private func setColorTheme(_ theme: ColorTheme) {
-        ColorThemeManager.selectedTheme = theme // applies immediately
+        ColorThemeManager.selectedTheme = ColorTheme(rawValue: value) ?? .standard // applies immediately
         itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
-    }
-
-    private func chooseColorTheme() {
-        guard let presenter = presentingController else { return }
-        let alert = UIAlertController(title: "Color Theme".localized, message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Colors…".localized, style: .default) { [weak self] _ in
-            self?.chooseColorTheme(from: ColorTheme.colors.filter { $0 != .standard }, title: "Colors".localized)
-        })
-        alert.addAction(UIAlertAction(title: "Holidays…".localized, style: .default) { [weak self] _ in
-            self?.chooseColorTheme(from: ColorTheme.holidays, title: "Holidays".localized)
-        })
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { [weak self] _ in
-            guard let self else { return }
-            self.itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
-        })
-        presenter.present(alert, animated: true)
-    }
-
-    private func chooseColorTheme(from themes: [ColorTheme], title: String) {
-        guard let presenter = presentingController else { return }
-        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
-        for theme in themes {
-            let mark = ColorThemeManager.selectedTheme == theme ? " ✓" : ""
-            alert.addAction(UIAlertAction(title: theme.name + mark, style: .default) { [weak self] _ in
-                self?.setColorTheme(theme)
-            })
-        }
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { [weak self] _ in
-            guard let self else { return }
-            self.itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
-        })
-        presenter.present(alert, animated: true)
     }
 }

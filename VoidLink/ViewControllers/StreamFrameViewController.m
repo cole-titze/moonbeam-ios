@@ -1340,21 +1340,28 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     }
 
     CGFloat targetScale = MIN(MAX(scale, _scrollView.minimumZoomScale), _scrollView.maximumZoomScale);
-    [_scrollView setZoomScale:targetScale animated:animated];
-    [self updateMagnifierViewportMetrics];
-    CGPoint clampedOffset = [self clampedMagnifierContentOffset:offset];
 
     if (animated) {
-        [UIView animateWithDuration:0.1
+        // Animate the zoom inside a UIView animation so zoomScale takes its
+        // final value immediately. With setZoomScale:animated:YES the offset
+        // was clamped, and the state saved, while the zoom was still mid-way,
+        // so a snap back to full screen could be saved (and restored on the
+        // next connect) as a slightly smaller or offset stream.
+        [UIView animateWithDuration:0.2
                          animations:^{
-                             self->_scrollView.contentOffset = clampedOffset;
+                             [self->_scrollView setZoomScale:targetScale animated:NO];
+                             [self updateMagnifierViewportMetrics];
+                             self->_scrollView.contentOffset = [self clampedMagnifierContentOffset:offset];
                          }
                          completion:^(__unused BOOL finished) {
                              [self syncMagnifierStateFromScrollView];
                          }];
+        [self syncMagnifierStateFromScrollView];
     }
     else {
-        _scrollView.contentOffset = clampedOffset;
+        [_scrollView setZoomScale:targetScale animated:NO];
+        [self updateMagnifierViewportMetrics];
+        _scrollView.contentOffset = [self clampedMagnifierContentOffset:offset];
         [self syncMagnifierStateFromScrollView];
     }
 }
@@ -1553,7 +1560,19 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
                                            _overlayView.frame.size.height)];
         [_overlayView setText:text];
         [_overlayView sizeToFit];
-        [_overlayView setCenter:CGPointMake(self.view.frame.size.width / 2, (4 + (_overlayView.frame.size.height / 2)))];
+        // Overlay Position setting: 0 top, 1 top left, 2 top right, 3 bottom.
+        CGSize size = _overlayView.frame.size;
+        CGSize viewSize = self.view.frame.size;
+        UIEdgeInsets safe = self.view.safeAreaInsets;
+        CGFloat x = viewSize.width / 2;
+        CGFloat y = 4 + size.height / 2;
+        switch ([NSUserDefaults.standardUserDefaults integerForKey:@"statsOverlayPosition"]) {
+            case 1: x = safe.left + 8 + size.width / 2; break;
+            case 2: x = viewSize.width - safe.right - 8 - size.width / 2; break;
+            case 3: y = viewSize.height - MAX(safe.bottom, 4) - size.height / 2; break;
+            default: break;
+        }
+        [_overlayView setCenter:CGPointMake(x, y)];
         [_overlayView setHidden:NO];
     }
     else {

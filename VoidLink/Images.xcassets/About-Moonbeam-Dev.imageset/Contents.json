@@ -1,0 +1,13 @@
+{
+  "images" : [
+    {
+      "filename" : "About-Moonbeam-Dev.png",
+      "idiom" : "universal",
+      "scale" : "3x"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
