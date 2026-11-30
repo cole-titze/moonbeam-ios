@@ -428,6 +428,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     // MARK: Others
 
     case statsOverlay = "statsOverlayStack"
+    case statsOverlayPosition = "statsOverlayPositionStack"
     case unlockDisplayOrientation = "unlockDisplayOrientationStack"
     case portraitStreamOffset = "portraitStreamOffsetStack"
     case backgroundSessionTimer = "backgroundSessionTimerStack"
@@ -549,6 +550,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .audioConfig: return "Audio Configuration"
         case .audioBufferLimit: return "Audio Buffer Limit"
         case .statsOverlay: return "Statistics Overlay"
+        case .statsOverlayPosition: return "Overlay Position"
         case .unlockDisplayOrientation: return "90° Display Rotation"
         case .portraitStreamOffset: return "Portrait Stream Position"
         case .backgroundSessionTimer: return "Background Session"
@@ -1370,6 +1372,7 @@ final class SettingsItemRegistry: ObservableObject {
     // MARK: Others
 
     let statsOverlay = SettingsItemModel<Int>(id: .statsOverlay, value: StatsOverlayLevel.off.rawValue)
+    let statsOverlayPosition = SettingsItemModel<Int>(id: .statsOverlayPosition, value: 0)
     let unlockDisplayOrientation = SettingsItemModel<Int>(id: .unlockDisplayOrientation, value: 1)
     let portraitStreamOffset = SettingsItemModel<Double>(id: .portraitStreamOffset, value: 0)
     let backgroundSessionTimer = SettingsItemModel<Double>(id: .backgroundSessionTimer, value: 0)
@@ -1505,6 +1508,7 @@ final class SettingsItemRegistry: ObservableObject {
 
             // Others
             statsOverlay.objectWillChange,
+            statsOverlayPosition.objectWillChange,
             unlockDisplayOrientation.objectWillChange,
             portraitStreamOffset.objectWillChange,
             backgroundSessionTimer.objectWillChange,
@@ -2071,6 +2075,7 @@ final class SettingsSession: NSObject, ObservableObject {
         // MARK: Others
 
         itemRegistry.statsOverlay.value = snapshot.statsOverlayLevel.intValue
+        itemRegistry.statsOverlayPosition.value = UserDefaults.standard.integer(forKey: "statsOverlayPosition")
 #if !os(tvOS)
         itemRegistry.unlockDisplayOrientation.value = snapshot.unlockDisplayOrientation ? 1 : 0
         itemRegistry.portraitStreamOffset.value = min(100, max(-100, snapshot.portraitStreamOffset.doubleValue))
@@ -3728,6 +3733,22 @@ final class SettingsSession: NSObject, ObservableObject {
                 \.statsOverlay,
                 options: { $0.statsOverlayOptions },
                 distribution: .equal
+            ),
+            pickerItem(
+                \.statsOverlayPosition,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    // Read by StreamFrameViewController each time the overlay updates.
+                    UserDefaults.standard.set(newValue, forKey: "statsOverlayPosition")
+                },
+                options: { _ in [
+                    .init(value: 0, title: "Top".localized),
+                    .init(value: 1, title: "Top Left".localized),
+                    .init(value: 2, title: "Top Right".localized),
+                    .init(value: 3, title: "Bottom".localized)
+                ] },
+                distribution: .equal,
+                isVisible: { $0.itemRegistry.statsOverlay.value != StatsOverlayLevel.off.rawValue }
             ),
             pickerItem(
                 \.unlockDisplayOrientation,
