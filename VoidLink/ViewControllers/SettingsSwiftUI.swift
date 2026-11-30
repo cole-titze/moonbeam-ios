@@ -584,6 +584,7 @@ enum SettingsSectionID: String, CaseIterable, Identifiable {
     case gestures = "SettingsSectionGestures"
     case peripherals = "SettingsSectionPeripherals"
     case audio = "SettingsSectionAudio"
+    case themes = "SettingsSectionThemes"
 
     // MARK: Remaining sections
 
@@ -3680,6 +3681,47 @@ final class SettingsSession: NSObject, ObservableObject {
         return options
     }
 
+    var themeSettingsCatalog: [SettingsItemDescriptor] {
+        [
+            pickerItem(
+                \.appTheme,
+                options: { $0.appThemeOptions },
+                distribution: .equal,
+                onValueChanged: { session in
+                    session.appThemeChanged()
+                }
+            ),
+            pickerItem(
+                \.colorTheme,
+                setValue: { session, _, newValue in
+                    session.colorThemePickerChanged(newValue)
+                },
+                options: { $0.colorThemeOptions },
+                distribution: .proportionalToContent,
+                hasInfo: true,
+                menuSections: { $0.colorThemeMenuSections }
+            ),
+            toggleItem(
+                \.colorThemeAnimations,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    ColorThemeManager.animationsEnabled = newValue
+                },
+                isVisible: { $0.itemRegistry.colorTheme.value != 0 }
+            ),
+            toggleItem(
+                \.matchAppIcon,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    ColorThemeManager.matchAppIcon = newValue
+                },
+                isAvailable: !PublicUtils.isTVOS,
+                isVisible: { $0.itemRegistry.colorTheme.value != 0 },
+                hasInfo: true
+            ),
+        ]
+    }
+
     var OthersSettingsCatalog: [SettingsItemDescriptor] {
         [
             pickerItem(
@@ -3726,42 +3768,6 @@ final class SettingsSession: NSObject, ObservableObject {
                     if value >= 61 { labelString = "  keep alive  ".localized }
                     return labelString
                 }
-            ),
-            pickerItem(
-                \.appTheme,
-                options: { $0.appThemeOptions },
-                distribution: .equal,
-                onValueChanged: { session in
-                    session.appThemeChanged()
-                }
-            ),
-            pickerItem(
-                \.colorTheme,
-                setValue: { session, _, newValue in
-                    session.colorThemePickerChanged(newValue)
-                },
-                options: { $0.colorThemeOptions },
-                distribution: .proportionalToContent,
-                hasInfo: true,
-                menuSections: { $0.colorThemeMenuSections }
-            ),
-            toggleItem(
-                \.colorThemeAnimations,
-                setValue: { _, model, newValue in
-                    model.value = newValue
-                    ColorThemeManager.animationsEnabled = newValue
-                },
-                isVisible: { $0.itemRegistry.colorTheme.value != 0 }
-            ),
-            toggleItem(
-                \.matchAppIcon,
-                setValue: { _, model, newValue in
-                    model.value = newValue
-                    ColorThemeManager.matchAppIcon = newValue
-                },
-                isAvailable: !PublicUtils.isTVOS,
-                isVisible: { $0.itemRegistry.colorTheme.value != 0 },
-                hasInfo: true
             ),
             toggleItem(
                 \.optimizeGames,
@@ -4124,6 +4130,17 @@ final class SettingsSession: NSObject, ObservableObject {
                 iconWeight: .regular,
                 iconSizeConstraint: -15.7,
                 items: audioSettingsCatalog
+            ),
+
+            // Themes
+            SettingsSectionDescriptor(
+                id: .themes,
+                titleKey: "Themes",
+                icon: UIImage(systemName: "paintpalette"),
+                iconPointSize: 19.5,
+                iconWeight: .regular,
+                iconSizeConstraint: -17,
+                items: themeSettingsCatalog
             ),
 
             // Others
