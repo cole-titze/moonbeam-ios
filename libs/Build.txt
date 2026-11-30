@@ -1,1 +1,13 @@
-Static libraries were built from https://github.com/cgutman/moonlight-mobile-deps using AppVeyor CI 
+Where the prebuilt static libraries come from
+
+FFmpeg (libavcodec, libavformat, libavutil) and opus:
+  Built from https://github.com/cgutman/moonlight-mobile-deps by official Moonlight's CI (AppVeyor).
+  Byte-for-byte identical to the copies in https://github.com/moonlight-stream/moonlight-ios (checked by SHA-256).
+
+SDL2 (lib/{iOS,iOS-Sim,tvOS,tvOS-Sim}/libSDL2.a and include/):
+  Built from the official SDL source, tag release-2.32.10 (https://github.com/libsdl-org/SDL), with:
+    xcodebuild -project Xcode/SDL/SDL.xcodeproj -target "Static Library-iOS" (or "Static Library-tvOS") \
+      -configuration Release -sdk <iphoneos|iphonesimulator|appletvos|appletvsimulator> \
+      ARCHS="arm64" (simulators: "arm64 x86_64") ONLY_ACTIVE_ARCH=NO \
+      IPHONEOS_DEPLOYMENT_TARGET=15.0 TVOS_DEPLOYMENT_TARGET=16.0 build
+  include/ is the release's include/ directory.
