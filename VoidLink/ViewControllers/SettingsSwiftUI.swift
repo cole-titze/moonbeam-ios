@@ -696,6 +696,9 @@ struct SettingsItemDescriptor: Identifiable {
     let continuousInteraction: SettingsContinuousInteractionDescriptor?
     let onValueChanged: ((SettingsSession) -> Void)?
     let onNavigate: ((SettingsSession, Bool) -> Void)?
+    /// When set, a picker item renders as a pop-up menu with these sections
+    /// instead of a segmented control (controller navigation still cycles).
+    let menuSections: ((SettingsSession) -> [SettingsMenuSection])?
 
     init(
         id: SettingsItemID,
@@ -710,7 +713,8 @@ struct SettingsItemDescriptor: Identifiable {
         onDisabledOptionTapped: ((SettingsSession, Int) -> Void)? = nil,
         continuousInteraction: SettingsContinuousInteractionDescriptor? = nil,
         onValueChanged: ((SettingsSession) -> Void)? = nil,
-        onNavigate: ((SettingsSession, Bool) -> Void)? = nil
+        onNavigate: ((SettingsSession, Bool) -> Void)? = nil,
+        menuSections: ((SettingsSession) -> [SettingsMenuSection])? = nil
     ) {
         self.id = id
         self.control = control
@@ -725,7 +729,14 @@ struct SettingsItemDescriptor: Identifiable {
         self.continuousInteraction = continuousInteraction
         self.onValueChanged = onValueChanged
         self.onNavigate = onNavigate
+        self.menuSections = menuSections
     }
+}
+
+/// A group of options in a menu-style picker (title nil = no header).
+struct SettingsMenuSection {
+    let title: String?
+    let options: [SettingsPickerOption<Int>]
 }
 
 @available(iOS 13.0, tvOS 13.0, *)
@@ -800,7 +811,8 @@ extension SettingsSession {
         onDisabledOptionTapped: ((SettingsSession, Int) -> Void)? = nil,
         continuousInteraction: SettingsContinuousInteractionDescriptor? = nil,
         onValueChanged: ((SettingsSession) -> Void)? = nil,
-        onNavigate: ((SettingsSession, Bool) -> Void)? = nil
+        onNavigate: ((SettingsSession, Bool) -> Void)? = nil,
+        menuSections: ((SettingsSession) -> [SettingsMenuSection])? = nil
     ) -> SettingsItemDescriptor {
         let item = itemRegistry[keyPath: itemKeyPath]
         let itemPreviousSelectedIndex: (SettingsSession) -> Binding<Int>? = { session in
@@ -836,7 +848,8 @@ extension SettingsSession {
             onDisabledOptionTapped: onDisabledOptionTapped,
             continuousInteraction: continuousInteraction,
             onValueChanged: onValueChanged,
-            onNavigate: onNavigate
+            onNavigate: onNavigate,
+            menuSections: menuSections
         )
     }
 
@@ -3729,7 +3742,8 @@ final class SettingsSession: NSObject, ObservableObject {
                 },
                 options: { $0.colorThemeOptions },
                 distribution: .proportionalToContent,
-                hasInfo: true
+                hasInfo: true,
+                menuSections: { $0.colorThemeMenuSections }
             ),
             toggleItem(
                 \.colorThemeAnimations,
@@ -7144,6 +7158,41 @@ private struct SettingsCatalogItemView: View {
         let showsInfo = (item.hasInfo || item.isGameProfileSetting) && !suppressInfo
         let controlLayoutWidth = min(max(0, controlContainerWidth), layout.controlMaxWidth)
         switch item.control {
+        case let .picker(value, _, options, _) where item.menuSections != nil:
+            itemTitleLine(
+                dynamicText: item.dynamicText?(store),
+                showsInfo: showsInfo
+            ) {
+                HStack(spacing: layout.switchSpacing) {
+                    Text(item.id.titleKey.localized)
+                        .font(.system(size: layout.itemMainLabelFontSize))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Spacer(minLength: 0)
+                    let current = value(store)
+                    let currentTitle = options(store).first { $0.value == current }?.title ?? ""
+                    if #available(iOS 14.0, tvOS 17.0, *) {
+                        SettingsMenuButton(
+                            title: currentTitle,
+                            selection: current,
+                            sections: item.menuSections?(store) ?? [],
+                            onSelect: { newValue in store.applyPickerValue(newValue, for: item) }
+                        )
+                        .disabled(!isEnabled || !isUserInteractionEnabled)
+                    } else {
+                        Text(currentTitle)
+                            .font(.system(size: layout.itemMainLabelFontSize))
+                            .foregroundColor(Color(ThemeManager.appPrimaryColor))
+                    }
+                }
+            }
+            .settingRow(
+                id: item.id,
+                store: store,
+                enabled: isEnabled,
+                userInteractionEnabled: isUserInteractionEnabled,
+                participatesInControllerNavigation: participatesInControllerNavigation
+            )
         case let .picker(value, _, options, distribution):
             VStack(alignment: .leading, spacing: layout.itemVerticalSpacing) {
                 itemTitleLine(
@@ -8551,67 +8600,32 @@ extension SettingsSession {
 
 @available(iOS 13.0, tvOS 13.0, *)
 extension SettingsSession {
-    /// Picker positions: 0 Default, 1 Auto Holidays, 2 a chosen theme (opens the chooser).
+    /// The picker value is the selected theme's raw value (Default is 0).
     static var colorThemePickerValue: Int {
-        switch ColorThemeManager.selectedTheme {
-        case .standard: return 0
-        case .autoHolidays: return 1
-        default: return 2
-        }
+        ColorThemeManager.selectedTheme.rawValue
     }
 
-    var colorThemeOptions: [SettingsPickerOption<Int>] {
-        let selected = ColorThemeManager.selectedTheme
-        let chosenTitle = (selected == .standard || selected == .autoHolidays) ? "Choose…".localized : selected.name
+    var colorThemeMenuSections: [SettingsMenuSection] {
+        func options(_ themes: [ColorTheme]) -> [SettingsPickerOption<Int>] {
+            themes.map { .init(value: $0.rawValue, title: $0.name) }
+        }
         return [
-            .init(value: 0, title: "Default".localized),
-            .init(value: 1, title: "Auto Holidays".localized),
-            .init(value: 2, title: chosenTitle)
+            SettingsMenuSection(title: nil, options: [
+                .init(value: ColorTheme.standard.rawValue, title: "Default".localized),
+                .init(value: ColorTheme.autoHolidays.rawValue, title: "Auto Holidays".localized)
+            ]),
+            SettingsMenuSection(title: "Colors".localized, options: options(ColorTheme.colors.filter { $0 != .standard })),
+            SettingsMenuSection(title: "Holidays".localized, options: options(ColorTheme.holidays))
         ]
     }
 
+    /// Every theme in menu order (controller navigation cycles through these).
+    var colorThemeOptions: [SettingsPickerOption<Int>] {
+        colorThemeMenuSections.flatMap(\.options)
+    }
+
     fileprivate func colorThemePickerChanged(_ value: Int) {
-        switch value {
-        case 0: setColorTheme(.standard)
-        case 1: setColorTheme(.autoHolidays)
-        default: chooseColorTheme()
-        }
-    }
-
-    private func setColorTheme(_ theme: ColorTheme) {
-        ColorThemeManager.selectedTheme = theme // applies immediately
+        ColorThemeManager.selectedTheme = ColorTheme(rawValue: value) ?? .standard // applies immediately
         itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
-    }
-
-    private func chooseColorTheme() {
-        guard let presenter = presentingController else { return }
-        let alert = UIAlertController(title: "Color Theme".localized, message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Colors…".localized, style: .default) { [weak self] _ in
-            self?.chooseColorTheme(from: ColorTheme.colors.filter { $0 != .standard }, title: "Colors".localized)
-        })
-        alert.addAction(UIAlertAction(title: "Holidays…".localized, style: .default) { [weak self] _ in
-            self?.chooseColorTheme(from: ColorTheme.holidays, title: "Holidays".localized)
-        })
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { [weak self] _ in
-            guard let self else { return }
-            self.itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
-        })
-        presenter.present(alert, animated: true)
-    }
-
-    private func chooseColorTheme(from themes: [ColorTheme], title: String) {
-        guard let presenter = presentingController else { return }
-        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
-        for theme in themes {
-            let mark = ColorThemeManager.selectedTheme == theme ? " ✓" : ""
-            alert.addAction(UIAlertAction(title: theme.name + mark, style: .default) { [weak self] _ in
-                self?.setColorTheme(theme)
-            })
-        }
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { [weak self] _ in
-            guard let self else { return }
-            self.itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
-        })
-        presenter.present(alert, animated: true)
     }
 }
