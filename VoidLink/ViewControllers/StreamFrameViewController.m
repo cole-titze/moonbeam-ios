@@ -1340,21 +1340,28 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     }
 
     CGFloat targetScale = MIN(MAX(scale, _scrollView.minimumZoomScale), _scrollView.maximumZoomScale);
-    [_scrollView setZoomScale:targetScale animated:animated];
-    [self updateMagnifierViewportMetrics];
-    CGPoint clampedOffset = [self clampedMagnifierContentOffset:offset];
 
     if (animated) {
-        [UIView animateWithDuration:0.1
+        // Animate the zoom inside a UIView animation so zoomScale takes its
+        // final value immediately. With setZoomScale:animated:YES the offset
+        // was clamped, and the state saved, while the zoom was still mid-way,
+        // so a snap back to full screen could be saved (and restored on the
+        // next connect) as a slightly smaller or offset stream.
+        [UIView animateWithDuration:0.2
                          animations:^{
-                             self->_scrollView.contentOffset = clampedOffset;
+                             [self->_scrollView setZoomScale:targetScale animated:NO];
+                             [self updateMagnifierViewportMetrics];
+                             self->_scrollView.contentOffset = [self clampedMagnifierContentOffset:offset];
                          }
                          completion:^(__unused BOOL finished) {
                              [self syncMagnifierStateFromScrollView];
                          }];
+        [self syncMagnifierStateFromScrollView];
     }
     else {
-        _scrollView.contentOffset = clampedOffset;
+        [_scrollView setZoomScale:targetScale animated:NO];
+        [self updateMagnifierViewportMetrics];
+        _scrollView.contentOffset = [self clampedMagnifierContentOffset:offset];
         [self syncMagnifierStateFromScrollView];
     }
 }
