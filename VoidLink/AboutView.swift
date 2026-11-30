@@ -29,11 +29,24 @@ public struct AboutView: View {
     public var iconSize: CGFloat = PublicUtils.isTVOS ? 150 : 90
 
     public var aboutVC:UIViewController
+
+    /// The home-screen icon in use: the DEV icon in the Dev app, otherwise
+    /// the theme's icon when the icon follows the theme.
+    static var currentIcon: UIImage {
+        var name = "About-Moonbeam"
+        if (Bundle.main.bundleIdentifier ?? "").hasSuffix(".dev") {
+            name = "About-Moonbeam-Dev"
+        } else if ColorThemeManager.matchAppIcon,
+                  let suffix = ColorThemeManager.activeTheme.appIconSuffix {
+            name = "About-Moonbeam-" + suffix
+        }
+        return UIImage(named: name) ?? UIImage(named: "AppIconMedium") ?? UIImage()
+    }
     
     public var body: some View {
         VStack(spacing: PublicUtils.isTVOS ? 15 : 7) {
             // App 图标
-            Image(uiImage: UIImage(named: "AppIconMedium") ?? UIImage())
+            Image(uiImage: AboutView.currentIcon)
                 // .resizable()
                 .resizable(capInsets:EdgeInsets(top: 3.5, leading: 3.5, bottom: 3.5, trailing: 3.5))
                 .frame(width: iconSize, height: iconSize)
@@ -58,22 +71,6 @@ public struct AboutView: View {
                     .foregroundColor(.gray)
             }
             
-            if PublicUtils.isZhHans {
-                if #available(iOS 14.0, *) {
-                    Text("闽ICP备17012590号-3A   主办单位：福州创图信息技术有限公司").font(.caption2)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(nil)
-                        .frame(maxWidth: PublicUtils.isTVOS ? 760 : 570) // ✅ 避免 Text 被拉得太宽无法换行
-                        //.padding()
-                } else {
-                    Text("闽ICP备17012590号-3A   主办单位：福州创图信息技术有限公司").font(.caption)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(nil)
-                        .frame(maxWidth: 570) // ✅ 避免 Text 被拉得太宽无法换行
-                        //.padding()
-                }
-            }
-            
             // 说明文字
             Text(LocalizationHelper.localizedString(forKey: "From the player community, to the player community."))
                 .multilineTextAlignment(.center)
@@ -82,84 +79,20 @@ public struct AboutView: View {
                 .frame(maxWidth:PublicUtils.isTVOS ? 760 : 570) // ✅ 避免 Text 被拉得太宽无法换行
                 .paddingWhenNotTVOS()
 
+            Text("Based on VoidLink and Moonlight")
+                .font(.caption2)
+                .foregroundColor(.gray)
+
             if !PublicUtils.isTVOS {
-                Text(LocalizationHelper.localizedString(forKey: "VoidLink delivers better performance now!"))
-                    .multilineTextAlignment(.center)
-                    .font(Font.callout.bold())
-                    .lineLimit(nil)
-                    .frame(maxWidth: PublicUtils.isTVOS ? 760 : 570) // ✅ 避免 Text 被拉得太宽无法换行
-                
-                // 链接按钮
                 if #available(iOS 14.0, *) {
-                    
-                    HStack(spacing: 20) {
-                        Link(LocalizationHelper.localizedString(forKey: "Learn more"), destination: URL(string: LocalizationHelper.localizedString(forKey: "supportLink"))!)
-                        
-                        if #available(iOS 16, *) {
-                            let languageCode = Locale.current.language.languageCode?.identifier
-                            if languageCode == "zh" {
-                                Link(LocalizationHelper.localizedString(forKey: "加入QQ群"), destination: URL(string: "https://voidlink.yuque.com/org-wiki-voidlink-znirha/biuzs1/qbnhtdnpwne0m83r")!)
-                            }
-                        }
-                        if PublicUtils.isIPhone {
-                            Link(LocalizationHelper.localizedString(forKey: "joinCommunity"), destination: URL(string: LocalizationHelper.localizedString(forKey: "communityLink"))!)
-                        }
-                    }
-                    .padding(.top, 10)
-                    
-                    if !PublicUtils.isIPhone {
-                        Link(LocalizationHelper.localizedString(forKey: "joinCommunity"), destination: URL(string: LocalizationHelper.localizedString(forKey: "communityLink"))!)
-                    }
-                    
-                    HStack(spacing: 15) {
-                        // Xcode 27 can infer TupleContent here, which is unavailable on
-                        // older systems. Keep the stack's content explicitly TupleView.
-                        TupleView((artistPurchaseButton, dismissButton))
-                    }
-                    
-                    
+                    dismissButton
                 } else {
-                    HStack(spacing: 20) {
-                        // Xcode 27 may select TupleContent in this fallback branch.
-                        // Its type is resolved on iOS 15 even though the branch is unused.
-                        TupleView((legacyJoinButton, legacyDismissButton))
-                    }
-                    .padding(.top, 10)
+                    legacyDismissButton
+                        .padding(.top, 10)
                 }
             }
         }
         .padding()
-    }
-
-    @available(iOS 14.0, *)
-    @ViewBuilder
-    private var artistPurchaseButton: some View {
-        if #available(iOS 15.0, *) {
-            if PublicUtils.isIPad, PublicUtils.isIAPAddonAvailable {
-                Button(LocalizationHelper.localizedString(forKey: "I'm an artist")) {
-                    IAPManager.checkPurchaseInfo(.PencilProPack) { info in
-                        if !info.valid {
-                            IAPManager.inAppPurchaseAction(viewController: self.aboutVC, product: .PencilProPack)
-                        }
-                        else {
-                            AlertControllerUtil.showAlert(
-                                in: self.aboutVC,
-                                title: "",
-                                message: LocalizationHelper.localizedString(forKey:"Drawing Toolkit already purchased"),
-                                withCancel: false,
-                                buttonTitle: LocalizationHelper.localizedString(forKey: "OK"),
-                                countdown: 0)
-                        }
-                    }
-                }
-                .padding()
-                .background(Color(ThemeManager.appPrimaryColor))
-                .foregroundColor(.white)
-                .frame(height: 46)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.top, 10)
-            }
-        }
     }
 
     @available(iOS 14.0, *)
@@ -173,21 +106,6 @@ public struct AboutView: View {
         .frame(height: 46)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(.top, 10)
-    }
-
-    private var legacyJoinButton: some View {
-        Button(LocalizationHelper.localizedString(forKey: "Join us")) {
-            // 打开链接
-            if let url = URL(string: LocalizationHelper.localizedString(forKey: "supportLink")) {
-                UIApplication.shared.open(url)
-            }
-        }
-        .padding()
-        .background(Color(ThemeManager.appPrimaryColor))
-        .foregroundColor(.white)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .frame(height: 33)
-        .frame(minWidth: 100)
     }
 
     private var legacyDismissButton: some View {
