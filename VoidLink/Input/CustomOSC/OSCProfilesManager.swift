@@ -333,7 +333,7 @@ class OSCProfilesManager: NSObject {
         return profilesDecoded
     }
 
-    // Push-to-talk needed Foundation Sunshine's mic channel and is gone, but saved
+    // Push-to-talk needed a host mic channel stock Sunshine lacks and is gone, but saved
     // layouts and the bundled templates can still contain its widget.
     private static let retiredWidgetCmd = "PUSHTOTALK"
     private static let retiredWidgetCmdBytes = Data(retiredWidgetCmd.utf8)
