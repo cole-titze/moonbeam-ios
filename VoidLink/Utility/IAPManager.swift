@@ -270,25 +270,10 @@ import UIKit
     }
 
     @objc static func handlePurchaseSuccess(_ product: AddOnProduct) {
-        switch product {
-        case .PencilProPack:
-            if !PublicUtils.isIPad {return}
-            let dataMan = DataManager()
-            let settings = dataMan.retrieveSettings()
-            settings?.onscreenControls = 1
-            settings?.pencilTickMode = NSNumber(value: PencilTickMode.manualTick.rawValue)
-            dataMan.saveData()
-            let profileMan = OSCProfilesManager.sharedManager(.zero)
-            var toolkitProfileIndex = profileMan.getIndex(byName: "Pencil Pro")
-            if toolkitProfileIndex == nil {
-                profileMan.importDefaultTemplates()
-                GenericUtils.pencilProPurchaseProcessedWithImportingWidgetTemplates = true
-            }
-            toolkitProfileIndex = profileMan.getIndex(byName: "Pencil Pro")
-            profileMan.setProfileToSelected(toolkitProfileIndex ?? 1)
-        default:
-            break
-        }
+        // VoidLink switched on the on-screen controls, set manual tick strokes
+        // and selected its "Pencil Pro" widget layout after a purchase. Moonbeam
+        // unlocks the add-on for everyone, so it never changes the user's layout
+        // or settings; the Pencil Pro layout stays in the list to pick by hand.
         NotificationCenter.default.post(name: product.purchaseSucceededNotification(), object: nil)
     }
     

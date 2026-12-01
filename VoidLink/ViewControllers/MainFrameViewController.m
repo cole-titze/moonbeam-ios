@@ -2455,7 +2455,6 @@ static ThemeEffectsView* themeEffectsView;
         
     
     [IAPManager.shared fetchProducts];
-    [GenericUtils handleAddOnProductPurchaseIntentFor:AddOnProductPencilProPack];
     
     /*
     if (@available(iOS 15.0, *)) {
