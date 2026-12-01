@@ -8414,8 +8414,8 @@ extension SettingsViewController {
 extension SettingsSession {
     var streamProfileOptions: [SettingsPickerOption<Int>] {
         var options: [SettingsPickerOption<Int>] = [
-            .init(value: StreamProfileManager.selectionManual, title: "Manual".localized),
-            .init(value: StreamProfileManager.selectionAuto, title: "Auto".localized)
+            // Auto is hidden for now (#83).
+            .init(value: StreamProfileManager.selectionManual, title: "Manual".localized)
         ]
         for (index, profile) in StreamProfileManager.shared.profiles.enumerated() {
             options.append(.init(value: StreamProfileManager.profileBase + index, title: profile.name))
@@ -8478,18 +8478,13 @@ extension SettingsSession {
             field.autocapitalizationType = .words
         }
         alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
-        alert.addAction(UIAlertAction(title: "Next".localized, style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: "Save".localized, style: .default) { [weak self] _ in
             guard let self else { return }
             let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
-            var profile = self.currentVideoSettingsProfile(named: name.isEmpty ? "Profile".localized : name)
-            self.chooseNetworkRule(for: profile) { rule in
-                profile.network = rule
-                self.chooseLatencyRule(for: profile) { latency in
-                    profile.maxLatencyMs = latency
-                    StreamProfileManager.shared.add(profile)
-                    self.refreshStreamProfilePicker()
-                }
-            }
+            let profile = self.currentVideoSettingsProfile(named: name.isEmpty ? "Profile".localized : name)
+            // No Auto rules to ask for while Auto is hidden (#83).
+            StreamProfileManager.shared.add(profile)
+            self.refreshStreamProfilePicker()
         })
         presentStreamProfileAlert(alert)
     }
@@ -8563,18 +8558,6 @@ extension SettingsSession {
             updated.maxLatencyMs = profile.maxLatencyMs
             manager.update(updated)
             self.refreshStreamProfilePicker()
-        })
-        alert.addAction(UIAlertAction(title: "Change Auto Rules".localized, style: .default) { [weak self] _ in
-            guard let self else { return }
-            var updated = profile
-            self.chooseNetworkRule(for: profile) { rule in
-                updated.network = rule
-                self.chooseLatencyRule(for: profile) { latency in
-                    updated.maxLatencyMs = latency
-                    manager.update(updated)
-                    self.refreshStreamProfilePicker()
-                }
-            }
         })
         alert.addAction(UIAlertAction(title: "Rename".localized, style: .default) { [weak self] _ in
             self?.renameStreamProfile(profile)

@@ -102,7 +102,7 @@ struct StreamProfile: Codable, Equatable {
     var selection: Selection {
         get {
             switch defaults.string(forKey: Self.selectionKey) {
-            case "auto": return .auto
+            case "auto": return .manual // Auto is hidden for now (#83)
             case let value?: return UUID(uuidString: value).map { .profile($0) } ?? .manual
             case nil: return .manual
             }
