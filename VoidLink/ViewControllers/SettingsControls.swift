@@ -482,10 +482,10 @@ private struct SettingsSwiftUISegmentedPicker<Value: Hashable>: View {
     }
 }
 
-/// Settings-facing toggle abstraction. iOS keeps the system UISwitch visuals,
-/// while the tap target is driven by a UIButton just like SettingsInfoButtonControl.
-/// This avoids SwiftUI Toggle gesture arbitration with the settings ScrollView and
-/// favorite long-press recognizer.
+/// Settings-facing toggle abstraction. iOS uses a real, touchable UISwitch
+/// (not a SwiftUI Toggle, which fought the settings ScrollView and favorite
+/// long-press recognizer). The favorite long-press already ignores touches on
+/// a UISwitch.
 @available(iOS 14.0, tvOS 14.0, *)
 struct SettingsToggle: View {
     @Binding var isOn: Bool
@@ -520,7 +520,7 @@ struct SettingsToggle: View {
                 onControlResolved: onControlResolved
             )
         } else {
-            SettingsIOSButtonSwitch(
+            SettingsIOSSwitch(
                 isOn: $isOn,
                 isEnabled: isEnabled,
                 isUserInteractionEnabled: isUserInteractionEnabled,
@@ -554,7 +554,7 @@ private struct SettingsSwiftUIToggle: View {
 
 #if !os(tvOS)
 @available(iOS 14.0, *)
-private struct SettingsIOSButtonSwitch: UIViewRepresentable {
+private struct SettingsIOSSwitch: UIViewRepresentable {
     @Binding var isOn: Bool
     let isEnabled: Bool
     let isUserInteractionEnabled: Bool
@@ -566,15 +566,13 @@ private struct SettingsIOSButtonSwitch: UIViewRepresentable {
 
     func makeUIView(context: Context) -> SwitchContainerView {
         let view = SwitchContainerView()
-        view.button.addTarget(
+        view.uiSwitch.addTarget(
             context.coordinator,
-            action: #selector(Coordinator.tapped(_:)),
-            for: .touchUpInside
+            action: #selector(Coordinator.valueChanged(_:)),
+            for: .valueChanged
         )
-        view.button.adjustsImageWhenHighlighted = false
-        view.button.accessibilityIdentifier = "settingsSwitchTapTarget"
         updateUIView(view, context: context)
-        onControlResolved?(view.button)
+        onControlResolved?(view.uiSwitch)
         return view
     }
 
@@ -586,14 +584,8 @@ private struct SettingsIOSButtonSwitch: UIViewRepresentable {
         if view.uiSwitch.isEnabled != isEnabled {
             view.uiSwitch.isEnabled = isEnabled
         }
-        if view.uiSwitch.isUserInteractionEnabled {
-            view.uiSwitch.isUserInteractionEnabled = false
-        }
-        if view.button.isEnabled != isEnabled {
-            view.button.isEnabled = isEnabled
-        }
-        if view.button.isUserInteractionEnabled != isUserInteractionEnabled {
-            view.button.isUserInteractionEnabled = isUserInteractionEnabled
+        if view.uiSwitch.isUserInteractionEnabled != isUserInteractionEnabled {
+            view.uiSwitch.isUserInteractionEnabled = isUserInteractionEnabled
         }
     }
 
@@ -602,43 +594,52 @@ private struct SettingsIOSButtonSwitch: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject {
-        var parent: SettingsIOSButtonSwitch
+        var parent: SettingsIOSSwitch
 
-        init(parent: SettingsIOSButtonSwitch) {
+        init(parent: SettingsIOSSwitch) {
             self.parent = parent
         }
 
-        @objc func tapped(_ sender: UIButton) {
-            guard parent.isEnabled,
-                  parent.isUserInteractionEnabled,
-                  let container = sender.superview as? SwitchContainerView else { return }
-            let newValue = !parent.isOn
-            container.uiSwitch.setOn(newValue, animated: true)
-            parent.isOn = newValue
+        @objc func valueChanged(_ sender: UISwitch) {
+            guard parent.isEnabled, parent.isUserInteractionEnabled else {
+                sender.setOn(parent.isOn, animated: true)
+                return
+            }
+            if parent.isOn != sender.isOn {
+                parent.isOn = sender.isOn
+            }
+        }
+    }
+
+    /// The switch takes touches itself so iOS 26 can show its Liquid Glass
+    /// press effect. A vertical drag that starts on the switch still scrolls
+    /// the settings list instead of being swallowed by the switch.
+    final class ScrollFriendlySwitch: UISwitch {
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if let pan = gestureRecognizer as? UIPanGestureRecognizer,
+               pan.view is UIScrollView,
+               pan.view !== self {
+                let velocity = pan.velocity(in: self)
+                if abs(velocity.y) > abs(velocity.x) {
+                    return true
+                }
+            }
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
         }
     }
 
     final class SwitchContainerView: UIView {
-        let uiSwitch = UISwitch()
-        let button = UIButton(type: .custom)
+        let uiSwitch = ScrollFriendlySwitch()
 
         override init(frame: CGRect) {
             super.init(frame: frame)
 
             uiSwitch.translatesAutoresizingMaskIntoConstraints = false
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.backgroundColor = .clear
-
             addSubview(uiSwitch)
-            addSubview(button)
 
             NSLayoutConstraint.activate([
                 uiSwitch.leadingAnchor.constraint(equalTo: leadingAnchor),
                 uiSwitch.centerYAnchor.constraint(equalTo: centerYAnchor),
-                button.leadingAnchor.constraint(equalTo: leadingAnchor),
-                button.trailingAnchor.constraint(equalTo: trailingAnchor),
-                button.topAnchor.constraint(equalTo: topAnchor),
-                button.bottomAnchor.constraint(equalTo: bottomAnchor),
                 heightAnchor.constraint(greaterThanOrEqualTo: uiSwitch.heightAnchor)
             ])
         }
