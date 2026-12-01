@@ -552,6 +552,12 @@ class HostCardView: UIView {
 
         backgroundLayer?.isHidden = false
         updateBackgroundLayerTheme()
+        // The controller-navigation highlight border is colored when the card is
+        // highlighted; recolor it so it follows the new theme accent.
+        if layer.borderWidth > 0 {
+            let isDark = ThemeManager.userInterfaceStyle() == .dark
+            layer.borderColor = ThemeManager.appPrimaryColor.withAlphaComponent(isDark ? 0.85 : 0.93).cgColor
+        }
         refreshHostContents()
     }
 
