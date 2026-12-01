@@ -287,12 +287,9 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "matchAppIconStack": .init(messageKey: "matchAppIconStackTip", learnMoreURLKey: nil),
     "swapCommandControlStack": .init(messageKey: "swapCommandControlStackTip", learnMoreURLKey: nil),
     "streamProfileStack": .init(messageKey: "streamProfileStackTip", learnMoreURLKey: nil),
-    "trackpadScrollAsWheelStack": .init(messageKey: "trackpadScrollAsWheelStackTip", learnMoreURLKey: nil),
     "trackpadPinchZoomsStreamStack": .init(messageKey: "trackpadPinchZoomsStreamStackTip", learnMoreURLKey: nil),
 
     // Audio
-    "redirectMicStack": .init(messageKey: "redirectMicStackTip", learnMoreURLKey: nil),
-    "useBuiltinMicStack": .init(messageKey: "useBuiltinMicStackTip", learnMoreURLKey: nil),
     "audioConfigStack": .init(messageKey: "audioConfigStackTip", learnMoreURLKey: nil),
 
     // Others
@@ -335,7 +332,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case touchMode = "touchModeStack"
     case mousePointerVelocity = "mousePointerVelocityStack"
     case zoomViewportPointerVelocity = "zoomViewportPointerVelocityStack"
-    case trackpadGestureSensitivity = "trackpadGestureSensitivityStack"
     case cursorInertia = "cursorInertiaStack"
     case cursorInertiaDeceleration = "cursorInertiaDecelerationStack"
     case pointerVelocityDivider = "pointerVelocityDividerStack"
@@ -360,7 +356,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case swapABXY = "swapAbaxyStack"
     case hapticEngine = "hapticEngineStack"
     case emulatedControllerType = "emulatedControllerTypeStack"
-    case dualSenseTransient = "dualSenseTransientStack"
     case gyroMode = "gyroModeStack"
     case gyroSensitivity = "gyroSensitivityStack"
     case leftStickMinOffset = "leftStickMinOffsetStack"
@@ -410,16 +405,12 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case citrixX1Mouse = "citrixX1MouseStack"
     case globeAsEscape = "globeAsEscapeStack"
     case swapCommandControl = "swapCommandControlStack"
-    case trackpadScrollAsWheel = "trackpadScrollAsWheelStack"
     case trackpadPinchZoomsStream = "trackpadPinchZoomsStreamStack"
 
     // MARK: Audio
 
     case audioOnPC = "audioOnPcStack"
     case localVolume = "localVolumeStack"
-    case redirectMic = "redirectMicStack"
-    case useBuiltinMic = "useBuiltinMicStack"
-    case micVolume = "micVolumeStack"
     case duckOtherApps = "duckOtherAppStack"
     case muteInBackground = "muteInBackgroundStack"
     case audioConfig = "audioConfigStack"
@@ -478,7 +469,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .touchMode: return "Touch Mode"
         case .mousePointerVelocity: return "Cursor Velocity"
         case .zoomViewportPointerVelocity: return "Cursor Velocity (View Zoom)"
-        case .trackpadGestureSensitivity: return "Gesture Sensitivity"
         case .cursorInertia: return "Cursor Inertia"
         case .cursorInertiaDeceleration: return "Deceleration"
         case .pointerVelocityDivider: return "Divider Position"
@@ -500,7 +490,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .swapABXY: return "Swap A/B X/Y Buttons"
         case .hapticEngine: return "Haptic Engine"
         case .emulatedControllerType: return "Emulated Controller Type"
-        case .dualSenseTransient: return "DualSense Haptic Intensity"
         case .gyroMode: return "Gyro Mode"
         case .gyroSensitivity: return "Gyro Sensitivity"
         case .leftStickMinOffset: return "Left Stick Minimum Offset"
@@ -538,13 +527,9 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .citrixX1Mouse: return "Citrix X1 Mouse"
         case .globeAsEscape: return "Globe Key as Escape"
         case .swapCommandControl: return "Swap Cmd and Ctrl"
-        case .trackpadScrollAsWheel: return "Trackpad Scroll as Mouse Wheel"
         case .trackpadPinchZoomsStream: return "Trackpad Pinch Zooms Stream"
         case .audioOnPC: return "Play Audio on PC"
         case .localVolume: return "Local Volume"
-        case .redirectMic: return "Redirect Mic"
-        case .useBuiltinMic: return PublicUtils.isTVOS ? "Prefer iPhone/iPad Mic" : "Use Built-in Mic"
-        case .micVolume: return "Mic Volume"
         case .duckOtherApps: return "Duck Other Apps"
         case .muteInBackground: return "Mute in Background"
         case .audioConfig: return "Audio Configuration"
@@ -1242,10 +1227,6 @@ private func settingsSanitizedAudioConfig(_ value: Int) -> Int {
     return values.contains(value) ? value : AudioConfig.stereo.rawValue
 }
 
-private func settingsMaximumMicVolumeForCurrentDevice() -> Double {
-    UIDevice.current.userInterfaceIdiom == .pad ? 150 : 120
-}
-
 /// The single source of truth for item-local values.  Keeping these values on
 /// the item models means adding a row does not require another parallel set of
 /// `SettingsSession` properties.
@@ -1276,7 +1257,6 @@ final class SettingsItemRegistry: ObservableObject {
     let touchMode = SettingsItemModel<Int>(id: .touchMode, value: 1)
     let mousePointerVelocity = SettingsItemModel<Double>(id: .mousePointerVelocity, value: 100)
     let zoomViewportPointerVelocity = SettingsItemModel<Double>(id: .zoomViewportPointerVelocity, value: 100)
-    let trackpadGestureSensitivity = SettingsItemModel<Double>(id: .trackpadGestureSensitivity, value: 1)
     let pointerVelocityDivider = SettingsItemModel<Double>(id: .pointerVelocityDivider, value: 100)
     let pointerVelocityFactor = SettingsItemModel<Double>(id: .pointerVelocityFactor, value: 100)
     let delayLeftClick = SettingsItemModel<Bool>(id: .delayLeftClick, value: true)
@@ -1304,7 +1284,6 @@ final class SettingsItemRegistry: ObservableObject {
         id: .emulatedControllerType,
         value: Int(ControllerEmulation.xbox.rawValue)
     )
-    let dualSenseTransient = SettingsItemModel<Double>(id: .dualSenseTransient, value: 1)
     let gyroMode = SettingsItemModel<Int>(id: .gyroMode, value: 0)
     let gyroSensitivity = SettingsItemModel<Double>(id: .gyroSensitivity, value: 100)
     let leftStickMinOffset = SettingsItemModel<Double>(id: .leftStickMinOffset, value: 0)
@@ -1354,16 +1333,12 @@ final class SettingsItemRegistry: ObservableObject {
     let citrixX1Mouse = SettingsItemModel<Bool>(id: .citrixX1Mouse, value: false)
     let globeAsEscape = SettingsItemModel<Bool>(id: .globeAsEscape, value: false)
     let swapCommandControl = SettingsItemModel<Bool>(id: .swapCommandControl, value: false)
-    let trackpadScrollAsWheel = SettingsItemModel<Bool>(id: .trackpadScrollAsWheel, value: false)
     let trackpadPinchZoomsStream = SettingsItemModel<Bool>(id: .trackpadPinchZoomsStream, value: false)
     
     // MARK: Audio
 
     let audioOnPC = SettingsItemModel<Bool>(id: .audioOnPC, value: false)
     let localVolume = SettingsItemModel<Double>(id: .localVolume, value: 100)
-    let redirectMic = SettingsItemModel<Bool>(id: .redirectMic, value: false)
-    let useBuiltinMic = SettingsItemModel<Bool>(id: .useBuiltinMic, value: false)
-    let micVolume = SettingsItemModel<Double>(id: .micVolume, value: 100)
     let duckOtherApps = SettingsItemModel<Bool>(id: .duckOtherApps, value: false)
     let muteInBackground = SettingsItemModel<Bool>(id: .muteInBackground, value: false)
     let audioConfig = SettingsItemModel<Int>(id: .audioConfig, value: AudioConfig.stereo.rawValue)
@@ -1422,7 +1397,6 @@ final class SettingsItemRegistry: ObservableObject {
             touchMode.objectWillChange,
             mousePointerVelocity.objectWillChange,
             zoomViewportPointerVelocity.objectWillChange,
-            trackpadGestureSensitivity.objectWillChange,
             pointerVelocityDivider.objectWillChange,
             pointerVelocityFactor.objectWillChange,
             delayLeftClick.objectWillChange,
@@ -1446,7 +1420,6 @@ final class SettingsItemRegistry: ObservableObject {
             swapABXY.objectWillChange,
             hapticEngine.objectWillChange,
             emulatedControllerType.objectWillChange,
-            dualSenseTransient.objectWillChange,
             gyroMode.objectWillChange,
             gyroSensitivity.objectWillChange,
             leftStickMinOffset.objectWillChange,
@@ -1492,15 +1465,11 @@ final class SettingsItemRegistry: ObservableObject {
             citrixX1Mouse.objectWillChange,
             globeAsEscape.objectWillChange,
             swapCommandControl.objectWillChange,
-            trackpadScrollAsWheel.objectWillChange,
             trackpadPinchZoomsStream.objectWillChange,
 
             // Audio
             audioOnPC.objectWillChange,
             localVolume.objectWillChange,
-            redirectMic.objectWillChange,
-            useBuiltinMic.objectWillChange,
-            micVolume.objectWillChange,
             duckOtherApps.objectWillChange,
             muteInBackground.objectWillChange,
             audioConfig.objectWillChange,
@@ -1998,13 +1967,14 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.zoomViewportPointerVelocity.value = settingsVelocitySliderPosition(
             for: CGFloat(snapshot.zoomViewportPointerVelocityFactor.doubleValue)
         )
-        itemRegistry.trackpadGestureSensitivity.value = min(3, max(0.05, snapshot.trackpadGestureSensitivity.doubleValue))
         itemRegistry.pointerVelocityDivider.value = snapshot.pointerVelocityModeDivider.doubleValue * 100
         itemRegistry.pointerVelocityFactor.value = settingsVelocitySliderPosition(
             for: CGFloat(snapshot.touchPointerVelocityFactor.doubleValue)
         )
         itemRegistry.passthroughGestures.value = snapshot.passthroughGestures
-        itemRegistry.trackpadGestures.value = snapshot.trackpadGestureMode.intValue
+        let trackpadGestureMode = snapshot.trackpadGestureMode.intValue
+        itemRegistry.trackpadGestures.value = trackpadGestureMode == TrackpadGestureMode.nativeTrackpad.rawValue
+            ? TrackpadGestureMode.ctrlAndScroll.rawValue : trackpadGestureMode
         itemRegistry.ctrlDownForPinch.value = snapshot.ctrlDownForPinch
         itemRegistry.scrollSensitivity.value = snapshot.scrollSensitivity.doubleValue
         itemRegistry.pinchSensitivity.value = snapshot.pinchSensitivity.doubleValue
@@ -2054,7 +2024,6 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.citrixX1Mouse.value = snapshot.btMouseSupport
         itemRegistry.globeAsEscape.value = snapshot.globeAsEscape
         itemRegistry.swapCommandControl.value = snapshot.swapCommandControl
-        itemRegistry.trackpadScrollAsWheel.value = snapshot.trackpadScrollAsWheel
         itemRegistry.trackpadPinchZoomsStream.value = snapshot.trackpadPinchZoomsStream
 #endif
 
@@ -2062,11 +2031,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
         itemRegistry.audioOnPC.value = snapshot.playAudioOnPC
         itemRegistry.localVolume.value = min(100, max(0, snapshot.localVolume.doubleValue * 100))
-        itemRegistry.redirectMic.value = snapshot.redirectMic
-#if !os(tvOS)
-        itemRegistry.useBuiltinMic.value = snapshot.useBuiltinMic
-#endif
-        itemRegistry.micVolume.value = min(settingsMaximumMicVolumeForCurrentDevice(), max(0, snapshot.micVolume.doubleValue * 100))
         itemRegistry.duckOtherApps.value = snapshot.duckOtherApps
         itemRegistry.muteInBackground.value = snapshot.muteInBackground
         itemRegistry.audioConfig.value = settingsSanitizedAudioConfig(snapshot.audioConfig.intValue)
@@ -2207,7 +2171,6 @@ final class SettingsSession: NSObject, ObservableObject {
         ))
         sanitizeState()
         localVolumeChanged()
-        micVolumeChanged()
         // Match UIKit's settingsViewJustLoaded behavior: establish the initial
         // hidden-state baseline without flashing rows restored from persistence.
         knownVisibleSettingIDs = conditionallyVisibleSettingIDs
@@ -2599,6 +2562,8 @@ final class SettingsSession: NSObject, ObservableObject {
                 },
                 range: 0...Double(settingsBitrateTable.count - 1),
                 valueText: { session, _ in session.bitrateText },
+                // Takes effect on the next stream; stock Sunshine can't change it mid-stream.
+                isEnabled: { !$0.isStreaming },
                 hasInfo: true,
                 onNavigate: { $0.stepBitrate(forward: $1) }
             ),
@@ -2717,16 +2682,11 @@ final class SettingsSession: NSObject, ObservableObject {
         ]
     }
 
-    private var usesMacTrackpadSimulation: Bool {
-        isStreaming && LiGetHostMacTrackpadSimulation()
-    }
-
     var trackpadGestureOptions: [SettingsPickerOption<Int>] {
         [
-            .init(value: TrackpadGestureMode.pinchDisabled.rawValue, title: "No Pinch".localized, isEnabled: !usesMacTrackpadSimulation),
+            .init(value: TrackpadGestureMode.pinchDisabled.rawValue, title: "No Pinch".localized),
             .init(value: TrackpadGestureMode.zoomViewport.rawValue, title: "View Zoom".localized),
-            .init(value: TrackpadGestureMode.nativeTrackpad.rawValue, title: "Native Mode".localized),
-            .init(value: TrackpadGestureMode.ctrlAndScroll.rawValue, title: "Ctrl+Scroll".localized, isEnabled: !usesMacTrackpadSimulation)
+            .init(value: TrackpadGestureMode.ctrlAndScroll.rawValue, title: "Ctrl+Scroll".localized)
         ]
     }
 
@@ -2751,12 +2711,6 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             pickerItem(
                 \.trackpadGestures,
-                 setValue: { session, model, newValue in
-                     model.value = newValue
-                     if newValue == TrackpadGestureMode.nativeTrackpad.rawValue {
-                         GenericUtils.handleFirstSettingNativeTrackpad(in: session.presentingController)
-                     }
-                 },
                 options: { $0.trackpadGestureOptions },
                 distribution: .proportionalToContent,
                 isVisible: {$0.itemRegistry.touchMode.value == TouchMode.relative.rawValue},
@@ -2783,13 +2737,6 @@ final class SettingsSession: NSObject, ObservableObject {
                 isVisible: { $0.itemRegistry.touchMode.value == TouchMode.relative.rawValue
                     && $0.itemRegistry.trackpadGestures.value == TrackpadGestureMode.zoomViewport.rawValue }
             ),
-            sliderItem(
-                \.trackpadGestureSensitivity,
-                range: 0.05...3,
-                clampedTo: 0.05...3,
-                valueText: { _, model in "\(Int((model.value * 100).rounded()))%" },
-                isVisible: { $0.itemRegistry.touchMode.value == TouchMode.relative.rawValue && $0.itemRegistry.trackpadGestures.value == TrackpadGestureMode.nativeTrackpad.rawValue }
-            ),
             toggleItem(
                 \.passthroughGestures,
                 isVisible: {$0.itemRegistry.touchMode.value == TouchMode.absolute.rawValue}
@@ -2799,7 +2746,7 @@ final class SettingsSession: NSObject, ObservableObject {
                 range: 0...3,
                 clampedTo: 0...3,
                 valueText: { _, model in "\(Int((model.value * 100).rounded()))%" },
-                 isVisible: { ($0.itemRegistry.touchMode.value == TouchMode.relative.rawValue && $0.itemRegistry.trackpadGestures.value != TrackpadGestureMode.nativeTrackpad.rawValue)
+                 isVisible: { $0.itemRegistry.touchMode.value == TouchMode.relative.rawValue
                     || ($0.itemRegistry.touchMode.value == TouchMode.absolute.rawValue && $0.itemRegistry.passthroughGestures.value)}
             ),
             sliderItem(
@@ -2955,7 +2902,6 @@ final class SettingsSession: NSObject, ObservableObject {
         [
             .init(value: Int(ControllerEmulation.xbox.rawValue), title: "Xbox 360".localized),
             .init(value: Int(ControllerEmulation.ps.rawValue), title: "PS".localized),
-            .init(value: Int(ControllerEmulation.psEnhancedHaptic.rawValue), title: "PS (Enhanced Haptics)".localized),
             .init(value: Int(ControllerEmulation.xboxAndPs.rawValue), title: "Xbox + PS".localized)
         ]
     }
@@ -3056,20 +3002,6 @@ final class SettingsSession: NSObject, ObservableObject {
                 hasInfo: true,
                 onValueChanged: { session in
                     GenericUtils.handleControllerEmulationTip(in: session.presentingController)
-                }
-            ),
-            sliderItem(
-                \.dualSenseTransient,
-                range: 0...2,
-                clampedTo: 0...2,
-                valueText: { _, model in String(format: "%.2f", model.value) },
-                isVisible: {
-                    $0.itemRegistry.emulatedControllerType.value == Int(ControllerEmulation.psEnhancedHaptic.rawValue)
-                },
-                hasInfo: true,
-                isGameProfileSetting: true,
-                onValueChanged: { session in
-                    ControllerUtil.dualSenseHapticTransient = Float(session.itemRegistry.dualSenseTransient.value)
                 }
             ),
             pickerItem(
@@ -3489,11 +3421,6 @@ final class SettingsSession: NSObject, ObservableObject {
                 hasInfo: true
             ),
             toggleItem(
-                \.trackpadScrollAsWheel,
-                isAvailable: PublicUtils.isIPad || PublicUtils.isRunningOnMacAsiPadApp,
-                hasInfo: true
-            ),
-            toggleItem(
                 \.trackpadPinchZoomsStream,
                 isAvailable: PublicUtils.isIPad || PublicUtils.isRunningOnMacAsiPadApp,
                 hasInfo: true
@@ -3550,51 +3477,6 @@ final class SettingsSession: NSObject, ObservableObject {
                 },
                 onValueChanged: { session in
                     session.localVolumeChanged()
-                }
-            ),
-            toggleItem(
-                \.redirectMic,
-                isAvailable: {
-#if os(tvOS)
-                    if #available(tvOS 17.0, *) { return true }
-                    return false
-#else
-                    return true
-#endif
-                }(),
-                isEnabled: { _ in
-#if os(tvOS)
-                    // A stream started without a host mic channel must reconnect to negotiate one.
-                    return !self.isStreaming || StreamFrameViewController.sharedInstance()?.micStreamInitialized == true
-#else
-                    return !self.isStreaming
-#endif
-                },
-                hasInfo: true,
-                onValueChanged: { session in
-                    session.redirectMicChanged()
-                }
-            ),
-            toggleItem(
-                \.useBuiltinMic,
-                isAvailable: !PublicUtils.isTVOS,
-                isVisible: { session in
-                    session.itemRegistry.redirectMic.value && !self.isStreaming
-                },
-                hasInfo: true
-            ),
-            sliderItem(
-                \.micVolume,
-                range: 0...settingsMaximumMicVolumeForCurrentDevice(),
-                clampedTo: 0...settingsMaximumMicVolumeForCurrentDevice(),
-                valueText: { session, model in
-                    session.volumePercentText(model.value)
-                },
-                isVisible: { session in
-                    session.itemRegistry.redirectMic.value
-                },
-                onValueChanged: { session in
-                    session.micVolumeChanged()
                 }
             ),
             toggleItem(
@@ -4012,13 +3894,6 @@ final class SettingsSession: NSObject, ObservableObject {
         )
         alertController.addAction(UIAlertAction(title: "Apply".localized, style: .default) { _ in
             applyChange()
-        })
-        alertController.addAction(UIAlertAction(title: "Learn More".localized, style: .default) { _ in
-            revertChange()
-            if let url = URL(string: "betterPerformanceLink".localized),
-               UIApplication.shared.canOpenURL(url) {
-                UIApplication.shared.open(url, options: [:])
-            }
         })
         alertController.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { _ in
             revertChange()
@@ -5075,7 +4950,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
         // MARK: Controller
 
-        itemRegistry.dualSenseTransient.value = min(2, max(0, Double(profile.dualSenseTransient)))
         itemRegistry.leftStickMinOffset.value = min(16383, max(0, Double(profile.physicalLeftStickMinOffset)))
         itemRegistry.rightStickMinOffset.value = min(16383, max(0, Double(profile.physicalRightStickMinOffset)))
 
@@ -5105,7 +4979,6 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.pencilMode.value = profile.pencilAndHoverMode.rawValue
         itemRegistry.pencilPausesNativeTouch.value = profile.pencilPausesNativeTouch
         itemRegistry.disablePencilSlideGesture.value = profile.disablePencilSlideGestures
-        ControllerUtil.dualSenseHapticTransient = Float(itemRegistry.dualSenseTransient.value)
         isGameProfileModified = false
         refreshConditionalVisibility()
     }
@@ -5117,12 +4990,6 @@ final class SettingsSession: NSObject, ObservableObject {
         let resolution = resolveVideoResolution()
         isPersistingSettings = true
         defer { isPersistingSettings = false }
-
-        if isStreaming,
-           let settingsController = presentingController as? SettingsViewController,
-           let mainFrameController = settingsController.mainFrameViewController {
-            _ = mainFrameController.request(forBitrate: Int(itemRegistry.bitrate.value.rounded()))
-        }
 
         let dataManager = DataManager()
 
@@ -5171,7 +5038,6 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.touchMode = NSNumber(value: itemRegistry.touchMode.value)
         settings.mousePointerVelocityFactor = NSNumber(value: settingsVelocityFactor(for: itemRegistry.mousePointerVelocity.value))
         settings.zoomViewportPointerVelocityFactor = NSNumber(value: settingsVelocityFactor(for: itemRegistry.zoomViewportPointerVelocity.value))
-        settings.trackpadGestureSensitivity = NSNumber(value: itemRegistry.trackpadGestureSensitivity.value)
         settings.pointerVelocityModeDivider = NSNumber(value: itemRegistry.pointerVelocityDivider.value / 100)
         settings.touchPointerVelocityFactor = NSNumber(value: settingsVelocityFactor(for: itemRegistry.pointerVelocityFactor.value))
         settings.delayLeftClick = itemRegistry.delayLeftClick.value
@@ -5225,16 +5091,12 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.btMouseSupport = itemRegistry.citrixX1Mouse.value
         settings.globeAsEscape = itemRegistry.globeAsEscape.value
         UserDefaults.standard.set(itemRegistry.swapCommandControl.value, forKey: SwapCommandControlDefaultsKey)
-        UserDefaults.standard.set(itemRegistry.trackpadScrollAsWheel.value, forKey: TrackpadScrollAsWheelDefaultsKey)
         UserDefaults.standard.set(itemRegistry.trackpadPinchZoomsStream.value, forKey: TrackpadPinchZoomsStreamDefaultsKey)
 
         // MARK: Audio
 
         settings.playAudioOnPC = itemRegistry.audioOnPC.value
         settings.localVolume = NSNumber(value: itemRegistry.localVolume.value / 100)
-        settings.redirectMic = itemRegistry.redirectMic.value && MicHandler.permissionGranted()
-        settings.useBuiltinMic = itemRegistry.useBuiltinMic.value
-        settings.micVolume = NSNumber(value: itemRegistry.micVolume.value / 100)
         settings.duckOtherApps = itemRegistry.duckOtherApps.value
         settings.muteInBackground = itemRegistry.muteInBackground.value
         settings.audioConfig = NSNumber(value: settingsSanitizedAudioConfig(itemRegistry.audioConfig.value))
@@ -5268,9 +5130,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
         if itemRegistry.bitrate.value >= 50_000 {
             GenericUtils.handleFirstSettingHighBitrate(in: presentingController) {
-                if AlertControllerUtil.actionCancelled {
-                    PublicUtils.openUrl("awdlTipLink".localized)
-                }
             }
         }
     }
@@ -5289,26 +5148,6 @@ final class SettingsSession: NSObject, ObservableObject {
     fileprivate func localVolumeChanged() {
         guard settingsExpandedInStreamView else { return }
         Connection.setVolume(Float(itemRegistry.localVolume.value / 100))
-    }
-
-    fileprivate func micVolumeChanged() {
-        guard settingsExpandedInStreamView else { return }
-        MicHandler.setVolume(Float(itemRegistry.micVolume.value / 100))
-    }
-
-    fileprivate func redirectMicChanged() {
-        guard itemRegistry.redirectMic.value else { return }
-#if os(tvOS)
-        if !MicHandler.permissionGranted() {
-            // Keep the toggle off until the asynchronous permission request succeeds.
-            itemRegistry.redirectMic.value = false
-            MicHandler.requestPermission { [weak self] granted in
-                self?.itemRegistry.redirectMic.value = granted
-            }
-        }
-#else
-        GenericUtils.handleRedirectMicEnabledTip(in: presentingController)
-#endif
     }
 
     fileprivate func muteInBackgroundChanged() {
@@ -5353,7 +5192,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
         // MARK: Controller
 
-        profile.dualSenseTransient = CGFloat(itemRegistry.dualSenseTransient.value)
         profile.physicalLeftStickMinOffset = itemRegistry.leftStickMinOffset.value.rounded()
         profile.physicalRightStickMinOffset = itemRegistry.rightStickMinOffset.value.rounded()
 
@@ -5780,12 +5618,6 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     private func sanitizeState() {
-        if usesMacTrackpadSimulation && itemRegistry.touchMode.value == TouchMode.relative.rawValue {
-            let mode = itemRegistry.trackpadGestures.value
-            if mode == TrackpadGestureMode.pinchDisabled.rawValue || mode == TrackpadGestureMode.ctrlAndScroll.rawValue {
-                itemRegistry.trackpadGestures.value = TrackpadGestureMode.nativeTrackpad.rawValue
-            }
-        }
         if itemRegistry.codec.value == VideoCodec.h264.rawValue || !Utils.hdrSupported() { itemRegistry.hdr.value = false }
         if itemRegistry.codec.value == VideoCodec.av1.rawValue {
             itemRegistry.yuv444.value = false
@@ -6237,7 +6069,8 @@ final class SettingsSession: NSObject, ObservableObject {
             message: message,
             preferredStyle: .alert
         )
-        if let urlKey = content?.learnMoreURLKey {
+        // Only offer Learn More when the link points somewhere (VoidLink's wiki links were removed).
+        if let urlKey = content?.learnMoreURLKey, !urlKey.localized.isEmpty, urlKey.localized.hasPrefix("http") {
             alert.addAction(UIAlertAction(title: "Learn More".localized, style: .cancel) { _ in
                 PublicUtils.openUrl(urlKey.localized)
             })
@@ -8437,8 +8270,7 @@ extension SettingsViewController {
 extension SettingsSession {
     var streamProfileOptions: [SettingsPickerOption<Int>] {
         var options: [SettingsPickerOption<Int>] = [
-            .init(value: StreamProfileManager.selectionManual, title: "Manual".localized),
-            .init(value: StreamProfileManager.selectionAuto, title: "Auto".localized)
+            .init(value: StreamProfileManager.selectionManual, title: "Manual".localized)
         ]
         for (index, profile) in StreamProfileManager.shared.profiles.enumerated() {
             options.append(.init(value: StreamProfileManager.profileBase + index, title: profile.name))
@@ -8501,51 +8333,13 @@ extension SettingsSession {
             field.autocapitalizationType = .words
         }
         alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
-        alert.addAction(UIAlertAction(title: "Next".localized, style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: "Save".localized, style: .default) { [weak self] _ in
             guard let self else { return }
             let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
-            var profile = self.currentVideoSettingsProfile(named: name.isEmpty ? "Profile".localized : name)
-            self.chooseNetworkRule(for: profile) { rule in
-                profile.network = rule
-                self.chooseLatencyRule(for: profile) { latency in
-                    profile.maxLatencyMs = latency
-                    StreamProfileManager.shared.add(profile)
-                    self.refreshStreamProfilePicker()
-                }
-            }
+            let profile = self.currentVideoSettingsProfile(named: name.isEmpty ? "Profile".localized : name)
+            StreamProfileManager.shared.add(profile)
+            self.refreshStreamProfilePicker()
         })
-        presentStreamProfileAlert(alert)
-    }
-
-    private func chooseNetworkRule(for profile: StreamProfile, completion: @escaping (StreamProfile.NetworkRule) -> Void) {
-        let alert = UIAlertController(
-            title: String(format: "When should Auto use \"%@\"?".localized, profile.name),
-            message: "Auto picks the highest-bitrate profile that fits the current connection.".localized,
-            preferredStyle: .alert
-        )
-        let choices: [(StreamProfile.NetworkRule, String)] = [
-            (.any, "Any Network".localized),
-            (.wifiOrWired, "Wi-Fi or Wired".localized),
-            (.cellular, "Cellular".localized)
-        ]
-        for (rule, title) in choices {
-            alert.addAction(UIAlertAction(title: title, style: .default) { _ in completion(rule) })
-        }
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
-        presentStreamProfileAlert(alert)
-    }
-
-    private func chooseLatencyRule(for profile: StreamProfile, completion: @escaping (Int) -> Void) {
-        let alert = UIAlertController(
-            title: "Maximum Latency".localized,
-            message: "Auto skips this profile when the PC takes longer than this to answer.".localized,
-            preferredStyle: .alert
-        )
-        for ms in [0, 10, 20, 40, 80] {
-            let title = ms == 0 ? "Any Latency".localized : String(format: "Up to %d ms".localized, ms)
-            alert.addAction(UIAlertAction(title: title, style: .default) { _ in completion(ms) })
-        }
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
         presentStreamProfileAlert(alert)
     }
 
@@ -8555,17 +8349,11 @@ extension SettingsSession {
             let alert = UIAlertController(title: "No Profiles Yet".localized,
                                           message: "Use Save Current… to save the settings below as a profile.".localized,
                                           preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Reset Auto Learning".localized, style: .default) { _ in
-                StreamProfileManager.shared.resetLearning()
-            })
             alert.addAction(UIAlertAction(title: "OK".localized, style: .default))
             presentStreamProfileAlert(alert)
             return
         }
         let alert = UIAlertController(title: "Edit Profile".localized, message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Reset Auto Learning".localized, style: .default) { _ in
-            StreamProfileManager.shared.resetLearning()
-        })
         for profile in profiles {
             alert.addAction(UIAlertAction(title: profile.name, style: .default) { [weak self] _ in
                 self?.editStreamProfile(profile)
@@ -8582,22 +8370,8 @@ extension SettingsSession {
             guard let self else { return }
             var updated = self.currentVideoSettingsProfile(named: profile.name)
             updated.id = profile.id
-            updated.network = profile.network
-            updated.maxLatencyMs = profile.maxLatencyMs
             manager.update(updated)
             self.refreshStreamProfilePicker()
-        })
-        alert.addAction(UIAlertAction(title: "Change Auto Rules".localized, style: .default) { [weak self] _ in
-            guard let self else { return }
-            var updated = profile
-            self.chooseNetworkRule(for: profile) { rule in
-                updated.network = rule
-                self.chooseLatencyRule(for: profile) { latency in
-                    updated.maxLatencyMs = latency
-                    manager.update(updated)
-                    self.refreshStreamProfilePicker()
-                }
-            }
         })
         alert.addAction(UIAlertAction(title: "Rename".localized, style: .default) { [weak self] _ in
             self?.renameStreamProfile(profile)

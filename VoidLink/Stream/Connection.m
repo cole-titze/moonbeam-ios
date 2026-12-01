@@ -37,9 +37,6 @@
     char _appVersionString[32];
     char _gfeVersionString[32];
     char _rtspSessionUrl[128];
-#if !TARGET_OS_TV
-    USBStreamVideoChannel *_directUSBVideoChannel;
-#endif
 #if TARGET_OS_TV
     BOOL _audioPlaybackTerminated;
 #endif
@@ -84,7 +81,6 @@ static uint64_t playbackReportedDroppedBuffers;
 static bool muteInBackground;
 static bool fullColorRange;
 static bool request10BitCodec;
-static bool useDualSenseAuthoredPCM = false;
 
 static VideoDecoderRenderer* renderer;
 
@@ -343,56 +339,24 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
     [Connection setAudioBufferLimitMs:tempSettings.audioBufferLimitMs.intValue];
 #if TARGET_OS_TV
     AVAudioSession *session = [AVAudioSession sharedInstance];
-    // NSLog(@"[TVAudio] before playback setup: category=%@, mode=%@, options=%lu, outputVolume=%.3f, inputAvailable=%d, inputs=%@, outputs=%@",
-          // session.category, session.mode, (unsigned long)session.categoryOptions, session.outputVolume,
-          // session.isInputAvailable, session.currentRoute.inputs, session.currentRoute.outputs);
-    AVAudioSessionCategory category = AVAudioSessionCategoryPlayback;
-    AVAudioSessionCategoryOptions options = 0;
-    if (@available(tvOS 17.0, *)) {
-        if (tempSettings.redirectMic && [MicHandler permissionGranted]) {
-            // Continuity may not be paired yet. Keep desktop playback available
-            // until MicHandler can activate the connected phone's input.
-            if (!tempSettings.useBuiltinMic || session.isInputAvailable) {
-                category = AVAudioSessionCategoryPlayAndRecord;
-                options = (tempSettings.useBuiltinMic ? AVAudioSessionCategoryOptionAllowBluetoothA2DP : AVAudioSessionCategoryOptionAllowBluetoothHFP)
-                        | AVAudioSessionCategoryOptionMixWithOthers;
-            }
-        }
-    }
     NSError *sessionError = nil;
-    [session setCategory:category mode:AVAudioSessionModeDefault options:options error:&sessionError];
-    if (sessionError != nil) {
-        Log(LOG_W, @"[TVMic] audio session category failed; keeping playback until input is ready: %@", sessionError);
-        sessionError = nil;
-        [session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:0 error:&sessionError];
-        if (sessionError != nil) Log(LOG_W, @"[TVMic] playback fallback failed: %@", sessionError);
-    }
+    [session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:0 error:&sessionError];
+    if (sessionError != nil) Log(LOG_W, @"[TVAudio] playback category failed: %@", sessionError);
     sessionError = nil;
     [session setActive:YES error:&sessionError];
-    if (sessionError != nil) Log(LOG_W, @"[TVMic] audio session activation failed: %@", sessionError);
+    if (sessionError != nil) Log(LOG_W, @"[TVAudio] audio session activation failed: %@", sessionError);
 #else
-    // Playback already supports A2DP. Explicit Bluetooth options apply only to recording.
-    AVAudioSessionCategoryOptions bluetoothAudioOption = tempSettings.redirectMic
-        ? (tempSettings.useBuiltinMic ? AVAudioSessionCategoryOptionAllowBluetoothA2DP : AVAudioSessionCategoryOptionAllowBluetooth)
-        : 0;
     AVAudioSessionCategoryOptions volumeMixOption = tempSettings.duckOtherApps ? AVAudioSessionCategoryOptionDuckOthers : AVAudioSessionCategoryOptionMixWithOthers;
-    // With microphone redirection, default to the loudspeaker instead of the receiver.
-    // External headphone/Bluetooth routes still take precedence.
-    AVAudioSessionCategoryOptions speakerOption = tempSettings.redirectMic ? AVAudioSessionCategoryOptionDefaultToSpeaker : 0;
     AVAudioSession *session = [AVAudioSession sharedInstance];
-    [session setCategory:tempSettings.redirectMic ? AVAudioSessionCategoryPlayAndRecord : AVAudioSessionCategoryPlayback
+    [session setCategory:AVAudioSessionCategoryPlayback
                     mode:AVAudioSessionModeDefault
-                 options:volumeMixOption|bluetoothAudioOption|speakerOption
+                 options:volumeMixOption
                    error:nil];
-    if(tempSettings.redirectMic) if(@available(iOS 13.0, *)) [session setAllowHapticsAndSystemSoundsDuringRecording:YES error:nil];
     [session setActive:YES error:nil];
 #endif
     audioSessionInterrupted = false;
 
     AudioEngineInit(audioConfig.sampleRate, audioConfig.channelCount);
-#if TARGET_OS_TV
-    NSLog(@"[TVMic] playback ready: systemEngine=%d, category=%@, options=%lu, inputs=%@", useSystemAudioEngine, session.category, (unsigned long)session.categoryOptions, session.currentRoute.inputs);
-#endif
 
     return 0;
 }
@@ -438,14 +402,6 @@ void ArCleanup(void)
 
 + (void)setUseSystemAudioEngine:(bool)useSysAudioEngine{
     useSystemAudioEngine = useSysAudioEngine;
-}
-
-+ (bool)useDualSenseAuthoredPCM {
-    return useDualSenseAuthoredPCM;
-}
-
-+ (void)setuseDualSenseAuthoredPCM:(bool)use {
-    useDualSenseAuthoredPCM = use;
 }
 
 static void ResetPlaybackQueue(void) {
@@ -535,29 +491,6 @@ void AudioEngineInit(int sampleRate, int channelCount) {
           // audioPlayerNode.isPlaying, session.currentRoute.inputs, session.currentRoute.outputs);
 // #endif
 }
-
-#if TARGET_OS_TV
-+ (BOOL)resumeSysAudioPlaybackBeforeMicWithError:(NSError **)error {
-    if (!useSystemAudioEngine) return YES;
-    if (!audioEngine || !audioPlayerNode || audioBuffer == NULL || audioSessionInterrupted) {
-        if (error) *error = [NSError errorWithDomain:@"TVAudio" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Playback is not ready for microphone startup"}];
-        return NO;
-    }
-    if (audioEngine.isRunning && audioPlayerNode.isPlaying) return YES;
-
-    // Run on the same main queue as tvOS route recovery. Restore playback before
-    // enabling VPIO, without resetting the session or notifying the microphone.
-    audioSessionInterrupted = true;
-    [audioPlayerNode stop];
-    ResetPlaybackQueue();
-    BOOL started = audioEngine.isRunning || [audioEngine startAndReturnError:error];
-    if (started) [audioPlayerNode play];
-    audioSessionInterrupted = false;
-    // NSLog(@"[TVAudio] playback before mic: started=%d, running=%d, playing=%d, mode=%@",
-          // started, audioEngine.isRunning, audioPlayerNode.isPlaying, [AVAudioSession sharedInstance].mode);
-    return started;
-}
-#endif
 
 + (void)resetSysAudioPlaybackCooldown {
     @synchronized ([Connection class]) {
@@ -831,46 +764,6 @@ void ClSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlags,
                               right:right];
 }
 
-void ClDs5HapticsPcm(const LI_DS5_HAPTICS_PCM_FRAME* frame)
-{
-    if (frame == NULL || frame->pcmData == NULL) {
-        return;
-    }
-
-    // common-c owns pcmData only for this callback, so copy before returning.
-    NSData* pcmData = [NSData dataWithBytes:frame->pcmData length:frame->pcmDataLength];
-    [ControllerUtil enqueueDualSenseHapticsPCMWithControllerNumber:frame->controllerNumber
-                                                             flags:frame->flags
-                                                    sequenceNumber:frame->sequenceNumber
-                                                presentationTimeUs:frame->presentationTimeUs
-                                                        frameCount:frame->frameCount
-                                                           pcmData:pcmData];
-}
-
-void ClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame)
-{
-    if (frame == NULL) {
-        return;
-    }
-
-    [ControllerUtil enqueueDualSenseHapticsIRV2WithControllerNumber:frame->controllerNumber
-                                                              flags:frame->flags
-                                               sourceSequenceNumber:frame->sourceSequenceNumber
-                                                        timestampUs:frame->timestampUs
-                                                   sourceFrameCount:frame->sourceFrameCount
-                                                            leftRms:frame->lanes[0].rmsAmplitude
-                                                           leftPeak:frame->lanes[0].peakAmplitude
-                                                      leftTransient:frame->lanes[0].transientStrength
-                                                       leftLowRatio:frame->lanes[0].lowBandRatio
-                                                    leftZeroCrossHz:frame->lanes[0].zeroCrossingRateHz
-                                                           rightRms:frame->lanes[1].rmsAmplitude
-                                                          rightPeak:frame->lanes[1].peakAmplitude
-                                                     rightTransient:frame->lanes[1].transientStrength
-                                                      rightLowRatio:frame->lanes[1].lowBandRatio
-                                                   rightZeroCrossHz:frame->lanes[1].zeroCrossingRateHz
-                                                    laneCorrelation:frame->laneCorrelation];
-}
-
 -(void) terminate
 {
 #if TARGET_OS_TV
@@ -881,18 +774,12 @@ void ClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame)
     // won't be able to acquire it if LiStartConnection is in
     // progress.
     LiInterruptConnection();
-#if !TARGET_OS_TV
-    if (_directUSBVideoChannel) {
-        [self cancel];
-    }
-#endif
     @synchronized (playbackQueueLock) {
         // Invalidate completions belonging to the terminated connection.
         playbackGeneration++;
     }
     [audioPlayerNode stop];
     [audioEngine stop];
-    [ControllerUtil stopAllDualSenseHaptics];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 
     // We dispatch this async to get out because this can be invoked
@@ -901,10 +788,6 @@ void ClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame)
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
         [initLock lock];
         LiStopConnection();
-#if !TARGET_OS_TV
-        // The read callback borrows its Swift context until common-c joins the receive thread.
-        [self->_directUSBVideoChannel close];
-#endif
         [initLock unlock];
     });
 }
@@ -963,9 +846,6 @@ void ClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame)
 -(id) initWithConfig:(StreamConfiguration*)config renderer:(VideoDecoderRenderer*)myRenderer connectionCallbacks:(id<ConnectionCallbacks>)callbacks
 {
     self = [super init];
-#if !TARGET_OS_TV
-    _directUSBVideoChannel = config.directUSBVideoChannel;
-#endif
 
     // Use a lock to ensure that only one thread is initializing
     // or deinitializing a connection at a time.
@@ -1020,8 +900,6 @@ void ClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame)
     _streamConfig.bitrate = config.bitRate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
     _streamConfig.audioConfiguration = config.audioConfiguration;
-    // Negotiate the channel for in-session push-to-talk; local capture remains opt-in.
-    _streamConfig.redirectMic = true;
     [Connection setVolume:config.localVolume];
     
     // Since we require iOS 12 or above, we're guaranteed to be running
@@ -1029,11 +907,7 @@ void ClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame)
     // need to check for that here.
     _streamConfig.encryptionFlags = ENCFLG_ALL;
     
-    if (config.usesUSBStreamTunnel) {
-        _streamConfig.streamingRemotely = STREAM_CFG_LOCAL;
-        _streamConfig.packetSize = 1392;
-    }
-    else if ([Utils isActiveNetworkVPN]) {
+    if ([Utils isActiveNetworkVPN]) {
         // Force remote streaming mode when a VPN is connected
         _streamConfig.streamingRemotely = STREAM_CFG_REMOTE;
         _streamConfig.packetSize = 1024;
@@ -1089,12 +963,6 @@ void ClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame)
     _clCallbacks.setMotionEventState = ClSetMotionEventState;
     _clCallbacks.setControllerLED = ClSetControllerLED;
     _clCallbacks.setAdaptiveTriggers = ClSetAdaptiveTriggers;
-    useDualSenseAuthoredPCM = (config.emulatedControllerType == ControllerEmulationPsEnhancedHaptic
-                               && ControllerUtil.hasDualSenseController) || config.hapticEngine == HapticEnginePreferenceRumbleDevice;
-    if (useDualSenseAuthoredPCM) {
-        _clCallbacks.ds5HapticsPcm = ClDs5HapticsPcm;
-        // _clCallbacks.ds5HapticsIrV2 = ClDs5HapticsIrV2;
-    }
 
     [[NSNotificationCenter defaultCenter] addObserver:self
            selector:@selector(handleAudioSessionInterruption:)
@@ -1112,18 +980,6 @@ void ClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame)
 -(void) main
 {
     [initLock lock];
-#if !TARGET_OS_TV
-    if (_directUSBVideoChannel) {
-        LI_VIDEO_TRANSPORT transport = [_directUSBVideoChannel videoTransport];
-        if (self.cancelled ||
-            LiStartConnectionWithVideoTransport(&_serverInfo, &_streamConfig, &_clCallbacks, &_drCallbacks,
-                                               &_arCallbacks, NULL, 0, NULL, 0, &transport) != 0) {
-            [_directUSBVideoChannel close];
-        }
-        [initLock unlock];
-        return;
-    }
-#endif
     LiStartConnection(&_serverInfo,
                       &_streamConfig,
                       &_clCallbacks,

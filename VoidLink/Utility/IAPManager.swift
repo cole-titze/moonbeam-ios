@@ -137,32 +137,17 @@ import UIKit
     @objc public weak var delegate: IAPManagerDelegate?
     @objc public private(set) var fetchedProductIds: [String] = []
 
+    // Moonbeam doesn't sell add-ons: the Pencil Pro features that VoidLink sold
+    // are free, so nothing here talks to the App Store. The StoreKit code below
+    // is kept but no longer called.
     private override init() {
         super.init()
-        if #available(iOS 15.0, *, *) {
-            Task {
-                await listenForTransactions()
-            }
-        }
-#if !os(tvOS)
-        if #available(iOS 16.4, *) {
-            Task {
-                await listenForPurchaseIntents()
-            }
-        }
-#endif
     }
 
     // MARK: - Fetch Products (StoreKit 2)
 
     @objc public func fetchProducts() {
-        if #available(iOS 15.0, *, *) {
-            Task {
-                await fetchProductsStoreKit2()
-            }
-        } else {
-            fetchProductsLegacy()
-        }
+        // No App Store products in Moonbeam.
     }
 
     @available(iOS 15.0, *, *)
@@ -204,6 +189,7 @@ import UIKit
     // MARK: - Purchase (StoreKit 2)
 
     @objc public func purchase(_ product: AddOnProduct) {
+        if #available(iOS 15.0, *) { return } // nothing to buy in Moonbeam
         if #available(iOS 15.0, *, *) {
             Task {
                 await purchaseStoreKit2(product)
@@ -284,25 +270,10 @@ import UIKit
     }
 
     @objc static func handlePurchaseSuccess(_ product: AddOnProduct) {
-        switch product {
-        case .PencilProPack:
-            if !PublicUtils.isIPad {return}
-            let dataMan = DataManager()
-            let settings = dataMan.retrieveSettings()
-            settings?.onscreenControls = 1
-            settings?.pencilTickMode = NSNumber(value: PencilTickMode.manualTick.rawValue)
-            dataMan.saveData()
-            let profileMan = OSCProfilesManager.sharedManager(.zero)
-            var toolkitProfileIndex = profileMan.getIndex(byName: "Pencil Pro")
-            if toolkitProfileIndex == nil {
-                profileMan.importDefaultTemplates()
-                GenericUtils.pencilProPurchaseProcessedWithImportingWidgetTemplates = true
-            }
-            toolkitProfileIndex = profileMan.getIndex(byName: "Pencil Pro")
-            profileMan.setProfileToSelected(toolkitProfileIndex ?? 1)
-        default:
-            break
-        }
+        // VoidLink switched on the on-screen controls, set manual tick strokes
+        // and selected its "Pencil Pro" widget layout after a purchase. Moonbeam
+        // unlocks the add-on for everyone, so it never changes the user's layout
+        // or settings; the Pencil Pro layout stays in the list to pick by hand.
         NotificationCenter.default.post(name: product.purchaseSucceededNotification(), object: nil)
     }
     
@@ -404,6 +375,13 @@ import UIKit
         _ product: AddOnProduct,
         completion: @escaping (PurchaseInfo) -> Void
     ) {
+        if #available(iOS 15.0, *) {
+            // Every add-on is unlocked in Moonbeam.
+            DispatchQueue.main.async {
+                completion(PurchaseInfo(status: .purchased, expirationDate: nil))
+            }
+            return
+        }
         let productID = product.productId()
         if #available(iOS 15.0, *) {
             Task {
@@ -461,10 +439,12 @@ import UIKit
 
     /// RAM-only query; returns false while the purchase status is unknown.
     @objc public static func isValid(_ product: AddOnProduct) -> Bool {
+        if #available(iOS 15.0, *) { return true } // every add-on is unlocked in Moonbeam
         return purchaseCache[product] ?? false
     }
 
     @objc static public func inAppPurchaseAction(viewController: UIViewController, product: AddOnProduct){
+        if #available(iOS 15.0, *) { return } // nothing to buy in Moonbeam
         
         let alert = UIAlertController(title: product.productName(),
                                       message: product.productDescription(),

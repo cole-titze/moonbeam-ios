@@ -43,7 +43,6 @@ static const float QUICK_TAP_TIME_INTERVAL = 0.2;
     
     CADisplayLink *displayLink;
     
-    TrackpadTouchHandler* trackpadTouchHandler;
     RelativeTouchGestureHandler* gestureHandler;
     CursorInertia* cursorInertia; // nil when Cursor Inertia is disabled
     
@@ -60,14 +59,6 @@ static const float QUICK_TAP_TIME_INTERVAL = 0.2;
     self->streamView = view;
     self->streamViewBounds = view.bounds;
     self->currentSettings = settings;
-    
-    dispatch_time_t delayTime = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)); // delay for LiGetHostMacTrackpadSimulation
-    dispatch_after(delayTime, dispatch_get_main_queue(), ^{// Code to execute after the delay
-        if (settings.trackpadGestureMode.intValue == TrackpadGestureModeNativeTrackpad
-            || LiGetHostMacTrackpadSimulation()) {
-            self->trackpadTouchHandler = [[TrackpadTouchHandler alloc] initWithView:view settings:settings];
-        }
-    });
     
     // replace righclick recoginizing with my CustomTapGestureRecognizer for better experience, higher recoginizing rate.
     _mouseRightClickTapRecognizer = [[CustomTapGestureRecognizer alloc] initWithTarget:self action:@selector(mouseRightClick)];
@@ -128,14 +119,10 @@ static const float QUICK_TAP_TIME_INTERVAL = 0.2;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
-    // The Mac Native branch sends scroll and magnify, so it needs the client-side right tap.
-    return trackpadTouchHandler == nil || LiGetHostMacTrackpadSimulation();
+    return YES;
 }
 
 - (void)mouseRightClick {
-    if (trackpadTouchHandler && LiGetHostMacTrackpadSimulation()) {
-        [trackpadTouchHandler reset];
-    }
     multiTouchesDetected = false;
     dispatch_time_t delay = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC));
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
@@ -164,7 +151,6 @@ static const float QUICK_TAP_TIME_INTERVAL = 0.2;
 }
 
 - (void)reset {
-    [trackpadTouchHandler reset];
     [cursorInertia stop];
     [gestureHandler endGestureWithStartInertialScroll:NO];
     if (quickTapDetected) LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
@@ -179,7 +165,6 @@ static const float QUICK_TAP_TIME_INTERVAL = 0.2;
 }
 
 - (void)dealloc {
-    [trackpadTouchHandler reset];
     [cursorInertia stop];
     [streamView.streamFrameTopLayerView removeGestureRecognizer:_mouseRightClickTapRecognizer];
 }
@@ -201,19 +186,7 @@ static const float QUICK_TAP_TIME_INTERVAL = 0.2;
     touchPointSpawnedAtUpperScreenEdge = false; // reset this flag immediately if we get a touch event passing the check above, this fixes irresponsive touch after closing the command tool menu.
      
     NSSet* currentTouches = [UITouchUtil touchesIn:streamView from:event];
-    if(currentTouches.count >= 2 || (trackpadTouchHandler && multiTouchesDetected)){
-        if (trackpadTouchHandler) {
-            if (!multiTouchesDetected) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
-                quickTapDetected = false;
-                touchLockedForMouseMove = nil;
-                mousePointerTimestamp = 0;
-                // Include the first finger when switching from mouse to native gestures.
-                [trackpadTouchHandler touchesBegan:currentTouches withEvent:event];
-            } else {
-                [trackpadTouchHandler touchesBegan:touches withEvent:event];
-            }
-        }
+    if(currentTouches.count >= 2){
         multiTouchesDetected = true;
         return;
     }
@@ -253,13 +226,9 @@ static const float QUICK_TAP_TIME_INTERVAL = 0.2;
 
 - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
         
-    if (trackpadTouchHandler && multiTouchesDetected) {
-        [trackpadTouchHandler touchesMoved:touches withEvent:event];
-        return;
-    }
     NSSet* currentTouches = [UITouchUtil touchesIn:streamView from:event];
 
-    if(!trackpadTouchHandler && ![self isOnScreenControllerBeingPressed:currentTouches]) [gestureHandler handleGestureWith:event];
+    if(![self isOnScreenControllerBeingPressed:currentTouches]) [gestureHandler handleGestureWith:event];
          
     if(multiTouchesDetected) return;
     
@@ -274,14 +243,10 @@ static const float QUICK_TAP_TIME_INTERVAL = 0.2;
 }
 
 - (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
-    [gestureHandler endGestureWithStartInertialScroll:trackpadTouchHandler == nil];
+    [gestureHandler endGestureWithStartInertialScroll:YES];
     
     if(multiTouchesDetected){
-        [trackpadTouchHandler touchesEnded:touches withEvent:event];
-        if([UITouchUtil touchesIn:streamView from:event].count == touches.count){
-            if (trackpadTouchHandler) [self reset];
-            else multiTouchesDetected = false;
-        }
+        if([UITouchUtil touchesIn:streamView from:event].count == touches.count) multiTouchesDetected = false;
         return;
     }
     if([UITouchUtil touchesIn:streamView from:event].count == touches.count) multiTouchesDetected = false;
@@ -319,15 +284,7 @@ static const float QUICK_TAP_TIME_INTERVAL = 0.2;
 }
 
 - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
-    if (!trackpadTouchHandler) {
-        [super touchesCancelled:touches withEvent:event];
-        return;
-    }
-    if (multiTouchesDetected) [trackpadTouchHandler touchesCancelled:touches withEvent:event];
-    if ([UITouchUtil touchesIn:streamView from:event].count == touches.count) [self reset];
-    for (UITouch* touch in touches) {
-        [OnScreenControls.touchesCapturedByOnScreenControls removeObject:touch];
-    }
+    [super touchesCancelled:touches withEvent:event];
 }
 
 // Runs on the main thread: TouchPadGestureHandler may need to pan the zoomed stream view.

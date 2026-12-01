@@ -3,7 +3,6 @@
 //
 
 #include <Limelight.h>
-#include <moonlight_haptics/authored_haptics.h>
 #if !TARGET_OS_TV
 #import "CustomEdgeSlideGestureRecognizer.h"
 #import "HttpManager.h"

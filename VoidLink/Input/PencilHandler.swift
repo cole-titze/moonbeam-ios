@@ -661,13 +661,7 @@ import UIKit
             enterBrushShortcut(in: viewController)
         }
         
-        let learnMoreAction = UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Learn More"), style: .default) { _ in
-            if let url = URL(string: LocalizationHelper.localizedString(forKey: "pencilKeyboardCmdURL")) {
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
-            }
-        }
         
-        alert.addAction(learnMoreAction)
         alert.addAction(okAction)
 
         viewController.present(alert, animated: true, completion: {
@@ -718,13 +712,7 @@ import UIKit
             }
         }
         
-        let learnMoreAction = UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Learn More"), style: .default) { _ in
-            if let url = URL(string: LocalizationHelper.localizedString(forKey: "pencilKeyboardCmdURL")) {
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
-            }
-        }
              
-        alert.addAction(learnMoreAction)
         alert.addAction(okAction)
 
         viewController.present(alert, animated: true, completion: {
@@ -773,13 +761,7 @@ import UIKit
             enterSqueezeEndShortcut(in: viewController)
         }
         
-        let learnMoreAction = UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Learn More"), style: .default) { _ in
-            if let url = URL(string: LocalizationHelper.localizedString(forKey: "pencilKeyboardCmdURL")) {
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
-            }
-        }
         
-        alert.addAction(learnMoreAction)
         alert.addAction(okAction)
 
         viewController.present(alert, animated: true, completion: {
@@ -829,13 +811,7 @@ import UIKit
             }
         }
         
-        let learnMoreAction = UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Learn More"), style: .default) { _ in
-            if let url = URL(string: LocalizationHelper.localizedString(forKey: "pencilKeyboardCmdURL")) {
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
-            }
-        }
              
-        alert.addAction(learnMoreAction)
         alert.addAction(okAction)
 
         viewController.present(alert, animated: true, completion: {

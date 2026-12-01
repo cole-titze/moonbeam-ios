@@ -582,11 +582,6 @@ import ObjectiveC.runtime
                 self.buttonMode = .movable
                 if self.functionalButtonString == "PENCILHOVER" {self.buttonMode = .regular}
             }
-            if self.functionalButtonString == "PUSHTOTALK" {
-                self.buttonMode = .tapToToggle
-                self.highlightAlpha = 0.5
-                self.highlightSizeFactor = 0.56
-            }
         }
         
         if self.widgetType == .touchPad {
@@ -3271,27 +3266,11 @@ import ObjectiveC.runtime
         case "PENCILHOVER":
             if !self.isPencilProEnabled() {break}
             self.functionalWidgetDelegate?.enablePencilHover()
-        case "PUSHTOTALK":
-#if !os(tvOS)
-            let redirectMic = DataManager().getSettings()?.redirectMic ?? false
-            guard GenericUtils.canActivatePushToTalk(in: self.parentViewController, redirectMic: redirectMic) else { return }
-            pushToTalkActivated = true
-            MicHandler.requestPermission { granted in
-                guard granted else {
-                    MicHandler.requestPermission(nil)
-                    return
-                }
-            }
-#endif
-            MicHandler.sharedInstance?.setMicMuted(false)
         default:
             break
         }
     }
     
-#if !os(tvOS)
-    private var pushToTalkActivated = false
-#endif
     private var movableButtonReleased:Bool = true
     private func moveableButtonLongPressed() -> Bool{
         return !movableButtonReleased && CACurrentMediaTime() - self.touchTapTimeStamp > 0.05
@@ -3355,12 +3334,6 @@ import ObjectiveC.runtime
             self.functionalWidgetDelegate?.alterAbsTouchDragWith(mouseButton:BUTTON_LEFT)
         case "GAMEPADOVERLAY":
             self.gamepadOverlayButtonUp()
-        case "PUSHTOTALK":
-#if !os(tvOS)
-            guard pushToTalkActivated else { return }
-            pushToTalkActivated = false
-#endif
-            MicHandler.sharedInstance?.setMicMuted(true)
 #if !os(tvOS)
         case "PENCILHOVER":
             if !self.isPencilProEnabled() {break}
@@ -4592,10 +4565,6 @@ import ObjectiveC.runtime
             if self.widgetType == WidgetTypeEnum.button && !OnScreenWidgetView.editMode {
                 if ControllerUtil.gamepadArrivalReported {self.sendComboButtonsUpEvent(comboStrings: self.comboButtonStrings)}
                 self.functionalWidgetDelegate?.alterAbsTouchDragWith(mouseButton:BUTTON_LEFT)
-            }
-            
-            if self.functionalButtonString == "PUSHTOTALK" && self.logicallyDown {
-                MicHandler.sharedInstance?.setMicMuted(true)
             }
             
             buttonDownVisualEffectLayer.removeFromSuperlayer()

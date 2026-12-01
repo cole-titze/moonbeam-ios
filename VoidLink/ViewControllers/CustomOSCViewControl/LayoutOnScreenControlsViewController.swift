@@ -1090,20 +1090,14 @@ final class LayoutOnScreenControlsViewController: UIViewController, OnScreenWidg
     }
 
     private func popFolderTutorialTip() {
-        AlertControllerUtil.cancelButtonString = LocalizationHelper.localizedString(forKey: "Detailed Tutorial")
         AlertControllerUtil.showAlert(
             in: self,
             title: LocalizationHelper.localizedString(forKey: "Folder Button"),
             message: LocalizationHelper.localizedString(forKey: "folderTutorialTip"),
-            withCancel: true,
+            withCancel: false,
             buttonTitle: LocalizationHelper.localizedString(forKey: "Got it!"),
             countdown: 5,
-            completion: {
-                if AlertControllerUtil.actionCancelled {
-                    PublicUtils.openUrl(LocalizationHelper.localizedString(forKey: "folderTutorialUrl"))
-                }
-                else {return}
-            }
+            completion: {}
         )
     }
     

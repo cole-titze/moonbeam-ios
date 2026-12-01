@@ -27,7 +27,6 @@ import GameController
 final class SettingsViewController: UIViewController, RearNavigationBarMenuDelegate, UITextFieldDelegate, UIScrollViewDelegate {
 #if !os(tvOS)
     @IBOutlet var navigationBar: UINavigationBar!
-    var micHandler: MicHandler?
     weak var layoutOnScreenControlsVC: LayoutOnScreenControlsViewController?
 #else
     // The layout controller is not built for tvOS; this legacy weak slot stays nil there.
