@@ -49,7 +49,6 @@
 - (id) initWithHost:(TemporaryHost*) host {
     self = [self initWithAddress:host.activeAddress httpsPort:host.httpsPort serverCert:host.serverCert];
     _host = host;
-    self.requiresPinnedServer = host.usesUSBStreamTunnel;
     return self;
 }
 
@@ -339,18 +338,6 @@
     return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];
 }
 
-- (NSURLRequest*)newBirateRequest:(NSInteger)bitrateKbps forClient:(NSString* )clientName {
-    if (![self ensureHttpsUrlPopulated:NO]) {
-        return nil;
-    }
-    
-    NSString* urlString = [NSString stringWithFormat:@"%@/bitrate?clientname=%@&bitrate=%@&uniqueid=%@", _baseHTTPSURL, clientName, [NSString stringWithFormat:@"%ld", (long)bitrateKbps], _uniqueId];
-
-    NSLog(@"bitrate urlString print: %@", urlString);
-    return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];
-}
-
-
 - (NSURLRequest*) newAppAssetRequestWithAppId:(NSString *)appId {
     if (![self ensureHttpsUrlPopulated:NO]) {
         return nil;
@@ -408,15 +395,14 @@
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
     willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
     completionHandler:(void (^)(NSURLRequest *))completionHandler {
-    completionHandler(self.requiresPinnedServer ? nil : request);
+    completionHandler(request);
 }
 
 - (void)URLSession:(NSURLSession *)session didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge completionHandler:(nonnull void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential * __nullable))completionHandler {
     // Allow untrusted server certificates
     if([challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodServerTrust])
     {
-        NSURLSessionAuthChallengeDisposition rejectDisposition = self.requiresPinnedServer
-            ? NSURLSessionAuthChallengeCancelAuthenticationChallenge : NSURLSessionAuthChallengePerformDefaultHandling;
+        NSURLSessionAuthChallengeDisposition rejectDisposition = NSURLSessionAuthChallengePerformDefaultHandling;
         if (!challenge.protectionSpace.serverTrust || SecTrustGetCertificateCount(challenge.protectionSpace.serverTrust) != 1) {
             Log(LOG_E, @"Server certificate count mismatch");
             completionHandler(rejectDisposition, NULL);

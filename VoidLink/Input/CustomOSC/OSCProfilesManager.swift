@@ -327,9 +327,30 @@ class OSCProfilesManager: NSObject {
             guard let profileDecoded = try? NSKeyedUnarchiver.unarchivedObject(ofClasses: Self.profileCodingClasses, from: profileEncoded) as? OSCProfile else {
                 continue
             }
+            removeRetiredWidgets(from: profileDecoded)
             profilesDecoded.add(profileDecoded)
         }
         return profilesDecoded
+    }
+
+    // Push-to-talk needed a host mic channel stock Sunshine lacks and is gone, but saved
+    // layouts and the bundled templates can still contain its widget.
+    private static let retiredWidgetCmd = "PUSHTOTALK"
+    private static let retiredWidgetCmdBytes = Data(retiredWidgetCmd.utf8)
+
+    private func removeRetiredWidgets(from profile: OSCProfile) {
+        let states = profile.buttonStatesEncoded as NSArray
+        let kept = states.filter { element in
+            guard let encoded = element as? Data else { return true }
+            // Cheap check first; only decode states that mention the command.
+            guard encoded.range(of: Self.retiredWidgetCmdBytes) != nil else { return true }
+            let name = unarchiveButtonStateEncoded(encoded).name ?? ""
+            let cmds = name.uppercased().split(whereSeparator: { $0 == "-" || $0 == "+" })
+            return !cmds.contains { $0 == Self.retiredWidgetCmd }
+        }
+        if kept.count != states.count {
+            profile.buttonStatesEncoded = NSMutableArray(array: kept)
+        }
     }
 
     func getSelectedProfile() -> OSCProfile {

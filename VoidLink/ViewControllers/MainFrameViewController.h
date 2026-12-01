@@ -58,7 +58,6 @@
 - (void)quitApp:(TemporaryApp *)app completion:(void (^)(BOOL success))completion NS_SWIFT_NAME(quitApp(_:completion:));
 - (void)launchApp:(TemporaryApp *)app;
 - (void)quitRunningAppAndStart:(TemporaryApp *)app;
-- (NSInteger)requestForBitrate:(NSInteger)bitrateKbps;
 
 - (void)fillResolutionTable:(CMVideoDimensions *)resolutionTable externalDisplayMode:(NSInteger)externalDisplayMode;
 - (void)setNeedsUpdateAllowedOrientation;

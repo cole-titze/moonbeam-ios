@@ -20,7 +20,6 @@ let PortraitStreamOffsetDefaultsKey = "portraitStreamVerticalOffset"
 // Hardware keyboard: send Cmd as Ctrl and Ctrl as Cmd (Windows key).
 let SwapCommandControlDefaultsKey = "swapCommandControl"
 // Physical trackpad: send two-finger scroll as mouse wheel even when the host takes touchpad frames.
-let TrackpadScrollAsWheelDefaultsKey = "trackpadScrollAsWheel"
 // Physical trackpad: pinch zooms the stream locally instead of going to the host.
 let TrackpadPinchZoomsStreamDefaultsKey = "trackpadPinchZoomsStream"
 
@@ -63,7 +62,6 @@ class TemporarySettings: NSObject {
     var touchMode: NSNumber!
     var mousePointerVelocityFactor: NSNumber!
     var zoomViewportPointerVelocityFactor: NSNumber!
-    var trackpadGestureSensitivity: NSNumber!
     var pointerVelocityModeDivider: NSNumber!
     var touchPointerVelocityFactor: NSNumber!
     var passthroughGestures: Bool = false
@@ -128,16 +126,12 @@ class TemporarySettings: NSObject {
     var btMouseSupport: Bool = false
     var globeAsEscape: Bool = false
     var swapCommandControl: Bool = false
-    var trackpadScrollAsWheel: Bool = false
     var trackpadPinchZoomsStream: Bool = false
 
     // MARK: Audio
 
     var playAudioOnPC: Bool = false
     var localVolume: NSNumber!
-    var redirectMic: Bool = false
-    var useBuiltinMic: Bool = false
-    var micVolume: NSNumber!
     var duckOtherApps: Bool = false
     var muteInBackground: Bool = false
     var audioConfig: NSNumber!
@@ -212,7 +206,6 @@ class TemporarySettings: NSObject {
         touchMode = settings.touchMode
         mousePointerVelocityFactor = settings.mousePointerVelocityFactor
         zoomViewportPointerVelocityFactor = settings.zoomViewportPointerVelocityFactor ?? 1
-        trackpadGestureSensitivity = settings.trackpadGestureSensitivity ?? 1
         pointerVelocityModeDivider = settings.pointerVelocityModeDivider
         touchPointerVelocityFactor = settings.touchPointerVelocityFactor
         passthroughGestures = settings.passthroughGestures
@@ -235,7 +228,8 @@ class TemporarySettings: NSObject {
         controllerMouseExpo = settings.controllerMouseExpo
         swapABXYButtons = settings.swapABXYButtons
         hapticEngine = settings.hapticEngine
-        emulatedControllerType = settings.emulatedControllerType
+        // 0xFE was "PS (Enhanced Haptics)", which needed DualSense haptics stock Sunshine lacks; load it as PS.
+        emulatedControllerType = settings.emulatedControllerType?.intValue == 0xFE ? NSNumber(value: ControllerEmulation.ps.rawValue) : settings.emulatedControllerType
         gyroMode = settings.gyroMode
         gyroSensitivity = settings.gyroSensitivity
         controllerMouseLeftButton = settings.controllerMouseLeftButton
@@ -277,7 +271,6 @@ class TemporarySettings: NSObject {
         btMouseSupport = settings.btMouseSupport
         globeAsEscape = settings.globeAsEscape
         swapCommandControl = UserDefaults.standard.bool(forKey: SwapCommandControlDefaultsKey)
-        trackpadScrollAsWheel = UserDefaults.standard.bool(forKey: TrackpadScrollAsWheelDefaultsKey)
         trackpadPinchZoomsStream = UserDefaults.standard.bool(forKey: TrackpadPinchZoomsStreamDefaultsKey)
 #endif
 
@@ -285,11 +278,6 @@ class TemporarySettings: NSObject {
 
         playAudioOnPC = settings.playAudioOnPC
         localVolume = settings.localVolume
-        redirectMic = settings.redirectMic
-#if !os(tvOS)
-        useBuiltinMic = settings.useBuiltinMic
-#endif
-        micVolume = settings.micVolume
         duckOtherApps = settings.duckOtherApps
         muteInBackground = settings.muteInBackground
         audioConfig = settings.audioConfig

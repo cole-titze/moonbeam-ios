@@ -60,7 +60,6 @@
 @end
 #endif
 
-static const int USBStreamMaxBitrateKbps = 240000;
 
 static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBarButtonItem *second) {
     NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray arrayWithCapacity:2];
@@ -74,8 +73,6 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
     UIBarButtonItem* _addHostButton;
     UIBarButtonItem* _helpButton;
 #if !TARGET_OS_TV
-    UIBarButtonItem *_usbHostsButton;
-    BOOL _wiredStreamingTipVisible;
 #endif
     UIBarButtonItem* _upButton;
     NSArray<NSLayoutConstraint *> *_appCollectionSafeAreaConstraints;
@@ -235,19 +232,6 @@ static NSMutableSet* hostList;
         pairedHost.serverCert = serverCert;
         pairedHost.pairState = PairStatePaired;
         [[[DataManager alloc] init] updateHost:pairedHost];
-        if (pairedHost.usesUSBStreamTunnel) {
-            NSArray<TemporaryHost *> *savedHosts;
-            @synchronized (hostList) {
-                savedHosts = [hostList allObjects];
-            }
-            for (TemporaryHost *host in savedHosts) {
-                if (host.usesUSBStreamTunnel || !host.uuid.length ||
-                    [host.uuid caseInsensitiveCompare:pairedHost.uuid] != NSOrderedSame) continue;
-                host.serverCert = serverCert;
-                host.pairState = PairStatePaired;
-                [self.hostCollectionVC refreshHostCardForHost:host];
-            }
-        }
         UIAlertController *pairAlert = self->_pairAlert;
         self->_pairAlert = nil;
         void (^continueToApps)(void) = ^{
@@ -256,8 +240,6 @@ static NSMutableSet* hostList;
                 self->_openingDeeplinkHost = YES;
                 [self switchToAppView];
                 self->_openingDeeplinkHost = NO;
-            } else if (self->_selectedHost.usesUSBStreamTunnel) {
-                [self switchToAppView];
             } else {
                 [self alreadyPaired];
             }
@@ -376,9 +358,6 @@ static NSMutableSet* hostList;
         } else {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self updateApplist:[appListResp getAppList] forHost:host];
-                if (host.usesUSBStreamTunnel) {
-                    [self syncUSBAppListToNetworkHosts:host];
-                }
                 
                 if (host != self->_selectedHost) {
                     [self hideLoadingFrame: nil];
@@ -394,29 +373,6 @@ static NSMutableSet* hostList;
             });
         }
     });
-}
-
-- (void)syncUSBAppListToNetworkHosts:(TemporaryHost *)usbHost {
-    NSArray<TemporaryHost *> *savedHosts;
-    @synchronized (hostList) {
-        savedHosts = [hostList allObjects];
-    }
-    for (TemporaryHost *host in savedHosts) {
-        if (host.usesUSBStreamTunnel || !host.uuid.length ||
-            [host.uuid caseInsensitiveCompare:usbHost.uuid] != NSOrderedSame) continue;
-
-        NSMutableSet<TemporaryApp *> *apps = [NSMutableSet setWithCapacity:usbHost.appList.count];
-        for (TemporaryApp *usbApp in usbHost.appList) {
-            TemporaryApp *app = [[TemporaryApp alloc] init];
-            app.id = usbApp.id;
-            app.name = usbApp.name;
-            app.installPath = usbApp.installPath;
-            app.hdrSupported = usbApp.hdrSupported;
-            [apps addObject:app];
-        }
-        [self updateApplist:apps forHost:host];
-        [self.hostCollectionVC refreshHostCardForHost:host];
-    }
 }
 
 - (void) updateAppEntry:(TemporaryApp*)app forHost:(TemporaryHost*)host {
@@ -565,13 +521,6 @@ static NSMutableSet* hostList;
 }
 
 - (void)switchToAppView{
-#if !TARGET_OS_TV
-    if (_selectedHost.usesUSBStreamTunnel && ![USBStreamTunnel isActiveForSessionID:_selectedHost.usbTunnelSessionID]) {
-        [self switchToHostView];
-        [self hideLoadingFrame:nil];
-        return;
-    }
-#endif
     if (!_openingDeeplinkHost) [_deeplinkCoordinator userWillEnterAppView];
     if (@available(iOS 13.0, *)) {
         [ControllerNavigator setUINavigationDelegate:self];
@@ -672,54 +621,10 @@ static NSMutableSet* hostList;
 
             // Exempt this host from discovery while handling the serverinfo request
             [self->_discMan pauseDiscoveryForHost:host];
-            if (host.usesUSBStreamTunnel) {
-                DataManager *dataManager = [[DataManager alloc] init];
-                host.serverCert = [dataManager usbPairingCertificateForHostUUID:host.uuid];
-                [hMan setServerCert:host.serverCert];
-                [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]]];
-                NSString *replyID = [[serverInfoResp getStringTag:@"uniqueid"] trim];
-                BOOL canReusePairing = host.serverCert.length && [serverInfoResp isStatusOk] &&
-                    replyID.length && [replyID caseInsensitiveCompare:host.uuid] == NSOrderedSame &&
-                    [[serverInfoResp getStringTag:@"PairStatus"] isEqualToString:@"1"];
-                if (!canReusePairing) {
-                    if (host.serverCert.length) {
-                        serverInfoResp = [[ServerInfoResponse alloc] init];
-                        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newHttpServerInfoRequest]]];
-                    }
-                    host.serverCert = nil;
-                    [hMan setServerCert:nil];
-                    NSString *currentID = [[serverInfoResp getStringTag:@"uniqueid"] trim];
-                    if ([serverInfoResp isStatusOk] && currentID.length &&
-                        [currentID caseInsensitiveCompare:host.uuid] != NSOrderedSame) {
-                        NSData *certificate = [dataManager usbPairingCertificateForHostUUID:currentID];
-                        if (certificate.length) {
-                            [hMan setServerCert:certificate];
-                            ServerInfoResponse *verifiedInfo = [[ServerInfoResponse alloc] init];
-                            [hMan executeRequestSynchronously:[HttpRequest requestForResponse:verifiedInfo withUrlRequest:[hMan newServerInfoRequest:false]]];
-                            NSString *verifiedID = [[verifiedInfo getStringTag:@"uniqueid"] trim];
-                            if ([verifiedInfo isStatusOk] && verifiedID.length &&
-                                [verifiedID caseInsensitiveCompare:currentID] == NSOrderedSame &&
-                                [[verifiedInfo getStringTag:@"PairStatus"] isEqualToString:@"1"]) {
-                                host.serverCert = certificate;
-                                serverInfoResp = verifiedInfo;
-                            } else {
-                                [hMan setServerCert:nil];
-                            }
-                        }
-                    }
-                }
-            } else {
-                [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
-                                                                    fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
-            }
+            [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
+                                                                fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
             [self->_discMan resumeDiscoveryForHost:host];
 
-            NSString *replyID = [[serverInfoResp getStringTag:@"uniqueid"] trim];
-            if (host.usesUSBStreamTunnel && [serverInfoResp isStatusOk] &&
-                ![[NSUUID alloc] initWithUUIDString:replyID ?: @""]) {
-                serverInfoResp.statusCode = 400;
-                serverInfoResp.statusMessage = @"The USB host did not return a valid identity.";
-            }
             if (![serverInfoResp isStatusOk]) {
                 Log(LOG_W, @"Failed to get server info: %@", serverInfoResp.statusMessage);
                 dispatch_async(dispatch_get_main_queue(), ^{
@@ -727,11 +632,6 @@ static NSMutableSet* hostList;
                         [self hideLoadingFrame:nil];
                         return;
                     }
-                    if (host.usesUSBStreamTunnel) {
-                        [self displayPairingFailureDialog:serverInfoResp.statusMessage];
-                        return;
-                    }
-
                     UIAlertController* applistAlert = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Connection Failed"]
                                                                                           message:serverInfoResp.statusMessage
                                                                                    preferredStyle:UIAlertControllerStyleAlert];
@@ -750,22 +650,13 @@ static NSMutableSet* hostList;
                 });
             } else {
                 // Update the host object with this data
-                unsigned short usbHttpsPort = host.httpsPort;
                 [serverInfoResp populateHost:host];
-                if (host.usesUSBStreamTunnel) host.httpsPort = usbHttpsPort;
                 [self hostCardContentsDidChange:host];
-                if (host.usesUSBStreamTunnel && host.serverCert.length && host.pairState == PairStatePaired) {
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        if (self->_selectedHost == host) [self switchToAppView];
-                    });
-                    return;
-                }
                 // Only pair when this was the result of explicit user action
                     Log(LOG_I, @"Trying to pairTrying to pair");
                     // Polling the server while pairing causes the server to screw up
                     [self->_discMan stopDiscoveryBlocking];
                     PairManager* pMan = [[PairManager alloc] initWithManager:hMan clientCert:self->_clientCert callback:self];
-                    if (host.usesUSBStreamTunnel) pMan.expectedHostUUID = host.uuid;
                     [self->_opQueue addOperation:pMan];
 
             }
@@ -1083,15 +974,13 @@ static NSMutableSet* hostList;
     _streamConfig = [[StreamConfiguration alloc] init];
     _streamConfig.host = app.host.activeAddress;
     _streamConfig.hostUUID = app.host.uuid;
-    _streamConfig.usbTunnelSessionID = app.host.usbTunnelSessionID;
-    _streamConfig.usesUSBStreamTunnel = app.host.usesUSBStreamTunnel;
     _streamConfig.httpsPort = app.host.httpsPort;
     _streamConfig.appID = app.id;
     _streamConfig.appName = app.name;
     _streamConfig.serverCert = app.host.serverCert;
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
-    // Pick the stream profile (manual, a saved one, or Auto) once per stream.
-    NSString* profileName = [StreamProfileManager.shared beginStreamWithHostKey:app.host.uuid usesUSBTunnel:app.host.usesUSBStreamTunnel];
+    // Pick the stream profile (manual or a saved one) once per stream.
+    NSString* profileName = [StreamProfileManager.shared beginStream];
     if (profileName) Log(LOG_I, @"Using stream profile: %@", profileName);
     [self reloadStreamConfig];
 }
@@ -1131,10 +1020,9 @@ static NSMutableSet* hostList;
 #endif
     
     int bitrateKbps = streamSettings.bitrate.intValue;
-    _streamConfig.bitRate = _streamConfig.usesUSBStreamTunnel ? MIN(bitrateKbps, USBStreamMaxBitrateKbps) : bitrateKbps;
+    _streamConfig.bitRate = bitrateKbps;
     _streamConfig.optimizeGameSettings = streamSettings.optimizeGames;
     _streamConfig.playAudioOnPC = streamSettings.playAudioOnPC;
-    _streamConfig.redirectMic = streamSettings.redirectMic;
     _streamConfig.localVolume = streamSettings.localVolume.floatValue;
     _streamConfig.swapABXYButtons = streamSettings.swapABXYButtons;
     _streamConfig.buttonVisualFeedback = streamSettings.buttonVisualFeedback;
@@ -1246,19 +1134,6 @@ static NSMutableSet* hostList;
         }
     }
 #endif
-}
-
-- (NSInteger)requestForBitrate:(NSInteger)bitrateKbps{
-    TemporaryHost *host = launchedApp.host;
-    if (host.usesUSBStreamTunnel) {
-        bitrateKbps = MIN(bitrateKbps, (NSInteger)USBStreamMaxBitrateKbps);
-    }
-    HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
-    HttpResponse* bitrateResponse = [[HttpResponse alloc] init];
-    HttpRequest* bitrateRequest = [HttpRequest requestForResponse: bitrateResponse withUrlRequest:[hMan newBirateRequest:bitrateKbps forClient:@"unknown"]];
-    [hMan executeRequestSynchronously:bitrateRequest];
-    NSLog(@"bitrate request status code: %ld", (long)bitrateResponse.statusCode);
-    return bitrateResponse.statusCode;
 }
 
 - (HttpResponse* )requestToQuitApp:(TemporaryApp* )app{
@@ -2333,9 +2208,6 @@ static ThemeEffectsView* themeEffectsView;
 
 - (void)viewDidLoad{
     [super viewDidLoad];
-#if !TARGET_OS_TV
-    [USBStreamTunnel startDiscovery];
-#endif
     
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* tempSettings = [dataMan getSettings];
@@ -2718,12 +2590,6 @@ static ThemeEffectsView* themeEffectsView;
                                              selector: @selector(handleEnterBackground)
                                                  name: UIApplicationWillResignActiveNotification
                                                object: nil];
-#if !TARGET_OS_TV
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(usbTunnelOffersDidChange:)
-                                               name:[USBStreamTunnel offersDidChangeNotification] object:nil];
-    [self refreshUSBHostView];
-#endif
-
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(handleAboutViewDismissal:)
                                                  name:@"AboutViewDidDismissNotification"
@@ -2869,77 +2735,9 @@ static ThemeEffectsView* themeEffectsView;
 #if TARGET_OS_TV
     return @[];
 #else
-    NSArray<UIBarButtonItem *> *items = VLBarButtonItems(_helpButton, _addHostButton);
-    if ([GenericUtils hasTappedUSBWiredStreamingButton] && !_wiredStreamingTipVisible &&
-        [USBStreamTunnel detectedHosts].count == 0) return items;
-    if (!_usbHostsButton) {
-        _usbHostsButton = [[UIBarButtonItem alloc] initWithTitle:@"USB" style:UIBarButtonItemStylePlain
-                                                        target:self action:@selector(showDetectedUSBHosts)];
-        _usbHostsButton.accessibilityLabel = @"USB";
-    }
-    BOOL liquidGlassEnabled = PublicUtils.liquidGlassEnabled;
-    _usbHostsButton.title = liquidGlassEnabled ? @"USB" : @"USB ";
-    NSDictionary<NSAttributedStringKey, id> *titleAttributes = nil;
-    if (!liquidGlassEnabled) {
-        CGFloat pointSize = [UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize;
-        titleAttributes = @{ NSFontAttributeName: [UIFont systemFontOfSize:pointSize+1 weight:UIFontWeightMedium] };
-    }
-    [_usbHostsButton setTitleTextAttributes:titleAttributes forState:UIControlStateNormal];
-    [self applyThemeToNavigationButton:_usbHostsButton];
-    return [items arrayByAddingObject:_usbHostsButton];
+    return VLBarButtonItems(_helpButton, _addHostButton);
 #endif
 }
-
-#if !TARGET_OS_TV
-- (void)showWiredStreamingTip {
-    _wiredStreamingTipVisible = YES;
-    __weak typeof(self) weakSelf = self;
-    [GenericUtils handleWiredStreamingTipIn:self completion:^{
-        __strong typeof(weakSelf) self = weakSelf;
-        if (!self) return;
-        self->_wiredStreamingTipVisible = NO;
-        if (!self->_enteredAppView && ![self isStreaming]) {
-            self.navigationItem.rightBarButtonItems = [self hostPageRightBarButtonItems];
-        }
-    }];
-}
-
-- (void)usbTunnelOffersDidChange:(NSNotification *)notification {
-    [self refreshUSBHostView];
-}
-
-- (void)refreshUSBHostView {
-    if ([self isStreaming]) return;
-
-    if (_enteredAppView && _selectedHost.usesUSBStreamTunnel &&
-        ![USBStreamTunnel isActiveForSessionID:_selectedHost.usbTunnelSessionID]) {
-        [self switchToHostView];
-        [self hideLoadingFrame:nil];
-    } else if (!_enteredAppView) {
-        self.navigationItem.rightBarButtonItems = [self hostPageRightBarButtonItems];
-    }
-}
-
-- (void)showDetectedUSBHosts {
-    if (_wiredStreamingTipVisible) return;
-    if (![GenericUtils hasTappedUSBWiredStreamingButton]) {
-        [GenericUtils markUSBWiredStreamingButtonTapped];
-        [self showWiredStreamingTip];
-        return;
-    }
-
-    NSString *hostID = [[[USBStreamTunnel detectedHosts] allKeys] sortedArrayUsingSelector:@selector(compare:)].firstObject;
-    if (!hostID) return;
-
-    [USBStreamTunnel activateHostID:hostID completion:^(TemporaryHost *host) {
-        if (!host) {
-            [self refreshUSBHostView];
-            return;
-        }
-        [self pairButtonTappedForHost:host];
-    }];
-}
-#endif
 
 - (void) updateAllHosts:(NSArray *)hosts {
     // We must copy the array here because it could be modified
@@ -3031,10 +2829,6 @@ static ThemeEffectsView* themeEffectsView;
     }
     
     self.sortedAppList = [host.appList allObjects];
-    // Measure latency now so Auto stream profiles can use it when an app starts.
-    if (!host.usesUSBStreamTunnel && host.activeAddress) {
-        [StreamProfileManager.shared measureLatencyWithHostKey:host.uuid address:host.activeAddress port:host.httpsPort];
-    }
     self.sortedAppList = [self.sortedAppList sortedArrayUsingSelector:@selector(compareName:)];
     
     if (!_showHiddenApps) {

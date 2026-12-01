@@ -72,7 +72,7 @@ public struct AboutView: View {
             }
             
             // 说明文字
-            Text("Based on VoidLink and Moonlight")
+            Text("Based on VoidLink and Moonlight\nBuilt for stock Sunshine")
                 .multilineTextAlignment(.center)
                 .font(Font.caption.italic())
                 .lineLimit(nil)

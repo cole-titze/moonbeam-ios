@@ -63,8 +63,6 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Moonbeam uses the local network to find and connect to your PC for streaming.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Moonbeam uses the microphone to send your voice to your PC when Redirect Mic is on. This needs a streaming host that supports microphone input.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

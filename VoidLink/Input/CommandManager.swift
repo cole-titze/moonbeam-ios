@@ -179,13 +179,10 @@ import UIKit
         "NOSINGLETOUCH",
         "DISABLETILT",
         "DISABLETOUCH",
-        "GAMEPADOVERLAY",
-        "PUSHTOTALK"
+        "GAMEPADOVERLAY"
     ]
     
-    @objc public static let freeModeFunctionalButtons: [String] = [
-        "PUSHTOTALK"
-    ]
+    @objc public static let freeModeFunctionalButtons: [String] = []
     
     @objc public static let functionalTouchPadCmds: [String] = [
         "MAGNIFIER"

@@ -48,11 +48,7 @@
 }
 
 - (void)main {
-    if (![self startSession]) {
-#if !TARGET_OS_TV
-        [_config.directUSBVideoChannel close];
-#endif
-    }
+    [self startSession];
 }
 
 - (BOOL)startSession {
@@ -61,13 +57,8 @@
 
     HttpManager *hMan = [[HttpManager alloc] initWithAddress:_config.host httpsPort:_config.httpsPort serverCert:_config.serverCert];
     ServerInfoResponse *serverInfoResp = [[ServerInfoResponse alloc] init];
-    if (_config.usesUSBStreamTunnel) {
-        hMan.requiresPinnedServer = YES;
-        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]]];
-    } else {
-        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
-                                           fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
-    }
+    [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
+                                       fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
     if (self.cancelled) return NO;
     NSString* pairStatus = [serverInfoResp getStringTag:@"PairStatus"];
     NSString* appversion = [serverInfoResp getStringTag:@"appversion"];
@@ -86,21 +77,6 @@
         // Not paired
         [_callbacks launchFailed:@"Device not paired to PC"];
         return NO;
-    }
-    if (_config.usesUSBStreamTunnel) {
-        NSString *hostID = [serverInfoResp getStringTag:@"uniqueid"];
-        if (!hostID.length || [hostID caseInsensitiveCompare:_config.hostUUID] != NSOrderedSame) {
-            [_callbacks launchFailed:@"The USB host identity changed."];
-            return NO;
-        }
-#if !TARGET_OS_TV
-        _config.directUSBVideoChannel = [USBStreamTunnel openVideoForSessionID:_config.usbTunnelSessionID];
-        if (self.cancelled) return NO;
-        if (!_config.directUSBVideoChannel) {
-            [_callbacks launchFailed:@"Could not open the direct USB video channel."];
-            return NO;
-        }
-#endif
     }
     
     // Only perform this check on GFE (as indicated by MJOLNIR in state value)
@@ -133,11 +109,6 @@
     }
     
     // Populate RTSP session URL from launch/resume response
-    if (_config.usesUSBStreamTunnel) {
-        NSURLComponents *components = [NSURLComponents componentsWithString:sessionUrl ?: @""];
-        components.host = @"127.0.0.1";
-        sessionUrl = components.URL.absoluteString;
-    }
     _config.rtspSessionUrl = sessionUrl;
     
     // Initializing the renderer must be done on the main thread
@@ -166,30 +137,18 @@
         if (_connection) {
             [_connection terminate];
         }
-#if !TARGET_OS_TV
-        else {
-            [_config.directUSBVideoChannel close];
-        }
-#endif
         _callbacks = nil;
     }
 }
 
 - (NSURLRequest *)launchRequest:(NSString *)verb manager:(HttpManager *)manager {
     if (self.cancelled) return nil;
-    NSURLRequest *request = [manager newLaunchOrResumeRequest:verb config:_config];
-#if !TARGET_OS_TV
-    if (_config.directUSBVideoChannel) {
-        request = [_config.directUSBVideoChannel requestWithLaunchToken:request];
-        if (!request) [_callbacks launchFailed:@"The direct USB video channel closed before launch."];
-    }
-#endif
-    return request;
+    return [manager newLaunchOrResumeRequest:verb config:_config];
 }
 
 - (BOOL) launchApp:(HttpManager*)hMan receiveSessionUrl:(NSString**)sessionUrl {
     NSURLRequest *request = [self launchRequest:@"launch" manager:hMan];
-    if (!request && (self.cancelled || _config.directUSBVideoChannel)) return NO;
+    if (!request) return NO;
     HttpResponse* launchResp = [[HttpResponse alloc] init];
     [hMan executeRequestSynchronously:[HttpRequest requestForResponse:launchResp withUrlRequest:request]];
     NSString *gameSession = [launchResp getStringTag:@"gamesession"];
@@ -209,7 +168,7 @@
 
 - (BOOL) resumeApp:(HttpManager*)hMan receiveSessionUrl:(NSString**)sessionUrl {
     NSURLRequest *request = [self launchRequest:@"resume" manager:hMan];
-    if (!request && (self.cancelled || _config.directUSBVideoChannel)) return NO;
+    if (!request) return NO;
     HttpResponse* resumeResp = [[HttpResponse alloc] init];
     [hMan executeRequestSynchronously:[HttpRequest requestForResponse:resumeResp withUrlRequest:request]];
     NSString* resume = [resumeResp getStringTag:@"resume"];
