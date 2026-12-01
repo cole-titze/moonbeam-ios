@@ -20,7 +20,6 @@ let PortraitStreamOffsetDefaultsKey = "portraitStreamVerticalOffset"
 // Hardware keyboard: send Cmd as Ctrl and Ctrl as Cmd (Windows key).
 let SwapCommandControlDefaultsKey = "swapCommandControl"
 // Physical trackpad: send two-finger scroll as mouse wheel even when the host takes touchpad frames.
-let TrackpadScrollAsWheelDefaultsKey = "trackpadScrollAsWheel"
 // Physical trackpad: pinch zooms the stream locally instead of going to the host.
 let TrackpadPinchZoomsStreamDefaultsKey = "trackpadPinchZoomsStream"
 
@@ -63,7 +62,6 @@ class TemporarySettings: NSObject {
     var touchMode: NSNumber!
     var mousePointerVelocityFactor: NSNumber!
     var zoomViewportPointerVelocityFactor: NSNumber!
-    var trackpadGestureSensitivity: NSNumber!
     var pointerVelocityModeDivider: NSNumber!
     var touchPointerVelocityFactor: NSNumber!
     var passthroughGestures: Bool = false
@@ -128,7 +126,6 @@ class TemporarySettings: NSObject {
     var btMouseSupport: Bool = false
     var globeAsEscape: Bool = false
     var swapCommandControl: Bool = false
-    var trackpadScrollAsWheel: Bool = false
     var trackpadPinchZoomsStream: Bool = false
 
     // MARK: Audio
@@ -209,7 +206,6 @@ class TemporarySettings: NSObject {
         touchMode = settings.touchMode
         mousePointerVelocityFactor = settings.mousePointerVelocityFactor
         zoomViewportPointerVelocityFactor = settings.zoomViewportPointerVelocityFactor ?? 1
-        trackpadGestureSensitivity = settings.trackpadGestureSensitivity ?? 1
         pointerVelocityModeDivider = settings.pointerVelocityModeDivider
         touchPointerVelocityFactor = settings.touchPointerVelocityFactor
         passthroughGestures = settings.passthroughGestures
@@ -274,7 +270,6 @@ class TemporarySettings: NSObject {
         btMouseSupport = settings.btMouseSupport
         globeAsEscape = settings.globeAsEscape
         swapCommandControl = UserDefaults.standard.bool(forKey: SwapCommandControlDefaultsKey)
-        trackpadScrollAsWheel = UserDefaults.standard.bool(forKey: TrackpadScrollAsWheelDefaultsKey)
         trackpadPinchZoomsStream = UserDefaults.standard.bool(forKey: TrackpadPinchZoomsStreamDefaultsKey)
 #endif
 

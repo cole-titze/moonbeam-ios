@@ -32,7 +32,7 @@ import UIKit
 @objc enum TrackpadGestureMode: Int {
     case pinchDisabled
     case zoomViewport
-    case nativeTrackpad
+    case nativeTrackpad // retired (needed Foundation Sunshine); kept so saved raw values don't shift
     case ctrlAndScroll
 }
 

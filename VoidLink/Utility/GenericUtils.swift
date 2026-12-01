@@ -623,25 +623,6 @@ import UIKit
         }
     }
     
-    @objc public static func handleFirstSettingNativeTrackpad(in vc: UIViewController?) {
-        DispatchQueue.main.async {
-            let key = "isFirstSettingNativeTrackpad3"
-            guard !UserDefaults.standard.bool(forKey: key) else {
-                return
-            }
-            UserDefaults.standard.set(true, forKey: key)
-
-            AlertControllerUtil.showAlert(
-                in: vc,
-                title: LocalizationHelper.localizedString(forKey: "Tips"),
-                message: LocalizationHelper.localizedString(forKey: "nativeTrackpadTip"),
-                withCancel: false,
-                buttonTitle: LocalizationHelper.localizedString(forKey: "OK"),
-                countdown: 0,
-                completion: {}
-            )
-        }
-    }
 
 
     @objc public static func isFirstOpeningNewToolbox() -> Bool {

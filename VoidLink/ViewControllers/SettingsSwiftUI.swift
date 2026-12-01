@@ -287,7 +287,6 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "matchAppIconStack": .init(messageKey: "matchAppIconStackTip", learnMoreURLKey: nil),
     "swapCommandControlStack": .init(messageKey: "swapCommandControlStackTip", learnMoreURLKey: nil),
     "streamProfileStack": .init(messageKey: "streamProfileStackTip", learnMoreURLKey: nil),
-    "trackpadScrollAsWheelStack": .init(messageKey: "trackpadScrollAsWheelStackTip", learnMoreURLKey: nil),
     "trackpadPinchZoomsStreamStack": .init(messageKey: "trackpadPinchZoomsStreamStackTip", learnMoreURLKey: nil),
 
     // Audio
@@ -333,7 +332,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case touchMode = "touchModeStack"
     case mousePointerVelocity = "mousePointerVelocityStack"
     case zoomViewportPointerVelocity = "zoomViewportPointerVelocityStack"
-    case trackpadGestureSensitivity = "trackpadGestureSensitivityStack"
     case cursorInertia = "cursorInertiaStack"
     case cursorInertiaDeceleration = "cursorInertiaDecelerationStack"
     case pointerVelocityDivider = "pointerVelocityDividerStack"
@@ -408,7 +406,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case citrixX1Mouse = "citrixX1MouseStack"
     case globeAsEscape = "globeAsEscapeStack"
     case swapCommandControl = "swapCommandControlStack"
-    case trackpadScrollAsWheel = "trackpadScrollAsWheelStack"
     case trackpadPinchZoomsStream = "trackpadPinchZoomsStreamStack"
 
     // MARK: Audio
@@ -473,7 +470,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .touchMode: return "Touch Mode"
         case .mousePointerVelocity: return "Cursor Velocity"
         case .zoomViewportPointerVelocity: return "Cursor Velocity (View Zoom)"
-        case .trackpadGestureSensitivity: return "Gesture Sensitivity"
         case .cursorInertia: return "Cursor Inertia"
         case .cursorInertiaDeceleration: return "Deceleration"
         case .pointerVelocityDivider: return "Divider Position"
@@ -533,7 +529,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .citrixX1Mouse: return "Citrix X1 Mouse"
         case .globeAsEscape: return "Globe Key as Escape"
         case .swapCommandControl: return "Swap Cmd and Ctrl"
-        case .trackpadScrollAsWheel: return "Trackpad Scroll as Mouse Wheel"
         case .trackpadPinchZoomsStream: return "Trackpad Pinch Zooms Stream"
         case .audioOnPC: return "Play Audio on PC"
         case .localVolume: return "Local Volume"
@@ -1264,7 +1259,6 @@ final class SettingsItemRegistry: ObservableObject {
     let touchMode = SettingsItemModel<Int>(id: .touchMode, value: 1)
     let mousePointerVelocity = SettingsItemModel<Double>(id: .mousePointerVelocity, value: 100)
     let zoomViewportPointerVelocity = SettingsItemModel<Double>(id: .zoomViewportPointerVelocity, value: 100)
-    let trackpadGestureSensitivity = SettingsItemModel<Double>(id: .trackpadGestureSensitivity, value: 1)
     let pointerVelocityDivider = SettingsItemModel<Double>(id: .pointerVelocityDivider, value: 100)
     let pointerVelocityFactor = SettingsItemModel<Double>(id: .pointerVelocityFactor, value: 100)
     let delayLeftClick = SettingsItemModel<Bool>(id: .delayLeftClick, value: true)
@@ -1342,7 +1336,6 @@ final class SettingsItemRegistry: ObservableObject {
     let citrixX1Mouse = SettingsItemModel<Bool>(id: .citrixX1Mouse, value: false)
     let globeAsEscape = SettingsItemModel<Bool>(id: .globeAsEscape, value: false)
     let swapCommandControl = SettingsItemModel<Bool>(id: .swapCommandControl, value: false)
-    let trackpadScrollAsWheel = SettingsItemModel<Bool>(id: .trackpadScrollAsWheel, value: false)
     let trackpadPinchZoomsStream = SettingsItemModel<Bool>(id: .trackpadPinchZoomsStream, value: false)
     
     // MARK: Audio
@@ -1407,7 +1400,6 @@ final class SettingsItemRegistry: ObservableObject {
             touchMode.objectWillChange,
             mousePointerVelocity.objectWillChange,
             zoomViewportPointerVelocity.objectWillChange,
-            trackpadGestureSensitivity.objectWillChange,
             pointerVelocityDivider.objectWillChange,
             pointerVelocityFactor.objectWillChange,
             delayLeftClick.objectWillChange,
@@ -1477,7 +1469,6 @@ final class SettingsItemRegistry: ObservableObject {
             citrixX1Mouse.objectWillChange,
             globeAsEscape.objectWillChange,
             swapCommandControl.objectWillChange,
-            trackpadScrollAsWheel.objectWillChange,
             trackpadPinchZoomsStream.objectWillChange,
 
             // Audio
@@ -1980,7 +1971,6 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.zoomViewportPointerVelocity.value = settingsVelocitySliderPosition(
             for: CGFloat(snapshot.zoomViewportPointerVelocityFactor.doubleValue)
         )
-        itemRegistry.trackpadGestureSensitivity.value = min(3, max(0.05, snapshot.trackpadGestureSensitivity.doubleValue))
         itemRegistry.pointerVelocityDivider.value = snapshot.pointerVelocityModeDivider.doubleValue * 100
         itemRegistry.pointerVelocityFactor.value = settingsVelocitySliderPosition(
             for: CGFloat(snapshot.touchPointerVelocityFactor.doubleValue)
@@ -2038,7 +2028,6 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.citrixX1Mouse.value = snapshot.btMouseSupport
         itemRegistry.globeAsEscape.value = snapshot.globeAsEscape
         itemRegistry.swapCommandControl.value = snapshot.swapCommandControl
-        itemRegistry.trackpadScrollAsWheel.value = snapshot.trackpadScrollAsWheel
         itemRegistry.trackpadPinchZoomsStream.value = snapshot.trackpadPinchZoomsStream
 #endif
 
@@ -2697,7 +2686,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
     var trackpadGestureOptions: [SettingsPickerOption<Int>] {
         [
-            // Native Mode is gone: it needs Foundation Sunshine's touchpad events (#83).
             .init(value: TrackpadGestureMode.pinchDisabled.rawValue, title: "No Pinch".localized),
             .init(value: TrackpadGestureMode.zoomViewport.rawValue, title: "View Zoom".localized),
             .init(value: TrackpadGestureMode.ctrlAndScroll.rawValue, title: "Ctrl+Scroll".localized)
@@ -2725,12 +2713,6 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             pickerItem(
                 \.trackpadGestures,
-                 setValue: { session, model, newValue in
-                     model.value = newValue
-                     if newValue == TrackpadGestureMode.nativeTrackpad.rawValue {
-                         GenericUtils.handleFirstSettingNativeTrackpad(in: session.presentingController)
-                     }
-                 },
                 options: { $0.trackpadGestureOptions },
                 distribution: .proportionalToContent,
                 isVisible: {$0.itemRegistry.touchMode.value == TouchMode.relative.rawValue},
@@ -2757,13 +2739,6 @@ final class SettingsSession: NSObject, ObservableObject {
                 isVisible: { $0.itemRegistry.touchMode.value == TouchMode.relative.rawValue
                     && $0.itemRegistry.trackpadGestures.value == TrackpadGestureMode.zoomViewport.rawValue }
             ),
-            sliderItem(
-                \.trackpadGestureSensitivity,
-                range: 0.05...3,
-                clampedTo: 0.05...3,
-                valueText: { _, model in "\(Int((model.value * 100).rounded()))%" },
-                isVisible: { $0.itemRegistry.touchMode.value == TouchMode.relative.rawValue && $0.itemRegistry.trackpadGestures.value == TrackpadGestureMode.nativeTrackpad.rawValue }
-            ),
             toggleItem(
                 \.passthroughGestures,
                 isVisible: {$0.itemRegistry.touchMode.value == TouchMode.absolute.rawValue}
@@ -2773,7 +2748,7 @@ final class SettingsSession: NSObject, ObservableObject {
                 range: 0...3,
                 clampedTo: 0...3,
                 valueText: { _, model in "\(Int((model.value * 100).rounded()))%" },
-                 isVisible: { ($0.itemRegistry.touchMode.value == TouchMode.relative.rawValue && $0.itemRegistry.trackpadGestures.value != TrackpadGestureMode.nativeTrackpad.rawValue)
+                 isVisible: { $0.itemRegistry.touchMode.value == TouchMode.relative.rawValue
                     || ($0.itemRegistry.touchMode.value == TouchMode.absolute.rawValue && $0.itemRegistry.passthroughGestures.value)}
             ),
             sliderItem(
@@ -3460,11 +3435,6 @@ final class SettingsSession: NSObject, ObservableObject {
             toggleItem(
                 \.swapCommandControl,
                 isAvailable: !PublicUtils.isTVOS,
-                hasInfo: true
-            ),
-            toggleItem(
-                \.trackpadScrollAsWheel,
-                isAvailable: false, // trackpad passthrough needs Foundation Sunshine (#83)
                 hasInfo: true
             ),
             toggleItem(
@@ -5093,7 +5063,6 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.touchMode = NSNumber(value: itemRegistry.touchMode.value)
         settings.mousePointerVelocityFactor = NSNumber(value: settingsVelocityFactor(for: itemRegistry.mousePointerVelocity.value))
         settings.zoomViewportPointerVelocityFactor = NSNumber(value: settingsVelocityFactor(for: itemRegistry.zoomViewportPointerVelocity.value))
-        settings.trackpadGestureSensitivity = NSNumber(value: itemRegistry.trackpadGestureSensitivity.value)
         settings.pointerVelocityModeDivider = NSNumber(value: itemRegistry.pointerVelocityDivider.value / 100)
         settings.touchPointerVelocityFactor = NSNumber(value: settingsVelocityFactor(for: itemRegistry.pointerVelocityFactor.value))
         settings.delayLeftClick = itemRegistry.delayLeftClick.value
@@ -5147,7 +5116,6 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.btMouseSupport = itemRegistry.citrixX1Mouse.value
         settings.globeAsEscape = itemRegistry.globeAsEscape.value
         UserDefaults.standard.set(itemRegistry.swapCommandControl.value, forKey: SwapCommandControlDefaultsKey)
-        UserDefaults.standard.set(itemRegistry.trackpadScrollAsWheel.value, forKey: TrackpadScrollAsWheelDefaultsKey)
         UserDefaults.standard.set(itemRegistry.trackpadPinchZoomsStream.value, forKey: TrackpadPinchZoomsStreamDefaultsKey)
 
         // MARK: Audio

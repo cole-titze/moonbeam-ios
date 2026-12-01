@@ -247,14 +247,13 @@
 		A703000000000000000012 /* GameController.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9865DC3B2132922E0005B9B9 /* GameController.framework */; };
 		A76B00032FFCC00100000003 /* GameSirG8MFiRumbler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A76B00022FFCC00100000002 /* GameSirG8MFiRumbler.swift */; };
 		A76B00052FFCC00100000005 /* ExternalAccessory.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A76B00042FFCC00100000004 /* ExternalAccessory.framework */; };
-		A7EC06010000000000000001 /* TrackpadTouchHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7EC06010000000000000002 /* TrackpadTouchHandler.swift */; platformFilter = ios; };
 		B76B00032FFCC00100000003 /* KishiV3ProXLRumbler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B76B00022FFCC00100000002 /* KishiV3ProXLRumbler.swift */; };
 		C0DE5A1E2F80000100000012 /* CursorInertia.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000011 /* CursorInertia.swift */; };
 		C0DE5A1E2F80000100000013 /* CursorInertia.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000011 /* CursorInertia.swift */; };
 		C0DE5A1E2F80000100000072 /* ColorThemes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000071 /* ColorThemes.swift */; };
 		C0DE5A1E2F80000100000073 /* ColorThemes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000071 /* ColorThemes.swift */; };
-		C0DE5A1E2F80000100000032 /* PhysicalTrackpadForwarder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000031 /* PhysicalTrackpadForwarder.swift */; };
-		C0DE5A1E2F80000100000033 /* PhysicalTrackpadForwarder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000031 /* PhysicalTrackpadForwarder.swift */; };
+		C0DE5A1E2F80000100000032 /* TrackpadPinchZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000031 /* TrackpadPinchZoom.swift */; };
+		C0DE5A1E2F80000100000033 /* TrackpadPinchZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000031 /* TrackpadPinchZoom.swift */; };
 		C0DE5A1E2F80000100000022 /* FloatingKeyboardButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5A1E2F80000100000021 /* FloatingKeyboardButton.swift */; };
 		DC1F5A07206436B20037755F /* ConnectionHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = DC1F5A06206436B20037755F /* ConnectionHelper.m */; };
 		F74BEF9C2C1A705600224667 /* OpenSSL in Frameworks */ = {isa = PBXBuildFile; productRef = F74BEF9B2C1A705600224667 /* OpenSSL */; };
@@ -538,10 +537,9 @@
 		A7000000000000000002 /* VoidLink TV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "VoidLink TV.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A76B00022FFCC00100000002 /* GameSirG8MFiRumbler.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GameSirG8MFiRumbler.swift; sourceTree = "<group>"; };
 		A76B00042FFCC00100000004 /* ExternalAccessory.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ExternalAccessory.framework; path = System/Library/Frameworks/ExternalAccessory.framework; sourceTree = SDKROOT; };
-		A7EC06010000000000000002 /* TrackpadTouchHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackpadTouchHandler.swift; sourceTree = "<group>"; };
 		B76B00022FFCC00100000002 /* KishiV3ProXLRumbler.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = KishiV3ProXLRumbler.swift; sourceTree = "<group>"; };
 		C0DE5A1E2F80000100000011 /* CursorInertia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorInertia.swift; sourceTree = "<group>"; };
-		C0DE5A1E2F80000100000031 /* PhysicalTrackpadForwarder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhysicalTrackpadForwarder.swift; sourceTree = "<group>"; };
+		C0DE5A1E2F80000100000031 /* TrackpadPinchZoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackpadPinchZoom.swift; sourceTree = "<group>"; };
 		C0DE5A1E2F80000100000021 /* FloatingKeyboardButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingKeyboardButton.swift; sourceTree = "<group>"; };
 		DC1F5A05206436B10037755F /* ConnectionHelper.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ConnectionHelper.h; sourceTree = "<group>"; };
 		DC1F5A06206436B20037755F /* ConnectionHelper.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ConnectionHelper.m; sourceTree = "<group>"; };
@@ -1061,7 +1059,6 @@
 				844CD0EA2C7F8500004861A7 /* PureNativeTouchHandler.m */,
 				843CC7F42C1E778000BBC475 /* NativeTouchHandler.h */,
 				843CC7F52C1E7A1700BBC475 /* NativeTouchHandler.m */,
-				A7EC06010000000000000002 /* TrackpadTouchHandler.swift */,
 				9819CC12254F107A008A7C8E /* RelativeTouchHandler.h */,
 				9819CC13254F107A008A7C8E /* RelativeTouchHandler.m */,
 				9819CC20254F180F008A7C8E /* AbsoluteTouchHandler.h */,
@@ -1076,7 +1073,7 @@
 				18951D1C2EBB6D2300A86E12 /* RelativeTouchGestureHandler.swift */,
 				C0DE5A1E2F80000100000021 /* FloatingKeyboardButton.swift */,
 				C0DE5A1E2F80000100000011 /* CursorInertia.swift */,
-				C0DE5A1E2F80000100000031 /* PhysicalTrackpadForwarder.swift */,
+				C0DE5A1E2F80000100000031 /* TrackpadPinchZoom.swift */,
 				18A765BC2ECD51FB004784AA /* ControllerUtil.swift */,
 				A1C0DE002FBC000100000001 /* ControllerNavigator.swift */,
 				D33F11000000000000000001 /* DeeplinkCoordinator.swift */,
@@ -1526,7 +1523,7 @@
 				A70100000000000000000008 /* RelativeTouchGestureHandler.swift in Sources */,
 				C0DE5A1E2F80000100000013 /* CursorInertia.swift in Sources */,
 				C0DE5A1E2F80000100000073 /* ColorThemes.swift in Sources */,
-				C0DE5A1E2F80000100000033 /* PhysicalTrackpadForwarder.swift in Sources */,
+				C0DE5A1E2F80000100000033 /* TrackpadPinchZoom.swift in Sources */,
 				A70100000000000000000009 /* FloatBuffer.m in Sources */,
 				A7010000000000000000000A /* PaddedLabel.m in Sources */,
 				A7010000000000000000000B /* BandwidthTracker.m in Sources */,
@@ -1651,14 +1648,13 @@
 				C0DE5A1E2F80000100000022 /* FloatingKeyboardButton.swift in Sources */,
 				C0DE5A1E2F80000100000012 /* CursorInertia.swift in Sources */,
 				C0DE5A1E2F80000100000072 /* ColorThemes.swift in Sources */,
-				C0DE5A1E2F80000100000032 /* PhysicalTrackpadForwarder.swift in Sources */,
+				C0DE5A1E2F80000100000032 /* TrackpadPinchZoom.swift in Sources */,
 				97E20DE12E2164A9000D5DCA /* FloatBuffer.m in Sources */,
 				18FCADAF2ECAC23200787A96 /* PencilHandler.swift in Sources */,
 				97E20DE22E2164A9000D5DCA /* PaddedLabel.m in Sources */,
 				97E20DE32E2164A9000D5DCA /* BandwidthTracker.m in Sources */,
 				84591A512BE1625E006AAB10 /* CustomEdgeSlideGestureRecognizer.m in Sources */,
 				843CC7F62C1E7A1700BBC475 /* NativeTouchHandler.m in Sources */,
-				A7EC06010000000000000001 /* TrackpadTouchHandler.swift in Sources */,
 				97E20DEE2E2165A5000D5DCA /* ImGuiPlots.mm in Sources */,
 				FB89463219F646E200339C8A /* VideoDecoderRenderer.m in Sources */,
 				A1F100012FFB000100000001 /* FrameInterpolator.swift in Sources */,
