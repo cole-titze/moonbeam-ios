@@ -228,7 +228,8 @@ class TemporarySettings: NSObject {
         controllerMouseExpo = settings.controllerMouseExpo
         swapABXYButtons = settings.swapABXYButtons
         hapticEngine = settings.hapticEngine
-        emulatedControllerType = settings.emulatedControllerType
+        // 0xFE was "PS (Enhanced Haptics)", which needed DualSense haptics stock Sunshine lacks; load it as PS.
+        emulatedControllerType = settings.emulatedControllerType?.intValue == 0xFE ? NSNumber(value: ControllerEmulation.ps.rawValue) : settings.emulatedControllerType
         gyroMode = settings.gyroMode
         gyroSensitivity = settings.gyroSensitivity
         controllerMouseLeftButton = settings.controllerMouseLeftButton

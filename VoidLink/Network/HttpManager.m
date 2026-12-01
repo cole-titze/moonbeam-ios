@@ -338,18 +338,6 @@
     return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];
 }
 
-- (NSURLRequest*)newBirateRequest:(NSInteger)bitrateKbps forClient:(NSString* )clientName {
-    if (![self ensureHttpsUrlPopulated:NO]) {
-        return nil;
-    }
-    
-    NSString* urlString = [NSString stringWithFormat:@"%@/bitrate?clientname=%@&bitrate=%@&uniqueid=%@", _baseHTTPSURL, clientName, [NSString stringWithFormat:@"%ld", (long)bitrateKbps], _uniqueId];
-
-    NSLog(@"bitrate urlString print: %@", urlString);
-    return [self createRequestFromString:urlString timeout:LONG_TIMEOUT_SEC];
-}
-
-
 - (NSURLRequest*) newAppAssetRequestWithAppId:(NSString *)appId {
     if (![self ensureHttpsUrlPopulated:NO]) {
         return nil;

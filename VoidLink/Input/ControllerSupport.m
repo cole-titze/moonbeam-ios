@@ -97,7 +97,6 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
     bool _controllerGyroSwitchHoldPressed;
     ControllerGyroSwitchMode _gyroSwitchMode;
 
-    uint64_t _authoredHapticsGeneration;
 
     __weak MotionHandler* motionHandler;
 #if !TARGET_OS_TV
@@ -652,111 +651,6 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
     });
 }
 
--(void) renderDualSenseHaptics:(uint16_t)controllerNumber
-                 leftAmplitude:(float)leftAmplitude
-                 leftSharpness:(float)leftSharpness
-                 leftTransient:(float)leftTransient
-                rightAmplitude:(float)rightAmplitude
-                rightSharpness:(float)rightSharpness
-                rightTransient:(float)rightTransient
-                   delaySeconds:(double)delaySeconds {
-    __block uint64_t generation;
-    @synchronized(self) {
-        generation = _authoredHapticsGeneration;
-    }
-    dispatch_block_t renderBlock = ^{
-        @synchronized(self) {
-            if (generation != self->_authoredHapticsGeneration) {
-                return;
-            }
-        }
-        if (@available(iOS 14.5, tvOS 14.5, *)) {
-            VoidController* controller = [self->_voidControllers objectForKey:@(controllerNumber)];
-            if (controller == nil ||
-                ![controller.gamepad.extendedGamepad isKindOfClass:[GCDualSenseGamepad class]]) {
-                return;
-            }
-
-            [controller.lowFreqMotor setAuthoredAmplitude:leftAmplitude
-                                                sharpness:leftSharpness
-                                        transientStrength:leftTransient];
-            [controller.highFreqMotor setAuthoredAmplitude:rightAmplitude
-                                                 sharpness:rightSharpness
-                                         transientStrength:rightTransient];
-        }
-    };
-
-    if (delaySeconds > 0.0) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delaySeconds * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), renderBlock);
-    }
-    else {
-        dispatch_async(dispatch_get_main_queue(), renderBlock);
-    }
-}
-
--(BOOL) hasDualSenseController:(uint16_t)controllerNumber {
-    __block BOOL result = NO;
-    dispatch_block_t checkBlock = ^{
-        if (@available(iOS 14.5, tvOS 14.5, *)) {
-            VoidController* controller = [self->_voidControllers objectForKey:@(controllerNumber)];
-            result = controller != nil &&
-                [controller.gamepad.extendedGamepad isKindOfClass:[GCDualSenseGamepad class]];
-        }
-    };
-
-    if ([NSThread isMainThread]) {
-        checkBlock();
-    }
-    else {
-        dispatch_sync(dispatch_get_main_queue(), checkBlock);
-    }
-    return result;
-}
-
--(void) renderDeviceDualSenseHaptics:(uint16_t)controllerNumber
-                        leftAmplitude:(float)leftAmplitude
-                        leftSharpness:(float)leftSharpness
-                        leftTransient:(float)leftTransient
-                       rightAmplitude:(float)rightAmplitude
-                       rightSharpness:(float)rightSharpness
-                       rightTransient:(float)rightTransient
-                          delaySeconds:(double)delaySeconds {
-    __block uint64_t generation;
-    @synchronized(self) {
-        generation = _authoredHapticsGeneration;
-    }
-    dispatch_block_t renderBlock = ^{
-        @synchronized(self) {
-            if (generation != self->_authoredHapticsGeneration) {
-                return;
-            }
-        }
-        if (@available(iOS 14.0, tvOS 14.0, *)) {
-            [self->_oscController.lowFreqMotor setAuthoredAmplitude:leftAmplitude
-                                                          sharpness:leftSharpness
-                                                  transientStrength:leftTransient];
-            [self->_oscController.highFreqMotor setAuthoredAmplitude:rightAmplitude
-                                                           sharpness:rightSharpness
-                                                   transientStrength:rightTransient];
-        }
-    };
-
-    if (delaySeconds > 0.0) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delaySeconds * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), renderBlock);
-    }
-    else {
-        dispatch_async(dispatch_get_main_queue(), renderBlock);
-    }
-}
-
--(void) cancelScheduledDualSenseHaptics {
-    @synchronized(self) {
-        _authoredHapticsGeneration++;
-    }
-}
-
 -(void) updateLeftStick:(VoidController*)controller x:(short)x y:(short)y
 {
     @synchronized(controller) {
@@ -1173,7 +1067,6 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
             // LI_CTYPE_UNKNOWN for option "Both"
             if(voidController.playerIndex == 0){
                 type = _streamConfig.emulatedControllerType == ControllerEmulationXboxAndPs ? LI_CTYPE_PS : _streamConfig.emulatedControllerType;
-                if(type == ControllerEmulationPsEnhancedHaptic) type = ControllerEmulationPs;
             }
             
             if(voidController.playerIndex == 1 && _streamConfig.emulatedControllerType == LI_CTYPE_UNKNOWN){
@@ -1191,7 +1084,6 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
                 if (@available(iOS 14.5, tvOS 14.5, *)) {
                     if ([controller.extendedGamepad isKindOfClass:[GCDualSenseGamepad class]]) {
                         type = LI_CTYPE_PS;
-                        capabilities |= LI_CCAP_DS5_HAPTICS_PCM;
                     }
                 }
             }
@@ -1234,7 +1126,7 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
             }
             
             bool controllerLacksGyro = (capabilities & LI_CCAP_GYRO) == 0;
-            if((_streamConfig.emulatedControllerType == ControllerEmulationPs || _streamConfig.emulatedControllerType == ControllerEmulationPsEnhancedHaptic)
+            if(_streamConfig.emulatedControllerType == ControllerEmulationPs
                && (_gyroMode == GyroModeAlwaysDevice || (_gyroMode == GyroModeAuto && controllerLacksGyro)))
             {
                 type = LI_CTYPE_PS;
@@ -1246,7 +1138,6 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
         // This is a virtual controller corresponding to our OSC
         // set osc to PS to utilize built-in gyro when "both" is selected
         type = _streamConfig.emulatedControllerType == LI_CTYPE_UNKNOWN ? LI_CTYPE_PS : _streamConfig.emulatedControllerType;
-        if(type == ControllerEmulationPsEnhancedHaptic) type = LI_CTYPE_PS;
         /*
         if (_streamConfig.gyroMode != GyroModeOff) {
             type = LI_CTYPE_PS;
@@ -2229,7 +2120,6 @@ double rc_expo(double x, double expo) {
 -(bool)psGyroEnabledInSetting {
     uint8_t emulation = tempSettings.emulatedControllerType.intValue;
     return (emulation == ControllerEmulationPs
-            || emulation == ControllerEmulationPsEnhancedHaptic
             || emulation == ControllerEmulationXboxAndPs)
             && tempSettings.gyroMode.intValue != GyroModeOff;
 }
@@ -2326,7 +2216,6 @@ double rc_expo(double x, double expo) {
 
 -(void) cleanup
 {
-    [ControllerUtil stopAllDualSenseHaptics];
 #if !TARGET_OS_TV
     [_gameSirG8MFiRumbler invalidate];
     [_kishiRumbler invalidate];

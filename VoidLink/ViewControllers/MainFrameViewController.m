@@ -1136,16 +1136,6 @@ static NSMutableSet* hostList;
 #endif
 }
 
-- (NSInteger)requestForBitrate:(NSInteger)bitrateKbps{
-    TemporaryHost *host = launchedApp.host;
-    HttpManager* hMan = [[HttpManager alloc] initWithHost:host];
-    HttpResponse* bitrateResponse = [[HttpResponse alloc] init];
-    HttpRequest* bitrateRequest = [HttpRequest requestForResponse: bitrateResponse withUrlRequest:[hMan newBirateRequest:bitrateKbps forClient:@"unknown"]];
-    [hMan executeRequestSynchronously:bitrateRequest];
-    NSLog(@"bitrate request status code: %ld", (long)bitrateResponse.statusCode);
-    return bitrateResponse.statusCode;
-}
-
 - (HttpResponse* )requestToQuitApp:(TemporaryApp* )app{
     HttpManager* hMan = [[HttpManager alloc] initWithHost:app.host];
     HttpResponse* quitResponse = [[HttpResponse alloc] init];

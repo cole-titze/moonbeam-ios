@@ -356,7 +356,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case swapABXY = "swapAbaxyStack"
     case hapticEngine = "hapticEngineStack"
     case emulatedControllerType = "emulatedControllerTypeStack"
-    case dualSenseTransient = "dualSenseTransientStack"
     case gyroMode = "gyroModeStack"
     case gyroSensitivity = "gyroSensitivityStack"
     case leftStickMinOffset = "leftStickMinOffsetStack"
@@ -491,7 +490,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .swapABXY: return "Swap A/B X/Y Buttons"
         case .hapticEngine: return "Haptic Engine"
         case .emulatedControllerType: return "Emulated Controller Type"
-        case .dualSenseTransient: return "DualSense Haptic Intensity"
         case .gyroMode: return "Gyro Mode"
         case .gyroSensitivity: return "Gyro Sensitivity"
         case .leftStickMinOffset: return "Left Stick Minimum Offset"
@@ -1286,7 +1284,6 @@ final class SettingsItemRegistry: ObservableObject {
         id: .emulatedControllerType,
         value: Int(ControllerEmulation.xbox.rawValue)
     )
-    let dualSenseTransient = SettingsItemModel<Double>(id: .dualSenseTransient, value: 1)
     let gyroMode = SettingsItemModel<Int>(id: .gyroMode, value: 0)
     let gyroSensitivity = SettingsItemModel<Double>(id: .gyroSensitivity, value: 100)
     let leftStickMinOffset = SettingsItemModel<Double>(id: .leftStickMinOffset, value: 0)
@@ -1423,7 +1420,6 @@ final class SettingsItemRegistry: ObservableObject {
             swapABXY.objectWillChange,
             hapticEngine.objectWillChange,
             emulatedControllerType.objectWillChange,
-            dualSenseTransient.objectWillChange,
             gyroMode.objectWillChange,
             gyroSensitivity.objectWillChange,
             leftStickMinOffset.objectWillChange,
@@ -2566,6 +2562,8 @@ final class SettingsSession: NSObject, ObservableObject {
                 },
                 range: 0...Double(settingsBitrateTable.count - 1),
                 valueText: { session, _ in session.bitrateText },
+                // Takes effect on the next stream; stock Sunshine can't change it mid-stream.
+                isEnabled: { !$0.isStreaming },
                 hasInfo: true,
                 onNavigate: { $0.stepBitrate(forward: $1) }
             ),
@@ -2904,7 +2902,6 @@ final class SettingsSession: NSObject, ObservableObject {
         [
             .init(value: Int(ControllerEmulation.xbox.rawValue), title: "Xbox 360".localized),
             .init(value: Int(ControllerEmulation.ps.rawValue), title: "PS".localized),
-            .init(value: Int(ControllerEmulation.psEnhancedHaptic.rawValue), title: "PS (Enhanced Haptics)".localized),
             .init(value: Int(ControllerEmulation.xboxAndPs.rawValue), title: "Xbox + PS".localized)
         ]
     }
@@ -3005,20 +3002,6 @@ final class SettingsSession: NSObject, ObservableObject {
                 hasInfo: true,
                 onValueChanged: { session in
                     GenericUtils.handleControllerEmulationTip(in: session.presentingController)
-                }
-            ),
-            sliderItem(
-                \.dualSenseTransient,
-                range: 0...2,
-                clampedTo: 0...2,
-                valueText: { _, model in String(format: "%.2f", model.value) },
-                isVisible: {
-                    $0.itemRegistry.emulatedControllerType.value == Int(ControllerEmulation.psEnhancedHaptic.rawValue)
-                },
-                hasInfo: true,
-                isGameProfileSetting: true,
-                onValueChanged: { session in
-                    ControllerUtil.dualSenseHapticTransient = Float(session.itemRegistry.dualSenseTransient.value)
                 }
             ),
             pickerItem(
@@ -4967,7 +4950,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
         // MARK: Controller
 
-        itemRegistry.dualSenseTransient.value = min(2, max(0, Double(profile.dualSenseTransient)))
         itemRegistry.leftStickMinOffset.value = min(16383, max(0, Double(profile.physicalLeftStickMinOffset)))
         itemRegistry.rightStickMinOffset.value = min(16383, max(0, Double(profile.physicalRightStickMinOffset)))
 
@@ -4997,7 +4979,6 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.pencilMode.value = profile.pencilAndHoverMode.rawValue
         itemRegistry.pencilPausesNativeTouch.value = profile.pencilPausesNativeTouch
         itemRegistry.disablePencilSlideGesture.value = profile.disablePencilSlideGestures
-        ControllerUtil.dualSenseHapticTransient = Float(itemRegistry.dualSenseTransient.value)
         isGameProfileModified = false
         refreshConditionalVisibility()
     }
@@ -5009,12 +4990,6 @@ final class SettingsSession: NSObject, ObservableObject {
         let resolution = resolveVideoResolution()
         isPersistingSettings = true
         defer { isPersistingSettings = false }
-
-        if isStreaming,
-           let settingsController = presentingController as? SettingsViewController,
-           let mainFrameController = settingsController.mainFrameViewController {
-            _ = mainFrameController.request(forBitrate: Int(itemRegistry.bitrate.value.rounded()))
-        }
 
         let dataManager = DataManager()
 
@@ -5217,7 +5192,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
         // MARK: Controller
 
-        profile.dualSenseTransient = CGFloat(itemRegistry.dualSenseTransient.value)
         profile.physicalLeftStickMinOffset = itemRegistry.leftStickMinOffset.value.rounded()
         profile.physicalRightStickMinOffset = itemRegistry.rightStickMinOffset.value.rounded()
 

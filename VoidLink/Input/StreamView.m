@@ -998,7 +998,6 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
         
         OnScreenWidgetView.buttonVisualFeedbackEnabled = self->settings.buttonVisualFeedback;
         OnScreenWidgetView.gamepadOverlayFLag = profile.gamepadOverlayEnabled;
-        ControllerUtil.dualSenseHapticTransient = profile.dualSenseTransient;
 
         bool hasLegacyWidget = false;
         if(reloadWidgets && !OnScreenWidgetView.editMode){
