@@ -49,7 +49,6 @@
 - (id) initWithHost:(TemporaryHost*) host {
     self = [self initWithAddress:host.activeAddress httpsPort:host.httpsPort serverCert:host.serverCert];
     _host = host;
-    self.requiresPinnedServer = host.usesUSBStreamTunnel;
     return self;
 }
 
@@ -408,15 +407,14 @@
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
     willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
     completionHandler:(void (^)(NSURLRequest *))completionHandler {
-    completionHandler(self.requiresPinnedServer ? nil : request);
+    completionHandler(request);
 }
 
 - (void)URLSession:(NSURLSession *)session didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge completionHandler:(nonnull void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential * __nullable))completionHandler {
     // Allow untrusted server certificates
     if([challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodServerTrust])
     {
-        NSURLSessionAuthChallengeDisposition rejectDisposition = self.requiresPinnedServer
-            ? NSURLSessionAuthChallengeCancelAuthenticationChallenge : NSURLSessionAuthChallengePerformDefaultHandling;
+        NSURLSessionAuthChallengeDisposition rejectDisposition = NSURLSessionAuthChallengePerformDefaultHandling;
         if (!challenge.protectionSpace.serverTrust || SecTrustGetCertificateCount(challenge.protectionSpace.serverTrust) != 1) {
             Log(LOG_E, @"Server certificate count mismatch");
             completionHandler(rejectDisposition, NULL);
