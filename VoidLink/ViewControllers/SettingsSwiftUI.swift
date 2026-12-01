@@ -8414,7 +8414,6 @@ extension SettingsViewController {
 extension SettingsSession {
     var streamProfileOptions: [SettingsPickerOption<Int>] {
         var options: [SettingsPickerOption<Int>] = [
-            // Auto is hidden for now (#83).
             .init(value: StreamProfileManager.selectionManual, title: "Manual".localized)
         ]
         for (index, profile) in StreamProfileManager.shared.profiles.enumerated() {
@@ -8482,42 +8481,9 @@ extension SettingsSession {
             guard let self else { return }
             let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
             let profile = self.currentVideoSettingsProfile(named: name.isEmpty ? "Profile".localized : name)
-            // No Auto rules to ask for while Auto is hidden (#83).
             StreamProfileManager.shared.add(profile)
             self.refreshStreamProfilePicker()
         })
-        presentStreamProfileAlert(alert)
-    }
-
-    private func chooseNetworkRule(for profile: StreamProfile, completion: @escaping (StreamProfile.NetworkRule) -> Void) {
-        let alert = UIAlertController(
-            title: String(format: "When should Auto use \"%@\"?".localized, profile.name),
-            message: "Auto picks the highest-bitrate profile that fits the current connection.".localized,
-            preferredStyle: .alert
-        )
-        let choices: [(StreamProfile.NetworkRule, String)] = [
-            (.any, "Any Network".localized),
-            (.wifiOrWired, "Wi-Fi or Wired".localized),
-            (.cellular, "Cellular".localized)
-        ]
-        for (rule, title) in choices {
-            alert.addAction(UIAlertAction(title: title, style: .default) { _ in completion(rule) })
-        }
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
-        presentStreamProfileAlert(alert)
-    }
-
-    private func chooseLatencyRule(for profile: StreamProfile, completion: @escaping (Int) -> Void) {
-        let alert = UIAlertController(
-            title: "Maximum Latency".localized,
-            message: "Auto skips this profile when the PC takes longer than this to answer.".localized,
-            preferredStyle: .alert
-        )
-        for ms in [0, 10, 20, 40, 80] {
-            let title = ms == 0 ? "Any Latency".localized : String(format: "Up to %d ms".localized, ms)
-            alert.addAction(UIAlertAction(title: title, style: .default) { _ in completion(ms) })
-        }
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
         presentStreamProfileAlert(alert)
     }
 
@@ -8527,17 +8493,11 @@ extension SettingsSession {
             let alert = UIAlertController(title: "No Profiles Yet".localized,
                                           message: "Use Save Current… to save the settings below as a profile.".localized,
                                           preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Reset Auto Learning".localized, style: .default) { _ in
-                StreamProfileManager.shared.resetLearning()
-            })
             alert.addAction(UIAlertAction(title: "OK".localized, style: .default))
             presentStreamProfileAlert(alert)
             return
         }
         let alert = UIAlertController(title: "Edit Profile".localized, message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Reset Auto Learning".localized, style: .default) { _ in
-            StreamProfileManager.shared.resetLearning()
-        })
         for profile in profiles {
             alert.addAction(UIAlertAction(title: profile.name, style: .default) { [weak self] _ in
                 self?.editStreamProfile(profile)
@@ -8554,8 +8514,6 @@ extension SettingsSession {
             guard let self else { return }
             var updated = self.currentVideoSettingsProfile(named: profile.name)
             updated.id = profile.id
-            updated.network = profile.network
-            updated.maxLatencyMs = profile.maxLatencyMs
             manager.update(updated)
             self.refreshStreamProfilePicker()
         })

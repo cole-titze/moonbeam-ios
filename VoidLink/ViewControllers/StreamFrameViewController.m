@@ -2228,20 +2228,6 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 - (void)connectionStatusUpdate:(int)status {
     Log(LOG_W, @"Connection status update: %d", status);
     
-    // Stream profiles learn from streams that keep struggling.
-    // Status only changes on transitions, so also learn when POOR lasts 20 s.
-    NSString* profileHint = nil;
-    int bitrate = self->_streamConfig.bitRate;
-    if (status == CONN_STATUS_POOR) {
-        profileHint = [StreamProfileManager.shared notePoorConnectionWithBitrateKbps:bitrate];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            NSString* hint = [StreamProfileManager.shared noteSustainedPoorConnectionWithBitrateKbps:bitrate];
-            if (hint && self->_statsUpdateTimer == nil) [self updateOverlayText:hint];
-        });
-    } else {
-        [StreamProfileManager.shared noteConnectionOkay];
-    }
-
     // The stats overlay takes precedence over these warnings
     if (_statsUpdateTimer != nil) {
         return;
@@ -2254,10 +2240,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
                 break;
                 
             case CONN_STATUS_POOR:
-                if (profileHint) {
-                    [self updateOverlayText:profileHint];
-                }
-                else if (self->_streamConfig.bitRate > 5000) {
+                if (self->_streamConfig.bitRate > 5000) {
                     [self updateOverlayText:[LocalizationHelper localizedStringForKey:@"Slow connection to PC, Reduce your bitrate"]];
                 }
                 else {

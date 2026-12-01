@@ -1090,8 +1090,8 @@ static NSMutableSet* hostList;
     _streamConfig.appName = app.name;
     _streamConfig.serverCert = app.host.serverCert;
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
-    // Pick the stream profile (manual, a saved one, or Auto) once per stream.
-    NSString* profileName = [StreamProfileManager.shared beginStreamWithHostKey:app.host.uuid usesUSBTunnel:app.host.usesUSBStreamTunnel];
+    // Pick the stream profile (manual or a saved one) once per stream.
+    NSString* profileName = [StreamProfileManager.shared beginStream];
     if (profileName) Log(LOG_I, @"Using stream profile: %@", profileName);
     [self reloadStreamConfig];
 }
@@ -3016,10 +3016,6 @@ static ThemeEffectsView* themeEffectsView;
     }
     
     self.sortedAppList = [host.appList allObjects];
-    // Measure latency now so Auto stream profiles can use it when an app starts.
-    if (!host.usesUSBStreamTunnel && host.activeAddress) {
-        [StreamProfileManager.shared measureLatencyWithHostKey:host.uuid address:host.activeAddress port:host.httpsPort];
-    }
     self.sortedAppList = [self.sortedAppList sortedArrayUsingSelector:@selector(compareName:)];
     
     if (!_showHiddenApps) {
