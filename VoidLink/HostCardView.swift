@@ -431,12 +431,7 @@ class HostCardView: UIView {
         pairButton.setTitle(LocalizationHelper.localizedString(forKey: "  Pair with PIN"), for: .normal)
         pairButton.setTitleColor(defaultBlue, for: .normal)
         pairButton.titleLabel?.font = .boldSystemFont(ofSize: buttonLabelFontSize)
-        if #available(iOS 13.0, *) {
-            let config = UIImage.SymbolConfiguration(pointSize: buttonHeight / 3.4, weight: .bold)
-            let templateImage = UIImage(systemName: "lock.open.fill", withConfiguration: config)
-            let coloredImage = templateImage?.withTintColor(defaultBlue, renderingMode: .alwaysOriginal)
-            pairButton.setImage(coloredImage, for: .normal)
-        }
+        updatePairButtonImage()
         pairButton.addTarget(self, action: #selector(pairButtonTapped), for: .primaryActionTriggered)
         addSubview(pairButton)
         NSLayoutConstraint.activate([
@@ -540,11 +535,23 @@ class HostCardView: UIView {
         tintAdjustmentMode = .normal
     }
 
+    // The lock icon is drawn in the accent color, so redraw it when the theme changes.
+    private func updatePairButtonImage() {
+        guard let pairButton else { return }
+        if #available(iOS 13.0, *) {
+            let config = UIImage.SymbolConfiguration(pointSize: buttonHeight / 3.4, weight: .bold)
+            let templateImage = UIImage(systemName: "lock.open.fill", withConfiguration: config)
+            let coloredImage = templateImage?.withTintColor(defaultBlue, renderingMode: .alwaysOriginal)
+            pairButton.setImage(coloredImage, for: .normal)
+        }
+    }
+
     func updateTheme() {
         // Pick up the current theme accent; buttons were colored with the old one.
         defaultBlue = ThemeManager.appPrimaryColor
         pairButton?.backgroundColor = ThemeManager.textTintColorWithAlpha
         pairButton?.setTitleColor(defaultBlue, for: .normal)
+        updatePairButtonImage()
         backgroundColor = ThemeManager.widgetBackgroundColor
         hostNameLabel?.textColor = ThemeManager.textColor
         appButton?.setTitleColor(ThemeManager.appPrimaryColor, for: .normal)
