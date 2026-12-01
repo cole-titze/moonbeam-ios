@@ -135,9 +135,6 @@ class TemporarySettings: NSObject {
 
     var playAudioOnPC: Bool = false
     var localVolume: NSNumber!
-    var redirectMic: Bool = false
-    var useBuiltinMic: Bool = false
-    var micVolume: NSNumber!
     var duckOtherApps: Bool = false
     var muteInBackground: Bool = false
     var audioConfig: NSNumber!
@@ -285,11 +282,6 @@ class TemporarySettings: NSObject {
 
         playAudioOnPC = settings.playAudioOnPC
         localVolume = settings.localVolume
-        redirectMic = false // stock Sunshine has no mic input (#83)
-#if !os(tvOS)
-        useBuiltinMic = settings.useBuiltinMic
-#endif
-        micVolume = settings.micVolume
         duckOtherApps = settings.duckOtherApps
         muteInBackground = settings.muteInBackground
         audioConfig = settings.audioConfig

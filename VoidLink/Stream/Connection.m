@@ -343,56 +343,24 @@ int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, v
     [Connection setAudioBufferLimitMs:tempSettings.audioBufferLimitMs.intValue];
 #if TARGET_OS_TV
     AVAudioSession *session = [AVAudioSession sharedInstance];
-    // NSLog(@"[TVAudio] before playback setup: category=%@, mode=%@, options=%lu, outputVolume=%.3f, inputAvailable=%d, inputs=%@, outputs=%@",
-          // session.category, session.mode, (unsigned long)session.categoryOptions, session.outputVolume,
-          // session.isInputAvailable, session.currentRoute.inputs, session.currentRoute.outputs);
-    AVAudioSessionCategory category = AVAudioSessionCategoryPlayback;
-    AVAudioSessionCategoryOptions options = 0;
-    if (@available(tvOS 17.0, *)) {
-        if (tempSettings.redirectMic && [MicHandler permissionGranted]) {
-            // Continuity may not be paired yet. Keep desktop playback available
-            // until MicHandler can activate the connected phone's input.
-            if (!tempSettings.useBuiltinMic || session.isInputAvailable) {
-                category = AVAudioSessionCategoryPlayAndRecord;
-                options = (tempSettings.useBuiltinMic ? AVAudioSessionCategoryOptionAllowBluetoothA2DP : AVAudioSessionCategoryOptionAllowBluetoothHFP)
-                        | AVAudioSessionCategoryOptionMixWithOthers;
-            }
-        }
-    }
     NSError *sessionError = nil;
-    [session setCategory:category mode:AVAudioSessionModeDefault options:options error:&sessionError];
-    if (sessionError != nil) {
-        Log(LOG_W, @"[TVMic] audio session category failed; keeping playback until input is ready: %@", sessionError);
-        sessionError = nil;
-        [session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:0 error:&sessionError];
-        if (sessionError != nil) Log(LOG_W, @"[TVMic] playback fallback failed: %@", sessionError);
-    }
+    [session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:0 error:&sessionError];
+    if (sessionError != nil) Log(LOG_W, @"[TVAudio] playback category failed: %@", sessionError);
     sessionError = nil;
     [session setActive:YES error:&sessionError];
-    if (sessionError != nil) Log(LOG_W, @"[TVMic] audio session activation failed: %@", sessionError);
+    if (sessionError != nil) Log(LOG_W, @"[TVAudio] audio session activation failed: %@", sessionError);
 #else
-    // Playback already supports A2DP. Explicit Bluetooth options apply only to recording.
-    AVAudioSessionCategoryOptions bluetoothAudioOption = tempSettings.redirectMic
-        ? (tempSettings.useBuiltinMic ? AVAudioSessionCategoryOptionAllowBluetoothA2DP : AVAudioSessionCategoryOptionAllowBluetooth)
-        : 0;
     AVAudioSessionCategoryOptions volumeMixOption = tempSettings.duckOtherApps ? AVAudioSessionCategoryOptionDuckOthers : AVAudioSessionCategoryOptionMixWithOthers;
-    // With microphone redirection, default to the loudspeaker instead of the receiver.
-    // External headphone/Bluetooth routes still take precedence.
-    AVAudioSessionCategoryOptions speakerOption = tempSettings.redirectMic ? AVAudioSessionCategoryOptionDefaultToSpeaker : 0;
     AVAudioSession *session = [AVAudioSession sharedInstance];
-    [session setCategory:tempSettings.redirectMic ? AVAudioSessionCategoryPlayAndRecord : AVAudioSessionCategoryPlayback
+    [session setCategory:AVAudioSessionCategoryPlayback
                     mode:AVAudioSessionModeDefault
-                 options:volumeMixOption|bluetoothAudioOption|speakerOption
+                 options:volumeMixOption
                    error:nil];
-    if(tempSettings.redirectMic) if(@available(iOS 13.0, *)) [session setAllowHapticsAndSystemSoundsDuringRecording:YES error:nil];
     [session setActive:YES error:nil];
 #endif
     audioSessionInterrupted = false;
 
     AudioEngineInit(audioConfig.sampleRate, audioConfig.channelCount);
-#if TARGET_OS_TV
-    NSLog(@"[TVMic] playback ready: systemEngine=%d, category=%@, options=%lu, inputs=%@", useSystemAudioEngine, session.category, (unsigned long)session.categoryOptions, session.currentRoute.inputs);
-#endif
 
     return 0;
 }
@@ -535,29 +503,6 @@ void AudioEngineInit(int sampleRate, int channelCount) {
           // audioPlayerNode.isPlaying, session.currentRoute.inputs, session.currentRoute.outputs);
 // #endif
 }
-
-#if TARGET_OS_TV
-+ (BOOL)resumeSysAudioPlaybackBeforeMicWithError:(NSError **)error {
-    if (!useSystemAudioEngine) return YES;
-    if (!audioEngine || !audioPlayerNode || audioBuffer == NULL || audioSessionInterrupted) {
-        if (error) *error = [NSError errorWithDomain:@"TVAudio" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Playback is not ready for microphone startup"}];
-        return NO;
-    }
-    if (audioEngine.isRunning && audioPlayerNode.isPlaying) return YES;
-
-    // Run on the same main queue as tvOS route recovery. Restore playback before
-    // enabling VPIO, without resetting the session or notifying the microphone.
-    audioSessionInterrupted = true;
-    [audioPlayerNode stop];
-    ResetPlaybackQueue();
-    BOOL started = audioEngine.isRunning || [audioEngine startAndReturnError:error];
-    if (started) [audioPlayerNode play];
-    audioSessionInterrupted = false;
-    // NSLog(@"[TVAudio] playback before mic: started=%d, running=%d, playing=%d, mode=%@",
-          // started, audioEngine.isRunning, audioPlayerNode.isPlaying, [AVAudioSession sharedInstance].mode);
-    return started;
-}
-#endif
 
 + (void)resetSysAudioPlaybackCooldown {
     @synchronized ([Connection class]) {
@@ -1020,8 +965,6 @@ void ClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame)
     _streamConfig.bitrate = config.bitRate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
     _streamConfig.audioConfiguration = config.audioConfiguration;
-    // Negotiate the channel for in-session push-to-talk; local capture remains opt-in.
-    _streamConfig.redirectMic = true;
     [Connection setVolume:config.localVolume];
     
     // Since we require iOS 12 or above, we're guaranteed to be running

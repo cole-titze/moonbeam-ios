@@ -291,8 +291,6 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "trackpadPinchZoomsStreamStack": .init(messageKey: "trackpadPinchZoomsStreamStackTip", learnMoreURLKey: nil),
 
     // Audio
-    "redirectMicStack": .init(messageKey: "redirectMicStackTip", learnMoreURLKey: nil),
-    "useBuiltinMicStack": .init(messageKey: "useBuiltinMicStackTip", learnMoreURLKey: nil),
     "audioConfigStack": .init(messageKey: "audioConfigStackTip", learnMoreURLKey: nil),
 
     // Others
@@ -417,9 +415,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
 
     case audioOnPC = "audioOnPcStack"
     case localVolume = "localVolumeStack"
-    case redirectMic = "redirectMicStack"
-    case useBuiltinMic = "useBuiltinMicStack"
-    case micVolume = "micVolumeStack"
     case duckOtherApps = "duckOtherAppStack"
     case muteInBackground = "muteInBackgroundStack"
     case audioConfig = "audioConfigStack"
@@ -542,9 +537,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .trackpadPinchZoomsStream: return "Trackpad Pinch Zooms Stream"
         case .audioOnPC: return "Play Audio on PC"
         case .localVolume: return "Local Volume"
-        case .redirectMic: return "Redirect Mic"
-        case .useBuiltinMic: return PublicUtils.isTVOS ? "Prefer iPhone/iPad Mic" : "Use Built-in Mic"
-        case .micVolume: return "Mic Volume"
         case .duckOtherApps: return "Duck Other Apps"
         case .muteInBackground: return "Mute in Background"
         case .audioConfig: return "Audio Configuration"
@@ -1242,10 +1234,6 @@ private func settingsSanitizedAudioConfig(_ value: Int) -> Int {
     return values.contains(value) ? value : AudioConfig.stereo.rawValue
 }
 
-private func settingsMaximumMicVolumeForCurrentDevice() -> Double {
-    UIDevice.current.userInterfaceIdiom == .pad ? 150 : 120
-}
-
 /// The single source of truth for item-local values.  Keeping these values on
 /// the item models means adding a row does not require another parallel set of
 /// `SettingsSession` properties.
@@ -1361,9 +1349,6 @@ final class SettingsItemRegistry: ObservableObject {
 
     let audioOnPC = SettingsItemModel<Bool>(id: .audioOnPC, value: false)
     let localVolume = SettingsItemModel<Double>(id: .localVolume, value: 100)
-    let redirectMic = SettingsItemModel<Bool>(id: .redirectMic, value: false)
-    let useBuiltinMic = SettingsItemModel<Bool>(id: .useBuiltinMic, value: false)
-    let micVolume = SettingsItemModel<Double>(id: .micVolume, value: 100)
     let duckOtherApps = SettingsItemModel<Bool>(id: .duckOtherApps, value: false)
     let muteInBackground = SettingsItemModel<Bool>(id: .muteInBackground, value: false)
     let audioConfig = SettingsItemModel<Int>(id: .audioConfig, value: AudioConfig.stereo.rawValue)
@@ -1498,9 +1483,6 @@ final class SettingsItemRegistry: ObservableObject {
             // Audio
             audioOnPC.objectWillChange,
             localVolume.objectWillChange,
-            redirectMic.objectWillChange,
-            useBuiltinMic.objectWillChange,
-            micVolume.objectWillChange,
             duckOtherApps.objectWillChange,
             muteInBackground.objectWillChange,
             audioConfig.objectWillChange,
@@ -2064,11 +2046,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
         itemRegistry.audioOnPC.value = snapshot.playAudioOnPC
         itemRegistry.localVolume.value = min(100, max(0, snapshot.localVolume.doubleValue * 100))
-        itemRegistry.redirectMic.value = snapshot.redirectMic
-#if !os(tvOS)
-        itemRegistry.useBuiltinMic.value = snapshot.useBuiltinMic
-#endif
-        itemRegistry.micVolume.value = min(settingsMaximumMicVolumeForCurrentDevice(), max(0, snapshot.micVolume.doubleValue * 100))
         itemRegistry.duckOtherApps.value = snapshot.duckOtherApps
         itemRegistry.muteInBackground.value = snapshot.muteInBackground
         itemRegistry.audioConfig.value = settingsSanitizedAudioConfig(snapshot.audioConfig.intValue)
@@ -2209,7 +2186,6 @@ final class SettingsSession: NSObject, ObservableObject {
         ))
         sanitizeState()
         localVolumeChanged()
-        micVolumeChanged()
         // Match UIKit's settingsViewJustLoaded behavior: establish the initial
         // hidden-state baseline without flashing rows restored from persistence.
         knownVisibleSettingIDs = conditionallyVisibleSettingIDs
@@ -3548,45 +3524,6 @@ final class SettingsSession: NSObject, ObservableObject {
                 },
                 onValueChanged: { session in
                     session.localVolumeChanged()
-                }
-            ),
-            toggleItem(
-                \.redirectMic,
-                isAvailable: false, // stock Sunshine has no mic input (#83)
-                isEnabled: { _ in
-#if os(tvOS)
-                    // A stream started without a host mic channel must reconnect to negotiate one.
-                    return !self.isStreaming || StreamFrameViewController.sharedInstance()?.micStreamInitialized == true
-#else
-                    return !self.isStreaming
-#endif
-                },
-                hasInfo: true,
-                onValueChanged: { session in
-                    session.redirectMicChanged()
-                }
-            ),
-            toggleItem(
-                \.useBuiltinMic,
-                isAvailable: false,
-                isVisible: { session in
-                    session.itemRegistry.redirectMic.value && !self.isStreaming
-                },
-                hasInfo: true
-            ),
-            sliderItem(
-                \.micVolume,
-                range: 0...settingsMaximumMicVolumeForCurrentDevice(),
-                clampedTo: 0...settingsMaximumMicVolumeForCurrentDevice(),
-                valueText: { session, model in
-                    session.volumePercentText(model.value)
-                },
-                isAvailable: false,
-                isVisible: { session in
-                    session.itemRegistry.redirectMic.value
-                },
-                onValueChanged: { session in
-                    session.micVolumeChanged()
                 }
             ),
             toggleItem(
@@ -5217,9 +5154,6 @@ final class SettingsSession: NSObject, ObservableObject {
 
         settings.playAudioOnPC = itemRegistry.audioOnPC.value
         settings.localVolume = NSNumber(value: itemRegistry.localVolume.value / 100)
-        settings.redirectMic = itemRegistry.redirectMic.value && MicHandler.permissionGranted()
-        settings.useBuiltinMic = itemRegistry.useBuiltinMic.value
-        settings.micVolume = NSNumber(value: itemRegistry.micVolume.value / 100)
         settings.duckOtherApps = itemRegistry.duckOtherApps.value
         settings.muteInBackground = itemRegistry.muteInBackground.value
         settings.audioConfig = NSNumber(value: settingsSanitizedAudioConfig(itemRegistry.audioConfig.value))
@@ -5271,26 +5205,6 @@ final class SettingsSession: NSObject, ObservableObject {
     fileprivate func localVolumeChanged() {
         guard settingsExpandedInStreamView else { return }
         Connection.setVolume(Float(itemRegistry.localVolume.value / 100))
-    }
-
-    fileprivate func micVolumeChanged() {
-        guard settingsExpandedInStreamView else { return }
-        MicHandler.setVolume(Float(itemRegistry.micVolume.value / 100))
-    }
-
-    fileprivate func redirectMicChanged() {
-        guard itemRegistry.redirectMic.value else { return }
-#if os(tvOS)
-        if !MicHandler.permissionGranted() {
-            // Keep the toggle off until the asynchronous permission request succeeds.
-            itemRegistry.redirectMic.value = false
-            MicHandler.requestPermission { [weak self] granted in
-                self?.itemRegistry.redirectMic.value = granted
-            }
-        }
-#else
-        GenericUtils.handleRedirectMicEnabledTip(in: presentingController)
-#endif
     }
 
     fileprivate func muteInBackgroundChanged() {

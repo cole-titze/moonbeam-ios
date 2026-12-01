@@ -36,9 +36,6 @@
 + (void)resetSysAudioPlaybackCooldown;
 + (void)recoverSysAudioPlaybackIfStalled;
 + (void)logSysAudioPlaybackLatency;
-#if TARGET_OS_TV
-+ (BOOL)resumeSysAudioPlaybackBeforeMicWithError:(NSError **)error;
-#endif
 
 + (bool)useDualSenseAuthoredPCM;
 + (void)setuseDualSenseAuthoredPCM:(bool)use;
