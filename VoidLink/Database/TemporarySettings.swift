@@ -285,7 +285,7 @@ class TemporarySettings: NSObject {
 
         playAudioOnPC = settings.playAudioOnPC
         localVolume = settings.localVolume
-        redirectMic = settings.redirectMic
+        redirectMic = false // stock Sunshine has no mic input (#83)
 #if !os(tvOS)
         useBuiltinMic = settings.useBuiltinMic
 #endif

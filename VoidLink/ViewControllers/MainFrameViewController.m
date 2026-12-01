@@ -2870,23 +2870,8 @@ static ThemeEffectsView* themeEffectsView;
     return @[];
 #else
     NSArray<UIBarButtonItem *> *items = VLBarButtonItems(_helpButton, _addHostButton);
-    if ([GenericUtils hasTappedUSBWiredStreamingButton] && !_wiredStreamingTipVisible &&
-        [USBStreamTunnel detectedHosts].count == 0) return items;
-    if (!_usbHostsButton) {
-        _usbHostsButton = [[UIBarButtonItem alloc] initWithTitle:@"USB" style:UIBarButtonItemStylePlain
-                                                        target:self action:@selector(showDetectedUSBHosts)];
-        _usbHostsButton.accessibilityLabel = @"USB";
-    }
-    BOOL liquidGlassEnabled = PublicUtils.liquidGlassEnabled;
-    _usbHostsButton.title = liquidGlassEnabled ? @"USB" : @"USB ";
-    NSDictionary<NSAttributedStringKey, id> *titleAttributes = nil;
-    if (!liquidGlassEnabled) {
-        CGFloat pointSize = [UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize;
-        titleAttributes = @{ NSFontAttributeName: [UIFont systemFontOfSize:pointSize+1 weight:UIFontWeightMedium] };
-    }
-    [_usbHostsButton setTitleTextAttributes:titleAttributes forState:UIControlStateNormal];
-    [self applyThemeToNavigationButton:_usbHostsButton];
-    return [items arrayByAddingObject:_usbHostsButton];
+    // USB wired streaming needs Foundation Sunshine (#83): no USB button.
+    return items;
 #endif
 }
 

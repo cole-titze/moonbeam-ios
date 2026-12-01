@@ -2004,7 +2004,9 @@ final class SettingsSession: NSObject, ObservableObject {
             for: CGFloat(snapshot.touchPointerVelocityFactor.doubleValue)
         )
         itemRegistry.passthroughGestures.value = snapshot.passthroughGestures
-        itemRegistry.trackpadGestures.value = snapshot.trackpadGestureMode.intValue
+        let trackpadGestureMode = snapshot.trackpadGestureMode.intValue
+        itemRegistry.trackpadGestures.value = trackpadGestureMode == TrackpadGestureMode.nativeTrackpad.rawValue
+            ? TrackpadGestureMode.ctrlAndScroll.rawValue : trackpadGestureMode
         itemRegistry.ctrlDownForPinch.value = snapshot.ctrlDownForPinch
         itemRegistry.scrollSensitivity.value = snapshot.scrollSensitivity.doubleValue
         itemRegistry.pinchSensitivity.value = snapshot.pinchSensitivity.doubleValue
@@ -2717,16 +2719,12 @@ final class SettingsSession: NSObject, ObservableObject {
         ]
     }
 
-    private var usesMacTrackpadSimulation: Bool {
-        isStreaming && LiGetHostMacTrackpadSimulation()
-    }
-
     var trackpadGestureOptions: [SettingsPickerOption<Int>] {
         [
-            .init(value: TrackpadGestureMode.pinchDisabled.rawValue, title: "No Pinch".localized, isEnabled: !usesMacTrackpadSimulation),
+            // Native Mode is gone: it needs Foundation Sunshine's touchpad events (#83).
+            .init(value: TrackpadGestureMode.pinchDisabled.rawValue, title: "No Pinch".localized),
             .init(value: TrackpadGestureMode.zoomViewport.rawValue, title: "View Zoom".localized),
-            .init(value: TrackpadGestureMode.nativeTrackpad.rawValue, title: "Native Mode".localized),
-            .init(value: TrackpadGestureMode.ctrlAndScroll.rawValue, title: "Ctrl+Scroll".localized, isEnabled: !usesMacTrackpadSimulation)
+            .init(value: TrackpadGestureMode.ctrlAndScroll.rawValue, title: "Ctrl+Scroll".localized)
         ]
     }
 
@@ -3490,7 +3488,7 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             toggleItem(
                 \.trackpadScrollAsWheel,
-                isAvailable: PublicUtils.isIPad || PublicUtils.isRunningOnMacAsiPadApp,
+                isAvailable: false, // trackpad passthrough needs Foundation Sunshine (#83)
                 hasInfo: true
             ),
             toggleItem(
@@ -3554,14 +3552,7 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             toggleItem(
                 \.redirectMic,
-                isAvailable: {
-#if os(tvOS)
-                    if #available(tvOS 17.0, *) { return true }
-                    return false
-#else
-                    return true
-#endif
-                }(),
+                isAvailable: false, // stock Sunshine has no mic input (#83)
                 isEnabled: { _ in
 #if os(tvOS)
                     // A stream started without a host mic channel must reconnect to negotiate one.
@@ -3577,7 +3568,7 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             toggleItem(
                 \.useBuiltinMic,
-                isAvailable: !PublicUtils.isTVOS,
+                isAvailable: false,
                 isVisible: { session in
                     session.itemRegistry.redirectMic.value && !self.isStreaming
                 },
@@ -3590,6 +3581,7 @@ final class SettingsSession: NSObject, ObservableObject {
                 valueText: { session, model in
                     session.volumePercentText(model.value)
                 },
+                isAvailable: false,
                 isVisible: { session in
                     session.itemRegistry.redirectMic.value
                 },
@@ -5770,12 +5762,6 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     private func sanitizeState() {
-        if usesMacTrackpadSimulation && itemRegistry.touchMode.value == TouchMode.relative.rawValue {
-            let mode = itemRegistry.trackpadGestures.value
-            if mode == TrackpadGestureMode.pinchDisabled.rawValue || mode == TrackpadGestureMode.ctrlAndScroll.rawValue {
-                itemRegistry.trackpadGestures.value = TrackpadGestureMode.nativeTrackpad.rawValue
-            }
-        }
         if itemRegistry.codec.value == VideoCodec.h264.rawValue || !Utils.hdrSupported() { itemRegistry.hdr.value = false }
         if itemRegistry.codec.value == VideoCodec.av1.rawValue {
             itemRegistry.yuv444.value = false
