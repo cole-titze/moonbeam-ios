@@ -979,7 +979,7 @@ static NSMutableSet* hostList;
     _streamConfig.appName = app.name;
     _streamConfig.serverCert = app.host.serverCert;
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
-    // Pick the stream profile (manual or a saved one) once per stream.
+    // The selected stream profile's settings are the saved settings; log its name.
     NSString* profileName = [StreamProfileManager.shared beginStream];
     if (profileName) Log(LOG_I, @"Using stream profile: %@", profileName);
     [self reloadStreamConfig];
@@ -988,7 +988,6 @@ static NSMutableSet* hostList;
 - (void) reloadStreamConfig {
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* streamSettings = [dataMan getSettings];
-    [StreamProfileManager.shared applyTo:streamSettings];
     [VideoDecoderRenderer setFrameInterpolationEnabled: streamSettings.framePacingMode.intValue == FramePacingModeInterpolation];
     _streamConfig.frameRate = [streamSettings.framerate intValue];
     if (@available(iOS 10.3, *)) {

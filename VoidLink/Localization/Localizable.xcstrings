@@ -10477,6 +10477,29 @@
         }
       }
     },
+    "Favorites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收藏夹"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我的最愛"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我的最愛"
+          }
+        }
+      }
+    },
     "Finished" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11700,7 +11723,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Manual streams with the settings below. A saved profile replaces the resolution, frame rate, bitrate, codec and HDR settings. Auto picks the highest-bitrate profile whose rules fit: connection type (Wi-Fi/wired or cellular) and the PC's response time, measured when you open its app list. If a stream keeps reporting a poor connection, Auto starts lower on that kind of network for a week."
+            "value" : "A profile holds the resolution, frame rate, bitrate, codec and HDR settings below. Changing those settings saves them into the selected profile, and switching profiles shows that profile's settings. New makes a copy of the selected profile; Edit renames or deletes it."
           }
         }
       }

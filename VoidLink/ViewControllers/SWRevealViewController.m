@@ -1152,9 +1152,8 @@ const int FrontViewPositionNone = 0xff;
 
 - (void)doneRemoveSettingItemSelected{
     if (@available(iOS 13.0, *)) {
-        UIAction* action1 = [self getAllSettingMenuAction];
-        UIAction* action2 = [self getRemoveSettingItemAction];
-        if (@available(iOS 14.0, *)) _moreButton.menu = [UIMenu menuWithTitle:@"" children:@[action1, action2]];
+        UIAction* action1 = [self getRemoveSettingItemAction];
+        if (@available(iOS 14.0, *)) _moreButton.menu = [UIMenu menuWithTitle:@"" children:@[action1]];
     }
 
     if ([self.navBarMenuDelegate respondsToSelector:@selector(doneRemoveSettingItem)]) {
@@ -1171,19 +1170,15 @@ const int FrontViewPositionNone = 0xff;
 
 - (void)setupMoreButtonMenu{
     if (@available(iOS 14.0, *) && @available(iOS 13.0, *)) {
+        // Favorites is a section of the settings list, so the menu only
+        // enters and leaves Remove Items mode.
         UIMenu *menu;
-        UIAction* action1 = [self getAllSettingMenuAction];
-        UIAction* action2 = [self getRemoveSettingItemAction];
-
-        // 创建菜单
         switch ([self getSettingsMenuMode]) {
-            case SettingsMenuModeAll:
-                menu = [UIMenu menuWithTitle:@"" children:@[[self getFavoriteMenuAction]]];
-                break;
-            case SettingsMenuModeFavorite:
-                menu = [UIMenu menuWithTitle:@"" children:@[action1, action2]];
+            case SettingsMenuModeRemoveSettingItem:
+                menu = [UIMenu menuWithTitle:@"" children:@[[self getDoneRemoveSettingAction]]];
                 break;
             default:
+                menu = [UIMenu menuWithTitle:@"" children:@[[self getRemoveSettingItemAction]]];
                 break;
         }
         _moreButton.menu = menu;
@@ -1219,16 +1214,13 @@ const int FrontViewPositionNone = 0xff;
         [self doneRemoveSettingItemSelected];
     }];
     
+    (void)favoritesAction;
+    (void)allSettingsAction;
     switch ([self getSettingsMenuMode]) {
-        case SettingsMenuModeAll:
-            [actionSheet addAction:favoritesAction];break;
-        case SettingsMenuModeFavorite:
-            [actionSheet addAction:allSettingsAction];
-            [actionSheet addAction:enterRemoveItemsAction];break;
         case SettingsMenuModeRemoveSettingItem:
             [actionSheet addAction:doneRemoveItemsAction];break;
         default:
-            break;
+            [actionSheet addAction:enterRemoveItemsAction];break;
     }
     actionSheet.popoverPresentationController.sourceView = _contentView.rearNavView; // center of the view;
     actionSheet.popoverPresentationController.sourceRect = CGRectMake(_rearViewRevealWidth + _moreButton.imageInsets.right - _moreButton.image.size.width/2, _contentView.rearNavView.bounds.size.height+_contentView.safeAreaInsets.top, 1.0, 1.0);
@@ -1246,19 +1238,13 @@ const int FrontViewPositionNone = 0xff;
 }
 
 - (void)favoriteSettingSelected {
-    if (@available(iOS 13.0, *)) {
-        UIAction* action1 = [self getAllSettingMenuAction];
-        UIAction* action2 = [self getRemoveSettingItemAction];
-        if (@available(iOS 14.0, *)) _moreButton.menu = [UIMenu menuWithTitle:@"" children:@[action1, action2]];
-    }
-    if ([self.navBarMenuDelegate respondsToSelector:@selector(switchToFavoriteSettings)]) {
-        [self.navBarMenuDelegate switchToFavoriteSettings];
-    } else NSLog(@"Delegate not set or does not respond to switchToFavoriteSettings:");
+    // Favorites is a section of the settings list now.
+    [self allSettingSelected];
 }
 
 - (void)allSettingSelected {
     if (@available(iOS 13.0, *)) {
-        UIAction* action1 = [self getFavoriteMenuAction];
+        UIAction* action1 = [self getRemoveSettingItemAction];
         if (@available(iOS 14.0, *)) _moreButton.menu = [UIMenu menuWithTitle:@"" children:@[action1]];
     }
     if ([self.navBarMenuDelegate respondsToSelector:@selector(switchToAllSettings)]) {

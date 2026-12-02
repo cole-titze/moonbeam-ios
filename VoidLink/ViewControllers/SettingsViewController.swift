@@ -80,7 +80,8 @@ final class SettingsViewController: UIViewController, RearNavigationBarMenuDeleg
         tempSettings = (UIApplication.shared.delegate as? AppDelegate)?.peekTvOSInitialSettingsSnapshot()
 #endif
         if tempSettings == nil { tempSettings = dataMan?.getSettings() }
-        currentSettingsMenuMode = SettingsMenuMode(rawValue: tempSettings?.settingsMenuMode.intValue ?? 0) ?? .all
+        // Favorites is a section of the settings list now, not a separate mode.
+        currentSettingsMenuMode = .all
         if #available(iOS 14.0, tvOS 14.0, *) {
 #if !os(tvOS)
             let recognizer = CustomEdgeSlideGestureRecognizer(target: self, action: #selector(edgeSwiped))
@@ -170,17 +171,10 @@ final class SettingsViewController: UIViewController, RearNavigationBarMenuDeleg
         }
     }
 
+    /// Favorites is a section of the settings list now; there is no separate
+    /// favorites mode to switch to.
     func switchToFavoriteSettings() {
-        if #available(iOS 14.0, *), usesSwiftUISettings {
-            currentSettingsMenuMode = .favorite
-            setSwiftUISettingsMenuMode(SettingsMenuMode.favorite.rawValue)
-            DispatchQueue.main.async {
-                if ControllerNavigator.radialMenuView?.superview != nil { ControllerNavigator.updateRadialMenu() }
-                GamepadNavigationIllustrationHud.updateHud(forceDisplay: false)
-                if ControllerUtil.primaryGCController != nil { ControllerNavigator.restoreSettingsModeSwitchHighlight() }
-            }
-            return
-        }
+        switchToAllSettings()
     }
 
     func switchToAllSettings() {
@@ -211,8 +205,8 @@ final class SettingsViewController: UIViewController, RearNavigationBarMenuDeleg
 
     func doneRemoveSettingItem() {
         if #available(iOS 14.0, *), usesSwiftUISettings {
-            currentSettingsMenuMode = .favorite
-            setSwiftUISettingsMenuMode(SettingsMenuMode.favorite.rawValue)
+            currentSettingsMenuMode = .all
+            setSwiftUISettingsMenuMode(SettingsMenuMode.all.rawValue)
             return
         }
     }
