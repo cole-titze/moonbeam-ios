@@ -47,6 +47,38 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 // without showing a character in the tvOS system keyboard.
 static NSString * const KeyboardInputSentinel = @"\u200B";
 
+// Text typed on the host (soft-keyboard input and pasted clipboard text) goes
+// through one serial queue so characters arrive in order, one key at a time.
+static dispatch_queue_t HostTextInputQueue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("moonbeam.host-text-input", DISPATCH_QUEUE_SERIAL);
+    });
+    return queue;
+}
+
+// iPadOS inserts typographic characters (smart quotes, dashes, ellipsis, no-break
+// spaces) that have no key. Type their ASCII forms instead of falling back to
+// UTF-8 text events, which Linux hosts handle poorly.
+static NSString *HostTypableText(NSString *text) {
+    NSMutableString *result = [text mutableCopy];
+    NSDictionary<NSString *, NSString *> *replacements = @{
+        @"\r": @"\n",
+        @"\u2018": @"'", @"\u2019": @"'", @"\u201A": @"'", @"\u2032": @"'",
+        @"\u201C": @"\"", @"\u201D": @"\"", @"\u201E": @"\"", @"\u2033": @"\"",
+        @"\u2013": @"-", @"\u2014": @"-", @"\u2212": @"-",
+        @"\u2026": @"...",
+        @"\u00A0": @" ", @"\u2009": @" ", @"\u202F": @" ",
+    };
+    // Windows line endings first, so "\r\n" becomes one line break, not two.
+    [result replaceOccurrencesOfString:@"\r\n" withString:@"\n" options:0 range:NSMakeRange(0, result.length)];
+    [replacements enumerateKeysAndObjectsUsingBlock:^(NSString *from, NSString *to, BOOL *stop) {
+        [result replaceOccurrencesOfString:from withString:to options:0 range:NSMakeRange(0, result.length)];
+    }];
+    return result;
+}
+
 /*
  Stream Video has been moved out of this class to _renderView in StreamFrameViewController.
  */
@@ -106,6 +138,7 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
     UILabel* keyboardToggleTip;
     
     UIKeyModifierFlags comboKeyModifierFlags;
+    BOOL pasteComboKeyDown;
     
     WidgetSizeTransition _widgetSizeTransition;
     OSCProfilesManager* oscProfileMan;
@@ -1610,6 +1643,81 @@ static CGFloat previousRollAngle = 0;
 #endif
 }
 
+- (BOOL)isPasteClipboardPress:(UIPress *)press API_AVAILABLE(ios(13.4)) {
+#if TARGET_OS_TV
+    return NO;
+#else
+    UIKey *key = press.key;
+    return key != nil &&
+        key.keyCode == UIKeyboardHIDUsageKeyboardV &&
+        (key.modifierFlags & (UIKeyModifierCommand | UIKeyModifierShift | UIKeyModifierControl | UIKeyModifierAlternate)) ==
+            (UIKeyModifierCommand | UIKeyModifierShift);
+#endif
+}
+
+/// Types the iPad's clipboard text on the host. Stock Sunshine has no clipboard
+/// channel, so the text is sent as key presses.
+- (void)pasteDeviceClipboardOnHost {
+#if !TARGET_OS_TV
+    NSString *text = UIPasteboard.generalPasteboard.string;
+    if (text.length == 0) {
+        return;
+    }
+    dispatch_async(HostTextInputQueue(), ^{
+        // Cmd and Shift are still held on the hardware keyboard and the host
+        // has seen them go down. Release them on the host first so the pasted
+        // characters aren't typed as shortcuts.
+        static const short modifierKeys[] = { 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C };
+        for (size_t i = 0; i < sizeof(modifierKeys) / sizeof(modifierKeys[0]); i++) {
+            LiSendKeyboardEvent(0x8000 | modifierKeys[i], KEY_ACTION_UP, 0);
+        }
+        usleep(20 * 1000);
+    });
+    [self typeTextOnHost:text];
+#endif
+}
+
+/// Queues text to be typed on the host in order: one key press per character,
+/// Enter for line breaks, and a UTF-8 text event only for a character that has
+/// no key.
+- (void)typeTextOnHost:(NSString *)text {
+    NSString *typable = HostTypableText(text);
+    dispatch_async(HostTextInputQueue(), ^{
+        [typable enumerateSubstringsInRange:NSMakeRange(0, typable.length)
+                                    options:NSStringEnumerationByComposedCharacterSequences
+                                 usingBlock:^(NSString *character, NSRange range, NSRange enclosing, BOOL *stop) {
+            struct KeyEvent event = { 0 };
+            if (character.length == 1) {
+                unichar c = [character characterAtIndex:0];
+                if (c == '\n') {
+                    event.keycode = 0x0D;
+                } else if (c == '\t') {
+                    event.keycode = 0x09;
+                } else {
+                    event = [KeyboardSupport translateKeyEvent:c withModifierFlags:0];
+                }
+            }
+            if (event.keycode == 0) {
+                const char *utf8 = character.UTF8String;
+                LiSendUtf8TextEvent(utf8, (int)strlen(utf8));
+                usleep(20 * 1000);
+                return;
+            }
+            if (event.modifier != 0) {
+                LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_DOWN, event.modifier);
+            }
+            // Let the host know these are not (necessarily) normalized to US English scancodes
+            LiSendKeyboardEvent2(event.keycode, KEY_ACTION_DOWN, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
+            usleep(20 * 1000);
+            LiSendKeyboardEvent2(event.keycode, KEY_ACTION_UP, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
+            if (event.modifier != 0) {
+                LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_UP, event.modifier);
+            }
+            usleep(10 * 1000);
+        }];
+    });
+}
+
 - (void) handleKeyCombos:(UIPress*) press{
     if(press.key.modifierFlags != comboKeyModifierFlags){
         return;
@@ -1672,6 +1780,14 @@ static CGFloat previousRollAngle = 0;
     
     if (@available(iOS 13.4, tvOS 13.4, *)) {
         for (UIPress* press in presses) {
+            if ([self isPasteClipboardPress:press]) {
+                // Cmd+Shift+V types the iPad clipboard on the host; the V itself
+                // never reaches the host.
+                pasteComboKeyDown = YES;
+                [self pasteDeviceClipboardOnHost];
+                handled = YES;
+                continue;
+            }
             [self handleKeyCombos:press];
             // For now, we'll treated it as handled if we handle at least one of the
             // UIPress events inside the set.
@@ -1707,6 +1823,11 @@ static CGFloat previousRollAngle = 0;
     
     if (@available(iOS 13.4, tvOS 13.4, *)) {
         for (UIPress* press in presses) {
+            if (pasteComboKeyDown && press.key.keyCode == UIKeyboardHIDUsageKeyboardV) {
+                pasteComboKeyDown = NO;
+                handled = YES;
+                continue;
+            }
             // For now, we'll treated it as handled if we handle at least one of the
             // UIPress events inside the set.
             if ([KeyboardSupport sendKeyEventForPress:press down:NO]) {
@@ -1984,42 +2105,17 @@ static CGFloat previousRollAngle = 0;
 #else
 
     NSString* inputText = textField.text;
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-        // If the text became empty, we know the user pressed the backspace key.
-        if ([inputText isEqual:@""]) {
-#if TARGET_OS_TV
-            // tvOS can emit an empty editing change when it ends or starts an
-            // iPhone Remote text-input session. Backspace is handled by the
-            // delegate method above, where an actual deletion is explicit.
-            return;
-#else
+    // If the text became empty, we know the user pressed the backspace key.
+    if ([inputText isEqual:@""]) {
+        dispatch_async(HostTextInputQueue(), ^{
             LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
             usleep(50 * 1000);
             LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
-#endif
-        } else {
-            NSUInteger sentinelLength = KeyboardInputSentinel.length;
-            
-            // Check if any characters exist which can't be represented in a basic key event
-            for (NSUInteger i = sentinelLength; i < inputText.length; i++) {
-                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
-                if (event.keycode == 0) {
-                    // We found an unknown key, so send the entire string as UTF-8
-                    NSString *textToSend = [inputText substringFromIndex:sentinelLength];
-                    const char* utf8String = textToSend.UTF8String;
-                    LiSendUtf8TextEvent(utf8String, (int)strlen(utf8String));
-                    return;
-                }
-            }
-            
-            // We didn't find any unknown characters, so send them all as basic key events
-            for (NSUInteger i = sentinelLength; i < inputText.length; i++) {
-                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
-                assert(event.keycode != 0);
-                [self sendLowLevelEvent:event];
-            }
-        }
-    });
+        });
+    } else if (inputText.length > KeyboardInputSentinel.length) {
+        // Typed or pasted text: send it in order, one key per character.
+        [self typeTextOnHost:[inputText substringFromIndex:KeyboardInputSentinel.length]];
+    }
     
     // Reset text field back to known state
     textField.text = KeyboardInputSentinel;
