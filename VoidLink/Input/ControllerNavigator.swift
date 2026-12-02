@@ -514,7 +514,7 @@ final class ControllerNavigator: NSObject {
                     guard let settings, let store, store.isActive, settings.hasNoPresentedVC,
                           uiNavigationDelegate === settings,
                           generation == store.currentHighlightMoveGeneration else { return }
-                    if store.menuMode == .favorite, settingsFavoriteReorderActive {
+                    if store.isHighlightingFavoriteRow, settingsFavoriteReorderActive {
                         store.moveHighlightedFavorite(by: downward ? 1 : -1)
                     } else {
                         store.moveHighlight(by: downward ? 1 : -1, cancellationGeneration: generation)
@@ -691,13 +691,11 @@ final class ControllerNavigator: NSObject {
                 RadialMenuOverlayView.menuSectors.append(RadialMenuSector(title: "Settings Menu".localized, subtitle: "", symbol: "sidebar.left", item: .settings))
                 
                 if mainFrameVC.settingsViewExpanded {
+                    // Favorites is a section of the settings list, so there is
+                    // no Favorite/All Settings switch here anymore.
                     if mainFrameVC.settingsViewController.currentSettingsMenuMode == .all {
-                        RadialMenuOverlayView.menuSectors.append(RadialMenuSector(title: "Favorite Settings".localized, subtitle: "", symbol: "bookmark", item: .favoriteSettings))
                         RadialMenuOverlayView.menuSectors.appendIfNotContains(gameProfileItem)
                         RadialMenuOverlayView.menuSectors.appendIfNotContains(navigationSettingsItem)
-                    }
-                    if mainFrameVC.settingsViewController.currentSettingsMenuMode == .favorite {
-                        RadialMenuOverlayView.menuSectors.append(RadialMenuSector(title: "All Settings".localized, subtitle: "", symbol: "circle.grid.3x3", item: .allSettings))
                     }
                 }
                 
@@ -1175,12 +1173,17 @@ extension SettingsViewController: ControllerUINavigationDelegate {
     
     @objc func uiButtonActionForControllerNavigator(pressed: Bool, from navigation: ControllerNavigationElement) {
         if let store = swiftUISettingsStore, store.isActive {
-            if navigation.action == "holdToNavSection" {
-                store.setSectionNavigationHoldActive(pressed)
-                return
-            }
-            if navigation.action == "holdToReorder" {
-                handleControllerNavigationReorderHold(pressed: pressed)
+            // Both holds share a button: it reorders on a Favorites row and
+            // navigates by section elsewhere. Release ends whichever was on.
+            if navigation.action == "holdToNavSection" || navigation.action == "holdToReorder" {
+                if !pressed {
+                    store.setSectionNavigationHoldActive(false)
+                    handleControllerNavigationReorderHold(pressed: false)
+                } else if store.isHighlightingFavoriteRow {
+                    handleControllerNavigationReorderHold(pressed: true)
+                } else {
+                    store.setSectionNavigationHoldActive(true)
+                }
                 return
             }
             if navigation.action == "readTip" || navigation.action == "doublePressToDelete" || navigation.action == "doublePressToAddFavorite" {
@@ -1302,7 +1305,7 @@ extension SettingsViewController: ControllerUINavigationDelegate {
     func navigateByController(downward:Bool) {
         guard self.hasNoPresentedVC else {return}
         if let store = swiftUISettingsStore, store.isActive {
-            if store.menuMode == .favorite,
+            if store.isHighlightingFavoriteRow,
                ControllerNavigator.settingsFavoriteReorderActive {
                 store.moveHighlightedFavorite(by: downward ? 1 : -1)
                 return
@@ -1522,7 +1525,7 @@ extension SettingsViewController: ControllerUINavigationDelegate {
 
     private func handleControllerNavigationReorderHold(pressed: Bool) {
         if let store = swiftUISettingsStore, store.isActive {
-            guard store.menuMode == .favorite else {
+            guard store.isHighlightingFavoriteRow else {
                 ControllerNavigator.settingsFavoriteReorderActive = false
                 return
             }

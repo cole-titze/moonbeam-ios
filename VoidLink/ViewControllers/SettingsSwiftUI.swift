@@ -19,6 +19,16 @@ import VideoToolbox
 private var settingsSwiftUIStoreAssociationKey: UInt8 = 0
 private var settingsSwiftUIHostAssociationKey: UInt8 = 0
 private let settingsSectionFoldIdentifiers = SettingsSectionID.allCases.map(\.rawValue)
+/// Favorites starts open; every other section starts closed.
+private func settingsSectionDefaultExpanded(_ identifier: String) -> Bool {
+    identifier == SettingsSectionID.favorites.rawValue
+}
+/// Applies the Favorites-open / rest-closed defaults once over any saved
+/// fold states from before Favorites became a section.
+private let settingsSectionFoldDefaultsResetKey = "SettingsSectionFoldDefaultsFavoritesSection"
+/// Favorite rows repeat a setting that also has a row in its own section, so
+/// they get their own navigation/highlight identifiers.
+private let settingsFavoriteRowNavigationPrefix = "favoriteSettings-"
 private let settingsNavigationSelectionKey = "SettingsControllerNavigationHighlightedIdentifier"
 private let settingsFavoriteIdentifiersKey = "FavoriteSettingStackIdentifiers"
 private let settingsSectionFoldAnimationDuration = PublicUtils.iOS26Available ? 0.2 : 0
@@ -563,6 +573,9 @@ enum SettingsItemID: String, Hashable, Identifiable {
 enum SettingsSectionID: String, CaseIterable, Identifiable {
     // MARK: Primary sections
 
+    /// Rendered above the catalog from the saved favorites list; never part of
+    /// `settingsCatalog`.
+    case favorites = "SettingsSectionFavorites"
     case video = "SettingsSectionVideo"
     case touchController = "SettingsSectionTouch&Controller"
     case controller = "SettingsSectionController"
@@ -1065,6 +1078,8 @@ private struct SettingsNavigationRegistration: ViewModifier {
 
 private let defaultFavoriteSettingIdentifiers = [
     // Video
+    "streamProfileStack",
+    "streamProfileActionsStack",
     "resolutionStack",
     "fpsStack",
     "bitrateStack",
@@ -1075,21 +1090,13 @@ private let defaultFavoriteSettingIdentifiers = [
 
     // Touch Control
     "touchModeStack",
-    "pointerVelocityDividerStack",
-    "pointerVelocityFactorStack",
-    "mousePointerVelocityStack",
-    "onScreenWidgetStack",
 
-    // Gestures
-    "softKeyboardGestureStack",
-    "slideToSettingsScreenEdgeStack",
-    "slideToToolboxScreenEdgeStack",
-    "slideToSettingsDistanceStack",
+    // Peripherals
+    "localMousePointerModeStack",
 
     // Others
-    "backgroundSessionTimerStack",
     "statsOverlayStack",
-    "unlockDisplayOrientationStack"
+    "backgroundSessionTimerStack"
 ]
 
 private func migratedFavoriteSettingIdentifiers(_ identifiers: [String]) -> [String] {
@@ -1137,6 +1144,19 @@ private func migratedFavoriteSettingIdentifiers(_ identifiers: [String]) -> [Str
         result.append(identifier)
     }
     return result
+}
+
+private let settingsFavoritesDefaultsAppliedKey = "FavoriteSettingsIPadDefaultsApplied"
+
+/// Swaps a saved favorites list for the current defaults once (the defaults
+/// were rebuilt around iPad use when Favorites became a section). Later edits
+/// stick.
+private func favoriteIdentifiersApplyingDefaultsOnce(_ identifiers: [String]) -> [String] {
+    let defaults = UserDefaults.standard
+    guard !defaults.bool(forKey: settingsFavoritesDefaultsAppliedKey) else { return identifiers }
+    defaults.set(true, forKey: settingsFavoritesDefaultsAppliedKey)
+    defaults.set(defaultFavoriteSettingIdentifiers, forKey: settingsFavoriteIdentifiersKey)
+    return defaultFavoriteSettingIdentifiers
 }
 
 // MARK: - Settings enum values
@@ -1854,6 +1874,10 @@ final class SettingsSession: NSObject, ObservableObject {
     private var itemControls: [SettingsItemID: SettingsWeakControl] = [:]
     private var favoriteItemControls: [SettingsItemID: SettingsWeakControl] = [:]
     private var favoriteLongPressTargets: [SettingsItemID: SettingsWeakFavoriteLongPressTarget] = [:]
+    /// Rows in the Favorites section, kept apart from `favoriteLongPressTargets`
+    /// (rows in their own sections) since both can be on screen at once.
+    private var favoriteRowTargets: [SettingsItemID: SettingsWeakFavoriteLongPressTarget] = [:]
+    private var favoritePickerControls: [SettingsItemID: SettingsWeakSegmentedControl] = [:]
     private var sectionHitTestTargets: [String: SettingsWeakSectionHitTestTarget] = [:]
     private var sectionInteractionStates: [String: SettingsBlockInteractionState] = [:]
     private var blockInteractionStates: [String: SettingsBlockInteractionState] = [:]
@@ -1917,12 +1941,16 @@ final class SettingsSession: NSObject, ObservableObject {
         let supportsHEVC = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
         let requestedCodec = (snapshot.value(forKey: "preferredCodec") as? NSNumber)?.intValue ?? 0
 
+        if !UserDefaults.standard.bool(forKey: settingsSectionFoldDefaultsResetKey) {
+            settingsSectionFoldIdentifiers.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+            UserDefaults.standard.set(true, forKey: settingsSectionFoldDefaultsResetKey)
+        }
         let initialSectionFoldStates = Dictionary(uniqueKeysWithValues: settingsSectionFoldIdentifiers.map { identifier in
             let expanded = snapshot.rememberFoldState
                 ? (UserDefaults.standard.object(forKey: identifier) == nil
-                    ? true
+                    ? settingsSectionDefaultExpanded(identifier)
                     : UserDefaults.standard.bool(forKey: identifier))
-                : true
+                : settingsSectionDefaultExpanded(identifier)
             return (identifier, expanded)
         })
         sectionFoldStates = initialSectionFoldStates
@@ -2089,11 +2117,13 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.enableGraphs.value = snapshot.enableGraphs
         itemRegistry.sendDummyEvent.value = snapshot.sendDummyEvent
 
-        let persistedMenuMode = SettingsMenuMode(rawValue: snapshot.settingsMenuMode.intValue) ?? .all
-        menuMode = persistedMenuMode == .removeSettingItem ? .favorite : persistedMenuMode
+        // Favorites is a section of the settings list now, not a separate mode.
+        menuMode = .all
         let savedFavoriteIdentifiers = (UserDefaults.standard.array(forKey: settingsFavoriteIdentifiersKey) as? [String])
             ?? defaultFavoriteSettingIdentifiers
-        favoriteSettingIdentifiers = migratedFavoriteSettingIdentifiers(savedFavoriteIdentifiers)
+        favoriteSettingIdentifiers = migratedFavoriteSettingIdentifiers(
+            favoriteIdentifiersApplyingDefaultsOnce(savedFavoriteIdentifiers)
+        )
         draggedFavoriteID = nil
         loadedRenderingBackend = snapshot.renderingBackend.intValue
 #if !os(tvOS)
@@ -2231,6 +2261,38 @@ final class SettingsSession: NSObject, ObservableObject {
     var usesMetal: Bool { itemRegistry.renderingBackend.value == SettingsRenderingBackend.metal.rawValue }
     var isAllSettings: Bool { menuMode == .all }
     var isRemovingFavorites: Bool { menuMode == .removeSettingItem }
+
+    func favoriteRowNavigationID(_ id: SettingsItemID) -> String {
+        settingsFavoriteRowNavigationPrefix + id.rawValue
+    }
+
+    /// The setting a navigation/highlight identifier points at, whether it's the
+    /// row in its own section or its copy in Favorites.
+    func settingItemID(forNavigationID identifier: String) -> SettingsItemID? {
+        if identifier.hasPrefix(settingsFavoriteRowNavigationPrefix) {
+            return SettingsItemID.settingItem(rawValue: String(identifier.dropFirst(settingsFavoriteRowNavigationPrefix.count)))
+        }
+        return SettingsItemID.settingItem(rawValue: identifier)
+    }
+
+    var isHighlightingFavoriteRow: Bool {
+        highlightedID?.hasPrefix(settingsFavoriteRowNavigationPrefix) == true
+    }
+
+    var hasVisibleFavorites: Bool {
+        favoriteSettingIDs.contains { isVisible($0) }
+    }
+
+    fileprivate var favoritesSectionDescriptor: SettingsSectionDescriptor {
+        SettingsSectionDescriptor(
+            id: .favorites,
+            titleKey: "Favorites",
+            icon: UIImage(systemName: "star"),
+            iconPointSize: 19.5,
+            iconWeight: .regular,
+            iconSizeConstraint: -17
+        )
+    }
 
     /// Settings may remain mounted beneath ProfileSelector or an alert. Those
     /// controllers own ControllerNavigator at that time, so a SwiftUI rerender
@@ -4138,7 +4200,8 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     func itemDescriptor(for accessibilityIdentifier: String) -> SettingsItemDescriptor? {
-        allItemDescriptors.first { $0.id.rawValue == accessibilityIdentifier }
+        guard let id = settingItemID(forNavigationID: accessibilityIdentifier) else { return nil }
+        return allItemDescriptors.first { $0.id == id }
     }
 
     /// Cross-section lookup used by favorites and navigation. Keeping this
@@ -4450,7 +4513,7 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     func toggleSection(identifier: String) {
-        let nextValue = !(sectionFoldStates[identifier] ?? true)
+        let nextValue = !(sectionFoldStates[identifier] ?? settingsSectionDefaultExpanded(identifier))
         sectionFoldStates[identifier] = nextValue
         sectionControlInteractionDisabledIDs.remove(identifier)
         setSectionHitTestingEnabled(true, for: identifier)
@@ -4462,7 +4525,7 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     func isSectionExpanded(_ identifier: String) -> Bool {
-        sectionFoldStates[identifier] ?? true
+        sectionFoldStates[identifier] ?? settingsSectionDefaultExpanded(identifier)
     }
 
     fileprivate func sectionInteractionState(for identifier: String) -> SettingsBlockInteractionState {
@@ -4503,11 +4566,11 @@ final class SettingsSession: NSObject, ObservableObject {
     }
     
     fileprivate func updateSectionHitTesting(for scrollView: UIScrollView, refresh: Bool = false) {
-        if menuMode == .favorite {
-            guard enablesSectionHitTestCulling, scrollView.window != nil else { return }
+        // The Favorites section's rows, then the catalog sections below.
+        if enablesSectionHitTestCulling, scrollView.window != nil {
             let viewport = scrollView.convert(scrollView.bounds, to: nil)
             for id in favoriteSettingIDs {
-                guard let row = favoriteLongPressTargets[id]?.view,
+                guard let row = favoriteRowTargets[id]?.view,
                       row.window === scrollView.window else { continue }
                 let isInViewport = isVisible(id) && row.convert(row.bounds, to: nil).intersects(viewport)
                 let state = favoriteItemInteractionState(for: id)
@@ -4521,7 +4584,6 @@ final class SettingsSession: NSObject, ObservableObject {
                     }
                 }
             }
-            return
         }
         
         guard enablesSectionHitTestCulling,
@@ -4655,8 +4717,18 @@ final class SettingsSession: NSObject, ObservableObject {
     fileprivate func registerFavoriteLongPressTarget(
         _ view: UIView,
         for id: SettingsItemID,
-        isEnabled: Bool
+        isEnabled: Bool,
+        isFavoriteRow: Bool
     ) {
+        if isFavoriteRow {
+            if let target = favoriteRowTargets[id] {
+                target.view = view
+                target.isEnabled = isEnabled
+            } else {
+                favoriteRowTargets[id] = SettingsWeakFavoriteLongPressTarget(view: view, isEnabled: isEnabled)
+            }
+            return
+        }
         if let target = favoriteLongPressTargets[id] {
             target.view = view
             target.isEnabled = isEnabled
@@ -4668,7 +4740,12 @@ final class SettingsSession: NSObject, ObservableObject {
         }
     }
 
-    fileprivate func unregisterFavoriteLongPressTarget(_ view: UIView, for id: SettingsItemID) {
+    fileprivate func unregisterFavoriteLongPressTarget(_ view: UIView, for id: SettingsItemID, isFavoriteRow: Bool) {
+        if isFavoriteRow {
+            guard favoriteRowTargets[id]?.view === view else { return }
+            favoriteRowTargets[id] = nil
+            return
+        }
         guard favoriteLongPressTargets[id]?.view === view else { return }
         favoriteLongPressTargets[id] = nil
     }
@@ -4728,6 +4805,9 @@ final class SettingsSession: NSObject, ObservableObject {
         favoriteLongPressTargets = favoriteLongPressTargets.filter { _, target in
             target.view != nil
         }
+        favoriteRowTargets = favoriteRowTargets.filter { _, target in
+            target.view != nil
+        }
     }
 
     func updateStreamingState(_ streaming: Bool, menuIsOpening: Bool) {
@@ -4746,7 +4826,7 @@ final class SettingsSession: NSObject, ObservableObject {
             let remembersFoldState = DataManager().getSettings()?.rememberFoldState ?? false
 #endif
             if menuIsOpening, !remembersFoldState {
-                settingsSectionFoldIdentifiers.forEach { sectionFoldStates[$0] = true }
+                settingsSectionFoldIdentifiers.forEach { sectionFoldStates[$0] = settingsSectionDefaultExpanded($0) }
             }
             sanitizeState()
         }
@@ -5687,6 +5767,10 @@ final class SettingsSession: NSObject, ObservableObject {
         stopFavoriteAutoscroll()
         ControllerNavigator.settingsSectionNavigationHoldActive = false
         menuMode = newMode
+        // Remove Items works on the Favorites section's rows; open it if folded.
+        if newMode == .removeSettingItem, !isSectionExpanded(SettingsSectionID.favorites.rawValue) {
+            toggleSection(identifier: SettingsSectionID.favorites.rawValue)
+        }
         if newMode != .removeSettingItem {
             let dataManager = DataManager()
             if let settings = dataManager.retrieveSettings() {
@@ -5741,16 +5825,13 @@ final class SettingsSession: NSObject, ObservableObject {
 
     func performFavoriteDoublePress() {
         guard let highlightedID,
-              let id = SettingsItemID.settingItem(rawValue: highlightedID),
+              let id = settingItemID(forNavigationID: highlightedID),
               let identifier = favoriteIdentifier(for: id) else { return }
 
-        switch menuMode {
-        case .all:
-            addFavorite(identifier: identifier, showFeedback: true)
-        case .favorite:
+        if isHighlightingFavoriteRow {
             removeFavorite(identifier: identifier)
-        default:
-            break
+        } else if menuMode == .all {
+            addFavorite(identifier: identifier, showFeedback: true)
         }
     }
 
@@ -5813,9 +5894,9 @@ final class SettingsSession: NSObject, ObservableObject {
             }
             return
         }
-        guard menuMode == .favorite,
+        guard isHighlightingFavoriteRow,
               let highlightedID,
-              let id = SettingsItemID.settingItem(rawValue: highlightedID),
+              let id = settingItemID(forNavigationID: highlightedID),
               let identifier = favoriteIdentifier(for: id),
               let sourceIndex = favoriteSettingIdentifiers.firstIndex(of: identifier) else { return }
 
@@ -5830,7 +5911,7 @@ final class SettingsSession: NSObject, ObservableObject {
         favoriteSettingIdentifiers.remove(at: sourceIndex)
         favoriteSettingIdentifiers.insert(identifier, at: destinationIndex)
         saveFavoriteIdentifiers()
-        forceMoveNavigationHighlightTo(identifier: identifier)
+        forceMoveNavigationHighlightTo(identifier: favoriteRowNavigationID(id))
     }
     
     func forceMoveNavigationHighlightTo(identifier: String) {
@@ -5862,7 +5943,7 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     private func favoriteAutoscrollFrame(_ link: CADisplayLink) {
-        guard menuMode == .favorite, draggedFavoriteID != nil,
+        guard draggedFavoriteID != nil,
               let scrollView = navigationScrollView else {
             stopFavoriteAutoscroll(reason: "frame: missing active drag/scrollView")
             return
@@ -5881,10 +5962,11 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     fileprivate func favoriteDragTarget(at point: CGPoint, in view: UIView) -> (SettingsItemID, UIView)? {
-        guard menuMode == .favorite,
+        guard menuMode == .all,
+              isSectionExpanded(SettingsSectionID.favorites.rawValue),
               !isFavoriteSliderThumb(at: point, in: view) else { return nil }
         for id in favoriteSettingIDs where isVisible(id) {
-            guard let row = favoriteLongPressTargets[id]?.view, row.window != nil,
+            guard let row = favoriteRowTargets[id]?.view, row.window != nil,
                   row.bounds.contains(view.convert(point, to: row)) else { continue }
             return (id, row)
         }
@@ -5892,7 +5974,7 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     fileprivate func updateFavoriteAutoscroll(locationInScrollView location: CGPoint) {
-        guard menuMode == .favorite, draggedFavoriteID != nil,
+        guard draggedFavoriteID != nil,
               let scrollView = navigationScrollView else {
             stopFavoriteAutoscroll(reason: "missing drag/scrollView")
             return
@@ -5905,8 +5987,7 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     func moveDraggedFavorite(over destination: SettingsItemID) {
-        guard menuMode == .favorite,
-              let source = draggedFavoriteID,
+        guard let source = draggedFavoriteID,
               source != destination,
               let sourceIndex = favoriteSettingIdentifiers.firstIndex(of: source.rawValue),
               let destinationIndex = favoriteSettingIdentifiers.firstIndex(of: destination.rawValue) else { return }
@@ -6121,27 +6202,35 @@ final class SettingsSession: NSObject, ObservableObject {
         }
     }
 
-    private var visibleNavigationIDs: [String] {
-        guard menuMode != .all else { return allSettingsNavigationIDs }
-        return favoriteSettingIDs.compactMap { id -> String? in
+    private var favoritesSectionHeaderNavigationID: String {
+        "sectionHeader-\(SettingsSectionID.favorites.rawValue)"
+    }
+
+    private var favoritesNavigationIDs: [String] {
+        guard hasVisibleFavorites else { return [] }
+        var ids = [favoritesSectionHeaderNavigationID]
+        guard isSectionExpanded(SettingsSectionID.favorites.rawValue) else { return ids }
+        ids.append(contentsOf: favoriteSettingIDs.compactMap { id -> String? in
             guard isVisible(id), isEnabled(id) else { return nil }
-            return id.rawValue
-        }
+            return favoriteRowNavigationID(id)
+        })
+        return ids
+    }
+
+    private var visibleNavigationIDs: [String] {
+        favoritesNavigationIDs + allSettingsNavigationIDs
     }
 
     private var sectionHeaderNavigationIDs: [String] {
-        guard menuMode == .all else { return [] }
-        return settingsCatalog.compactMap { descriptor in
-            hasVisibleItems(descriptor) ? "sectionHeader-\(descriptor.id.rawValue)" : nil
-        }
+        (hasVisibleFavorites ? [favoritesSectionHeaderNavigationID] : []) +
+            settingsCatalog.compactMap { descriptor in
+                hasVisibleItems(descriptor) ? "sectionHeader-\(descriptor.id.rawValue)" : nil
+            }
     }
 
     private var completeNavigationOrderForHighlightRestoration: [String] {
-        guard menuMode == .all else {
-            return favoriteSettingIDs.map(\.rawValue)
-        }
-
-        return settingsCatalog.flatMap { descriptor -> [String] in
+        [favoritesSectionHeaderNavigationID] + favoriteSettingIDs.map(favoriteRowNavigationID) +
+        settingsCatalog.flatMap { descriptor -> [String] in
             guard hasVisibleItems(descriptor) else { return [] }
             var ids = ["sectionHeader-\(descriptor.id.rawValue)"]
             if descriptor.itemsParticipateInControllerNavigation {
@@ -6327,23 +6416,25 @@ final class SettingsSession: NSObject, ObservableObject {
 
     fileprivate func registerPickerControl(_ control: UISegmentedControl?, for itemID: SettingsItemID, isFavorite: Bool = false) {
         registerItemControl(control, for: itemID, isFavorite: isFavorite)
-        // The outgoing mode's teardown must not erase the active picker.
-        guard isFavorite == !isAllSettings else { return }
         guard let control else {
             // SwiftUI may dismantle the outgoing representable after the new
             // one has already registered.  Never erase the active registry
             // entry from that late nil callback.
             return
         }
-        pickerControls[itemID] = SettingsWeakSegmentedControl(control)
+        if isFavorite {
+            favoritePickerControls[itemID] = SettingsWeakSegmentedControl(control)
+        } else {
+            pickerControls[itemID] = SettingsWeakSegmentedControl(control)
+        }
     }
 
     fileprivate func registerItemControl(_ control: UIControl?, for itemID: SettingsItemID, isFavorite: Bool = false) {
         if isFavorite {
             favoriteItemControls[itemID] = control.map { SettingsWeakControl($0) }
             // Apply this favorite row's state, never its original section's state.
-            control?.isUserInteractionEnabled = (menuMode != .favorite ||
-                favoriteItemInteractionState(for: itemID).allowsHitTesting) && isItemUserInteractionEnabled(itemID)
+            control?.isUserInteractionEnabled = favoriteItemInteractionState(for: itemID).allowsHitTesting &&
+                isItemUserInteractionEnabled(itemID)
             return
         }
         guard let control else {
@@ -6414,7 +6505,8 @@ final class SettingsSession: NSObject, ObservableObject {
     /// then supplies its canonical previous-selected index to the item model.
     private func operatePickerUsingUIKitControl(_ item: SettingsItemDescriptor, forward: Bool) -> Bool {
         guard case let .picker(value, _, options, _) = item.control,
-              let control = pickerControls[item.id]?.value else { return false }
+              let control = (isHighlightingFavoriteRow ? favoritePickerControls : pickerControls)[item.id]?.value
+        else { return false }
 
         let updateControl = { [weak self, weak control] in
             guard let self, let control else { return }
@@ -6476,22 +6568,14 @@ final class SettingsSession: NSObject, ObservableObject {
 
     func performReadTip() {
         guard let highlightedID,
-              let id = SettingsItemID.settingItem(rawValue: highlightedID),
+              let id = settingItemID(forNavigationID: highlightedID),
               let item = settingsItem(for: id) else { return }
         showInfo(for: id, isGameProfileSetting: item.isGameProfileSetting)
     }
 
     func persistHighlight() {
         guard let highlightedID else { return }
-        let persistedID: String
-        if menuMode != .all,
-           let id = SettingsItemID.settingItem(rawValue: highlightedID),
-           let favoriteID = favoriteIdentifier(for: id) {
-            persistedID = favoriteID
-        } else {
-            persistedID = highlightedID
-        }
-        UserDefaults.standard.set(persistedID, forKey: settingsNavigationSelectionKey)
+        UserDefaults.standard.set(highlightedID, forKey: settingsNavigationSelectionKey)
     }
 
     func restoreHighlight() {
@@ -6551,18 +6635,18 @@ final class SettingsSession: NSObject, ObservableObject {
         var elements = [
             ControllerNavigationElement(control:ControllerNavigator.radialMenuButtonPosition == .left ? .dpadDown : .y, action: "readTip")
         ]
-        if menuMode == .all {
-            elements.append(ControllerNavigationElement(control:ControllerNavigator.radialMenuButtonPosition == .left ? .dpadDown : .y, action: "doublePressToAddFavorite"))
-        }
-        if menuMode == .favorite {
+        let onFavoriteRow = isHighlightingFavoriteRow
+        if onFavoriteRow {
             elements.append(ControllerNavigationElement(control: ControllerNavigator.radialMenuButtonPosition == .left ? .dpadDown : .y, action: "doublePressToDelete"))
             elements.append(ControllerNavigationElement(control: ControllerNavigator.radialMenuButtonPosition == .left ? .dpadUp : .a, action: "holdToReorder"))
+        } else if menuMode == .all {
+            elements.append(ControllerNavigationElement(control:ControllerNavigator.radialMenuButtonPosition == .left ? .dpadDown : .y, action: "doublePressToAddFavorite"))
         }
         elements.append(ControllerNavigationElement(control: ControllerNavigator.radialMenuButton, action: "radialMenu"))
         elements.append(ControllerNavigationElement(control: ControllerNavigator.radialMenuButtonPosition == .left ? .rightStickY : .leftStickY, action: "menuNavigation"))
         elements.append(ControllerNavigationElement(control: ControllerNavigator.radialMenuButtonPosition == .left ? .abxy : .dpad, action: "menuNavigation"))
         
-        if menuMode == .all {
+        if menuMode == .all, !onFavoriteRow {
             elements.append(ControllerNavigationElement(control:ControllerNavigator.radialMenuButtonPosition == .left ? .dpadUp : .a, action: "holdToNavSection"))
         }
         
@@ -6928,8 +7012,26 @@ private struct SettingsRootView: View {
                 let controlContainerWidth = layout.itemContainerWidth(for: contentWidth)
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
-                        if store.isAllSettings {
-                            ForEach(store.settingsCatalog) { descriptor in
+                        if store.hasVisibleFavorites {
+                            let favorites = store.favoritesSectionDescriptor
+                            SettingsSectionShell(
+                                descriptor: favorites,
+                                store: store,
+                                isExpanded: store.isSectionExpanded(favorites.id.rawValue),
+                                navigationState: store.navigationState,
+                                showsNavigationHighlight: store.showsNavigationHighlight,
+                                registersNavigationAnchors: store.registersNavigationAnchors,
+                                themeRevision: store.themeRevision,
+                                interactionState: store.sectionInteractionState(for: favorites.id.rawValue),
+                                toggle: { store.toggleSection(identifier: favorites.id.rawValue) }
+                            ) {
+                                SettingsFavoriteItemsView(
+                                    store: store,
+                                    controlContainerWidth: controlContainerWidth
+                                )
+                            }
+                        }
+                        ForEach(store.settingsCatalog) { descriptor in
                                 if store.hasVisibleItems(descriptor) {
                                     SettingsSectionShell(
                                         descriptor: descriptor,
@@ -6951,19 +7053,7 @@ private struct SettingsRootView: View {
                                     }
                                 }
                             }
-                        } else {
-                            SettingsFavoriteItemsView(
-                                store: store,
-                                controlContainerWidth: controlContainerWidth
-                            )
-                        }
                     }
-                    // The two menu trees have different control registries.
-                    // Give the tree a mode-scoped identity so SwiftUI cannot
-                    // reuse a favorite representable for an all-settings row
-                    // (or vice versa) without running makeUIView and its
-                    // control registration callback again.
-                    .id("settings-menu-tree-\(store.menuMode.rawValue)")
                     // A vertical SwiftUI ScrollView still adopts an oversized
                     // child's intrinsic width. Pin the catalog to the viewport so
                     // long localized labels/segmented controls compress inside the
@@ -7090,7 +7180,8 @@ private struct SettingsCatalogItemView: View {
                 store: store,
                 enabled: isEnabled,
                 userInteractionEnabled: isUserInteractionEnabled,
-                participatesInControllerNavigation: participatesInControllerNavigation
+                participatesInControllerNavigation: participatesInControllerNavigation,
+                isFavorite: isFavorite
             )
         case let .picker(value, _, options, distribution):
             VStack(alignment: .leading, spacing: layout.itemVerticalSpacing) {
@@ -7134,7 +7225,8 @@ private struct SettingsCatalogItemView: View {
                 store: store,
                 enabled: isEnabled,
                 userInteractionEnabled: isUserInteractionEnabled,
-                participatesInControllerNavigation: participatesInControllerNavigation
+                participatesInControllerNavigation: participatesInControllerNavigation,
+                isFavorite: isFavorite
             )
         case let .slider(value, setValue, range, valueText):
             VStack(alignment: .leading, spacing: layout.itemVerticalSpacing) {
@@ -7172,7 +7264,8 @@ private struct SettingsCatalogItemView: View {
                 store: store,
                 enabled: isEnabled,
                 userInteractionEnabled: isUserInteractionEnabled,
-                participatesInControllerNavigation: participatesInControllerNavigation
+                participatesInControllerNavigation: participatesInControllerNavigation,
+                isFavorite: isFavorite
             )
         case let .toggle(value, setValue):
             itemTitleLine(
@@ -7203,7 +7296,8 @@ private struct SettingsCatalogItemView: View {
                 store: store,
                 enabled: isEnabled,
                 userInteractionEnabled: isUserInteractionEnabled,
-                participatesInControllerNavigation: participatesInControllerNavigation
+                participatesInControllerNavigation: participatesInControllerNavigation,
+                isFavorite: isFavorite
             )
         }
     }
@@ -7295,13 +7389,8 @@ private struct SettingsFavoriteItemsView: View {
                     favoriteRow(id)
                 }
             }
-            Rectangle()
-                .fill(Color(ThemeManager.separatorColor))
-                .frame(height: GenericUtils.menuSectionSeparatorWidth)
-                .padding(.horizontal, 2.5)
         }
         .padding(.horizontal, layout.itemHorizontalPadding)
-        .padding(.top, 10)
         .padding(.bottom, 40)
     }
 
@@ -7316,7 +7405,6 @@ private struct SettingsFavoriteItemsView: View {
                     suppressInfo: store.isRemovingFavorites,
                     isFavorite: true
                 )
-                .id("favoriteSettings-\(id.rawValue)")
             }
 
             if store.isRemovingFavorites {
@@ -7329,11 +7417,10 @@ private struct SettingsFavoriteItemsView: View {
                 .padding(.trailing, 4)
             }
         }
-        .accessibilityIdentifier(id.rawValue)
         .modifier(SettingsFavoriteDragModifier(id: id, store: store, enabled: !store.isRemovingFavorites))
         .modifier(SettingsBlockInteractionModifier(
             state: store.favoriteItemInteractionState(for: id),
-            appliesViewportCulling: enablesSectionHitTestCulling && store.menuMode == .favorite
+            appliesViewportCulling: enablesSectionHitTestCulling
         ))
     }
 }
@@ -7373,7 +7460,7 @@ private struct SettingsFavoriteDragModifier: ViewModifier {
 #else
         if enabled {
             content
-                .background(SettingsFavoriteLongPressTarget(id: id, store: store, isEnabled: true))
+                .background(SettingsFavoriteLongPressTarget(id: id, store: store, isEnabled: true, isFavoriteRow: true))
                 .overlay(
                     Group {
                         if store.draggedFavoriteID != nil {
@@ -7748,7 +7835,7 @@ private struct SettingsScrollViewResolver: UIViewRepresentable {
 
         func updateFavoriteDragSource() {
 #if !os(tvOS)
-            guard let scrollView = resolvedScrollView, store?.menuMode == .favorite else {
+            guard let scrollView = resolvedScrollView, store?.menuMode == .all else {
                 if let source = favoriteDragSource {
                     source.interaction.view?.removeInteraction(source.interaction)
                     source.store?.stopFavoriteAutoscroll(reason: "drag source detached")
@@ -7799,7 +7886,7 @@ private struct SettingsScrollViewResolver: UIViewRepresentable {
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             originalScrollDelegate?.scrollViewDidScroll?(scrollView)
-            if store?.menuMode == .favorite {
+            if store?.draggedFavoriteID != nil {
                 // Native drag autoscroll changes offset through UIScrollView;
                 // update the newly visible drop rows immediately.
                 store?.updateSectionHitTesting(for: scrollView)
@@ -7941,9 +8028,11 @@ private struct SettingsFavoriteLongPressTarget: UIViewRepresentable {
     let id: SettingsItemID
     @ObservedObject var store: SettingsSession
     let isEnabled: Bool
+    /// A row in the Favorites section rather than in the setting's own section.
+    var isFavoriteRow = false
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(id: id, store: store)
+        Coordinator(id: id, store: store, isFavoriteRow: isFavoriteRow)
     }
 
     func makeUIView(context: Context) -> AttachmentView {
@@ -7983,10 +8072,12 @@ private struct SettingsFavoriteLongPressTarget: UIViewRepresentable {
         private weak var registeredWindow: UIWindow?
         private var registeredID: SettingsItemID?
         private var registeredEnabled = true
+        let isFavoriteRow: Bool
 
-        init(id: SettingsItemID, store: SettingsSession) {
+        init(id: SettingsItemID, store: SettingsSession, isFavoriteRow: Bool) {
             self.id = id
             self.store = store
+            self.isFavoriteRow = isFavoriteRow
         }
 
         func register(_ view: UIView?) {
@@ -7998,18 +8089,18 @@ private struct SettingsFavoriteLongPressTarget: UIViewRepresentable {
                 return
             }
             if let registeredView, let registeredID, registeredID != id {
-                store?.unregisterFavoriteLongPressTarget(registeredView, for: registeredID)
+                store?.unregisterFavoriteLongPressTarget(registeredView, for: registeredID, isFavoriteRow: isFavoriteRow)
             }
             registeredView = view
             registeredWindow = view.window
             registeredID = id
             registeredEnabled = isEnabled
-            store?.registerFavoriteLongPressTarget(view, for: id, isEnabled: isEnabled)
+            store?.registerFavoriteLongPressTarget(view, for: id, isEnabled: isEnabled, isFavoriteRow: isFavoriteRow)
         }
 
         func unregister(_ view: UIView) {
             if registeredView === view {
-                store?.unregisterFavoriteLongPressTarget(view, for: registeredID ?? id)
+                store?.unregisterFavoriteLongPressTarget(view, for: registeredID ?? id, isFavoriteRow: isFavoriteRow)
                 registeredView = nil
                 registeredWindow = nil
                 registeredID = nil
@@ -8119,26 +8210,40 @@ private extension View {
             )
     }
 
+    @ViewBuilder
     func settingRow(
         id: SettingsItemID,
         store: SettingsSession,
         enabled: Bool,
         userInteractionEnabled: Bool = true,
-        participatesInControllerNavigation: Bool = true
+        participatesInControllerNavigation: Bool = true,
+        isFavorite: Bool = false
     ) -> some View {
-        settingRow(
-            identifier: id.rawValue,
-            store: store,
-            enabled: enabled,
-            userInteractionEnabled: userInteractionEnabled,
-            participatesInControllerNavigation: participatesInControllerNavigation
-        )
-            .favoritePromptHighlight(id: id, store: store)
-            .modifier(SettingsFavoriteLongPressModifier(id: id, store: store))
-            .modifier(SettingsBlockInteractionModifier(
-                state: store.blockInteractionState(for: id.rawValue),
-                appliesViewportCulling: enablesSectionHitTestCulling && store.isAllSettings
-            ))
+        if isFavorite {
+            // The Favorites section row: its own identifier, and the favorite
+            // row wrapper supplies the long-press/drag and hit-test state.
+            settingRow(
+                identifier: store.favoriteRowNavigationID(id),
+                store: store,
+                enabled: enabled,
+                userInteractionEnabled: userInteractionEnabled,
+                participatesInControllerNavigation: participatesInControllerNavigation
+            )
+        } else {
+            settingRow(
+                identifier: id.rawValue,
+                store: store,
+                enabled: enabled,
+                userInteractionEnabled: userInteractionEnabled,
+                participatesInControllerNavigation: participatesInControllerNavigation
+            )
+                .favoritePromptHighlight(id: id, store: store)
+                .modifier(SettingsFavoriteLongPressModifier(id: id, store: store))
+                .modifier(SettingsBlockInteractionModifier(
+                    state: store.blockInteractionState(for: id.rawValue),
+                    appliesViewportCulling: enablesSectionHitTestCulling && store.isAllSettings
+                ))
+        }
     }
 
     func centeredSettingsControl(maxWidth: CGFloat) -> some View {
