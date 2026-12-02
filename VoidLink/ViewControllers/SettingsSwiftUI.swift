@@ -1949,7 +1949,23 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.bitrateSliderPosition.value = Double(bitrateIndex)
         itemRegistry.codec.value = requestedCodec == 0 ? (supportsHEVC ? VideoCodec.hevc.rawValue : VideoCodec.h264.rawValue) : requestedCodec
         itemRegistry.hdr.value = snapshot.enableHdr
-        itemRegistry.streamProfile.value = StreamProfileManager.shared.selectionValue
+        // One stream profile is always selected, and the video rows show and edit
+        // it. With no valid selection (first launch, or Manual/Auto from an older
+        // build) a "Default" profile is made from these saved settings.
+        let streamProfileManager = StreamProfileManager.shared
+        let createdDefaultStreamProfile = streamProfileManager.ensureSelectedProfile {
+            streamProfileManager.makeProfile(
+                name: "Default".localized,
+                width: snapshot.width.intValue,
+                height: snapshot.height.intValue,
+                framerate: snapshot.framerate.intValue,
+                bitrateKbps: snapshot.bitrate.intValue,
+                preferredCodec: Int32(requestedCodec),
+                enableHdr: snapshot.enableHdr,
+                resolutionSelection: min(max(persistedResolution, 0), 5)
+            )
+        }
+        itemRegistry.streamProfile.value = streamProfileManager.selectedIndex
         itemRegistry.yuv444.value = snapshot.enableYUV444
         itemRegistry.framePacing.value = snapshot.framePacingMode.intValue
         itemRegistry.streamDimensionScale.value = min(1, max(0, snapshot.streamDimensionScale.doubleValue))
@@ -2098,6 +2114,11 @@ final class SettingsSession: NSObject, ObservableObject {
                 // handling without per-control setters.
                 self.refreshConditionalVisibility()
                 self.objectWillChange.send()
+        }
+        // An older build only applied a selected profile at stream start, so its
+        // values can differ from the saved rows: the profile wins.
+        if !createdDefaultStreamProfile, let profile = streamProfileManager.selectedProfile {
+            applyStreamProfileToRows(profile)
         }
         
 #if !os(tvOS)
@@ -2508,6 +2529,9 @@ final class SettingsSession: NSObject, ObservableObject {
         [
             pickerItem(
                 \.streamProfile,
+                setValue: { session, model, newValue in
+                    session.selectStreamProfile(at: newValue, model: model)
+                },
                 options: { $0.streamProfileOptions },
                 distribution: .proportionalToContent,
                 isVisible: { !$0.isStreaming },
@@ -5023,7 +5047,7 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.bitrate = NSNumber(value: Int(itemRegistry.bitrate.value.rounded()))
         settings.preferredCodec = Int32(itemRegistry.codec.value)
         settings.enableHdr = itemRegistry.hdr.value
-        StreamProfileManager.shared.selectionValue = itemRegistry.streamProfile.value
+        commitRowsToSelectedStreamProfile(resolution: resolution)
         settings.enableYUV444 = itemRegistry.yuv444.value
         settings.framePacingMode = NSNumber(value: resolution.framePacingMode)
         settings.interpolationMaximumDimension = NSNumber(value: interpolationConfiguration.maximumDimension)
@@ -8268,19 +8292,16 @@ extension SettingsViewController {
 
 @available(iOS 13.0, tvOS 13.0, *)
 extension SettingsSession {
+    /// The picker value is the selected profile's position in the list.
     var streamProfileOptions: [SettingsPickerOption<Int>] {
-        var options: [SettingsPickerOption<Int>] = [
-            .init(value: StreamProfileManager.selectionManual, title: "Manual".localized)
-        ]
-        for (index, profile) in StreamProfileManager.shared.profiles.enumerated() {
-            options.append(.init(value: StreamProfileManager.profileBase + index, title: profile.name))
+        StreamProfileManager.shared.profiles.enumerated().map { index, profile in
+            .init(value: index, title: profile.name)
         }
-        return options
     }
 
     var streamProfileActionOptions: [SettingsPickerOption<Int>] {
         [
-            .init(value: 0, title: "Save Current…".localized),
+            .init(value: 0, title: "New…".localized),
             .init(value: 1, title: "Edit…".localized)
         ]
     }
@@ -8289,31 +8310,82 @@ extension SettingsSession {
         itemRegistry.streamProfileActions.value = -1
         switch action {
         case 0: promptNewStreamProfile()
-        case 1: chooseStreamProfileToEdit()
+        case 1: editSelectedStreamProfile()
         default: break
         }
     }
 
-    /// Re-reads the selection after profiles change, so the picker shows the new list.
-    private func refreshStreamProfilePicker() {
+    /// Switching profiles saves the rows into the old one, then shows the new one.
+    fileprivate func selectStreamProfile(at index: Int, model: SettingsItemModel<Int>) {
         let manager = StreamProfileManager.shared
-        // A selection the user changed but hasn't saved yet stays, if still valid.
-        let current = itemRegistry.streamProfile.value
-        let valid = current < StreamProfileManager.profileBase
-            || current - StreamProfileManager.profileBase < manager.profiles.count
-        itemRegistry.streamProfile.value = valid ? current : StreamProfileManager.selectionManual
+        let profiles = manager.profiles
+        guard profiles.indices.contains(index), index != model.value else { return }
+        commitRowsToSelectedStreamProfile()
+        model.value = index
+        manager.select(index: index)
+        applyStreamProfileToRows(profiles[index])
     }
 
-    private func currentVideoSettingsProfile(named name: String) -> StreamProfile {
-        let dimensions = resolveVideoResolution().streamDimensions
+    /// Saves the video rows into the selected profile, keeping its name and id.
+    fileprivate func commitRowsToSelectedStreamProfile(resolution: SettingsVideoResolution? = nil) {
+        let manager = StreamProfileManager.shared
+        manager.select(index: itemRegistry.streamProfile.value)
+        guard let selected = manager.selectedProfile else { return }
+        var updated = currentVideoSettingsProfile(named: selected.name, resolution: resolution)
+        updated.id = selected.id
+        if updated != selected { manager.update(updated) }
+    }
+
+    /// Shows a profile's values in the video rows. Sets the item models directly
+    /// (no user-action side effects such as the bitrate auto-adjust).
+    fileprivate func applyStreamProfileToRows(_ profile: StreamProfile) {
+        var selection = profile.resolutionSelection
+        if selection == nil {
+            // Saved before profiles stored the picker choice: match a fixed preset by size.
+            let presets: [(Int, Int, Int)] = [(0, 1280, 720), (1, 1920, 1080), (2, 3840, 2160)]
+            selection = presets.first { preset in
+                (profile.width == preset.1 && profile.height == preset.2)
+                    || (profile.width == preset.2 && profile.height == preset.1)
+            }?.0 ?? 5
+        }
+        if let selection, (0...4).contains(selection) {
+            itemRegistry.resolution.value = selection
+            itemRegistry.usesCustomResolution.value = false
+            lastPresetResolution = selection
+        } else {
+            customWidth = max(profile.width, 256)
+            customHeight = max(profile.height, 256)
+            itemRegistry.usesCustomResolution.value = true
+        }
+        itemRegistry.frameRate.value = [30, 60, 120].contains(profile.framerate) ? profile.framerate : 60
+        setBitrateSliderPosition(Double(settingsBitrateIndex(for: Double(profile.bitrateKbps))))
+        let supportsHEVC = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
+        itemRegistry.codec.value = profile.preferredCodec == 0
+            ? (supportsHEVC ? VideoCodec.hevc.rawValue : VideoCodec.h264.rawValue)
+            : Int(profile.preferredCodec)
+        itemRegistry.hdr.value = profile.enableHdr
+        sanitizeState()
+    }
+
+    /// Re-reads the list after profiles change, so the picker shows it.
+    private func refreshStreamProfilePicker() {
+        let manager = StreamProfileManager.shared
+        itemRegistry.streamProfile.value = manager.selectedIndex
+        objectWillChange.send()
+    }
+
+    private func currentVideoSettingsProfile(named name: String,
+                                             resolution: SettingsVideoResolution? = nil) -> StreamProfile {
+        let resolution = resolution ?? resolveVideoResolution()
         return StreamProfileManager.shared.makeProfile(
             name: name,
-            width: Int(dimensions.width),
-            height: Int(dimensions.height),
+            width: Int(resolution.presetDimensions.width),
+            height: Int(resolution.presetDimensions.height),
             framerate: itemRegistry.frameRate.value,
             bitrateKbps: Int(itemRegistry.bitrate.value.rounded()),
             preferredCodec: Int32(itemRegistry.codec.value),
-            enableHdr: itemRegistry.hdr.value
+            enableHdr: itemRegistry.hdr.value,
+            resolutionSelection: resolution.selection
         )
     }
 
@@ -8322,10 +8394,11 @@ extension SettingsSession {
         presenter.present(alert, animated: true)
     }
 
+    /// New copies the selected profile (with the rows' current values) and selects it.
     private func promptNewStreamProfile() {
         let alert = UIAlertController(
-            title: "Save Current Settings as Profile".localized,
-            message: "Saves the resolution, frame rate, bitrate, codec and HDR settings below.".localized,
+            title: "New Profile".localized,
+            message: "Starts as a copy of the selected profile. Change its video settings below.".localized,
             preferredStyle: .alert
         )
         alert.addTextField { field in
@@ -8333,62 +8406,36 @@ extension SettingsSession {
             field.autocapitalizationType = .words
         }
         alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
-        alert.addAction(UIAlertAction(title: "Save".localized, style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: "Create".localized, style: .default) { [weak self] _ in
             guard let self else { return }
             let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            self.commitRowsToSelectedStreamProfile()
+            let manager = StreamProfileManager.shared
             let profile = self.currentVideoSettingsProfile(named: name.isEmpty ? "Profile".localized : name)
-            StreamProfileManager.shared.add(profile)
+            manager.add(profile)
+            manager.select(index: manager.profiles.count - 1)
             self.refreshStreamProfilePicker()
         })
         presentStreamProfileAlert(alert)
     }
 
-    private func chooseStreamProfileToEdit() {
-        let profiles = StreamProfileManager.shared.profiles
-        guard !profiles.isEmpty else {
-            let alert = UIAlertController(title: "No Profiles Yet".localized,
-                                          message: "Use Save Current… to save the settings below as a profile.".localized,
-                                          preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK".localized, style: .default))
-            presentStreamProfileAlert(alert)
-            return
-        }
-        let alert = UIAlertController(title: "Edit Profile".localized, message: nil, preferredStyle: .alert)
-        for profile in profiles {
-            alert.addAction(UIAlertAction(title: profile.name, style: .default) { [weak self] _ in
-                self?.editStreamProfile(profile)
-            })
-        }
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
-        presentStreamProfileAlert(alert)
-    }
-
-    private func editStreamProfile(_ profile: StreamProfile) {
+    /// Edit offers Rename and, unless it's the last profile, Delete.
+    private func editSelectedStreamProfile() {
+        commitRowsToSelectedStreamProfile()
         let manager = StreamProfileManager.shared
+        guard let profile = manager.selectedProfile else { return }
         let alert = UIAlertController(title: profile.name, message: StreamProfileManager.summary(profile), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Update to Current Settings".localized, style: .default) { [weak self] _ in
-            guard let self else { return }
-            var updated = self.currentVideoSettingsProfile(named: profile.name)
-            updated.id = profile.id
-            manager.update(updated)
-            self.refreshStreamProfilePicker()
-        })
         alert.addAction(UIAlertAction(title: "Rename".localized, style: .default) { [weak self] _ in
             self?.renameStreamProfile(profile)
         })
-        alert.addAction(UIAlertAction(title: "Delete".localized, style: .destructive) { [weak self] _ in
-            guard let self else { return }
-            // The picker value is a list position: keep it on the same profile.
-            let deletedIndex = manager.profiles.firstIndex { $0.id == profile.id } ?? -1
-            let selected = self.itemRegistry.streamProfile.value - StreamProfileManager.profileBase
-            manager.delete(id: profile.id)
-            if selected == deletedIndex {
-                self.itemRegistry.streamProfile.value = StreamProfileManager.selectionManual
-            } else if deletedIndex >= 0 && selected > deletedIndex {
-                self.itemRegistry.streamProfile.value -= 1
-            }
-            self.refreshStreamProfilePicker()
-        })
+        if manager.profiles.count > 1 {
+            alert.addAction(UIAlertAction(title: "Delete".localized, style: .destructive) { [weak self] _ in
+                guard let self else { return }
+                manager.delete(id: profile.id)
+                self.refreshStreamProfilePicker()
+                if let selected = manager.selectedProfile { self.applyStreamProfileToRows(selected) }
+            })
+        }
         alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
         presentStreamProfileAlert(alert)
     }
@@ -8403,9 +8450,10 @@ extension SettingsSession {
         alert.addAction(UIAlertAction(title: "Save".localized, style: .default) { [weak self] _ in
             let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
             guard !name.isEmpty else { return }
-            var updated = profile
+            let manager = StreamProfileManager.shared
+            guard var updated = manager.profiles.first(where: { $0.id == profile.id }) else { return }
             updated.name = name
-            StreamProfileManager.shared.update(updated)
+            manager.update(updated)
             self?.refreshStreamProfilePicker()
         })
         presentStreamProfileAlert(alert)

@@ -677,7 +677,6 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     
     if (reloadSettings) {
         _settings = [[[DataManager alloc] init] getSettings];  //StreamFrameViewController retrieve the settings here.
-        [StreamProfileManager.shared applyTo:_settings]; // the stream's profile overrides video settings
     }
     _oscProfile = [[OSCProfilesManager sharedManager:CGRectZero] getSelectedProfile];
     
@@ -980,7 +979,6 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     [UIApplication sharedApplication].idleTimerDisabled = YES;
     
     _settings = [[[DataManager alloc] init] getSettings];  //StreamFrameViewController retrieve the settings here.
-    [StreamProfileManager.shared applyTo:_settings]; // the stream's profile overrides video settings
     
     _stageLabel = [[UILabel alloc] init];
     [_stageLabel setUserInteractionEnabled:NO];
