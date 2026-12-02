@@ -2789,6 +2789,8 @@ final class SettingsSession: NSObject, ObservableObject {
                 \.touchMode,
                 options: { $0.touchModeOptions },
                 distribution: .proportionalToContent,
+                // Switching mid-stream doesn't fully apply until reconnecting (#15).
+                isEnabled: { !$0.isStreaming },
                 hasInfo: true,
                 isGameProfileSetting: true,
                 onValueChanged: { session in
@@ -3859,6 +3861,7 @@ final class SettingsSession: NSObject, ObservableObject {
                 options: { $0.touchModeOptions },
                 distribution: .proportionalToContent,
                 isAvailable: !PublicUtils.isTVOS,
+                isEnabled: { !$0.isStreaming },
                 hasInfo: true,
                 isGameProfileSetting: true,
                 onValueChanged: { session in
