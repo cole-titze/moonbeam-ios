@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7F8C416C05E66D67BD66094B /* HostSettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472CED34C46B5668D3EFD54D /* HostSettingsViewController.swift */; };
+		4A5E40B685A54E036B6B700E /* HostSettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472CED34C46B5668D3EFD54D /* HostSettingsViewController.swift */; };
+		D536482376ABE7244CBBB608 /* HostResolutionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9257C662D812352EE96D34DB /* HostResolutionStore.swift */; };
+		1FE39038EF969D022CA529C2 /* HostResolutionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9257C662D812352EE96D34DB /* HostResolutionStore.swift */; };
 		180E6E372E93BFDB0067C73A /* AlertControllerUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = 180E6E362E93BFDB0067C73A /* AlertControllerUtil.swift */; };
 		1817B61E2E6FD04D000D938D /* SafeTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1817B61D2E6FD04D000D938D /* SafeTimer.swift */; };
 		1829CE3F2E2154DF0074A99A /* SceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = 1829CE3E2E2154DF0074A99A /* SceneDelegate.m */; };
@@ -381,6 +385,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		472CED34C46B5668D3EFD54D /* HostSettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostSettingsViewController.swift; sourceTree = "<group>"; };
+		9257C662D812352EE96D34DB /* HostResolutionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HostResolutionStore.swift; path = Database/HostResolutionStore.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55FF11 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Signing.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
 		D33F11000000000000000013 /* Deeplink.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Deeplink.xcconfig; sourceTree = "<group>"; };
 		180E6E362E93BFDB0067C73A /* AlertControllerUtil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertControllerUtil.swift; sourceTree = "<group>"; };
@@ -1156,6 +1162,7 @@
 				FB89462619F646E200339C8A /* StreamFrameViewController.h */,
 				FB89462719F646E200339C8A /* StreamFrameViewController.m */,
 				A5E771012FFF100100000001 /* SettingsSwiftUI.swift */,
+				472CED34C46B5668D3EFD54D /* HostSettingsViewController.swift */,
 				A5E771032FFF100100000003 /* SettingsControls.swift */,
 				FBD3494F19FF2174002D2A60 /* SettingsViewController.swift */,
 				2B7A10012FFB000100000001 /* SettingsTouchVelocityPreview.swift */,
@@ -1257,6 +1264,7 @@
 			isa = PBXGroup;
 			children = (
 				FBD349611A0089F6002D2A60 /* DataManager.swift */,
+				9257C662D812352EE96D34DB /* HostResolutionStore.swift */,
 				9832D1341BBCD5C50036EF48 /* TemporaryApp.h */,
 				9832D1351BBCD5C50036EF48 /* TemporaryApp.m */,
 				98D5856B1C0EA79600F6CC00 /* TemporaryHost.h */,
@@ -1527,6 +1535,8 @@
 				A70100000000000000000014 /* GamepadNavigationIllustrationHud.swift in Sources */,
 				A70100000000000000000015 /* Connection.m in Sources */,
 				C0DE5A1E2F80000100000042 /* StreamProfiles.swift in Sources */,
+				7F8C416C05E66D67BD66094B /* HostSettingsViewController.swift in Sources */,
+				D536482376ABE7244CBBB608 /* HostResolutionStore.swift in Sources */,
 				A70100000000000000000016 /* AppAssetRetriever.m in Sources */,
 				A70100000000000000000017 /* OrientationHelper.swift in Sources */,
 				A70100000000000000000018 /* WakeOnLanManager.m in Sources */,
@@ -1655,6 +1665,8 @@
 				2A7114012F5A6C65001D852D /* GamepadNavigationIllustrationHud.swift in Sources */,
 				FB89462F19F646E200339C8A /* Connection.m in Sources */,
 				C0DE5A1E2F80000100000043 /* StreamProfiles.swift in Sources */,
+				4A5E40B685A54E036B6B700E /* HostSettingsViewController.swift in Sources */,
+				1FE39038EF969D022CA529C2 /* HostResolutionStore.swift in Sources */,
 				FB9AFD321A7D867C00872C98 /* AppAssetRetriever.m in Sources */,
 				843E93BE2C41528700B1651F /* OrientationHelper.swift in Sources */,
 				FB4678FF1A565DAC00377732 /* WakeOnLanManager.m in Sources */,

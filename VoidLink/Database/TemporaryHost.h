@@ -34,6 +34,13 @@ NS_ASSUME_NONNULL_BEGIN
 @property (atomic, retain) NSSet *appList;
 - (void)rememberAddress:(nullable NSString *)address;
 - (NSSet<NSString *> *)addressPoolSnapshot;
+// Addresses without ports, lowercased, for showing and editing in Host Settings.
+- (NSSet<NSString *> *)addressPoolDisplaySnapshot;
+// True if the address (with or without a port) is the host's current address.
+- (BOOL)isActiveAddress:(NSString *)address NS_SWIFT_NAME(isActiveAddress(_:));
+// Adds addresses and removes every saved address (any port) for the removed IPs.
+// The current address is always kept.
+- (void)updateAddressPoolAdding:(NSSet<NSString *> *)added removing:(NSSet<NSString *> *)removed NS_SWIFT_NAME(updateAddressPool(adding:removing:));
 
 - (id) initFromHost:(Host*)host;
 
