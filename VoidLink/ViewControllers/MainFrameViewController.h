@@ -52,6 +52,7 @@
 - (bool)isInAppView;
 - (bool)isStreaming;
 - (TemporaryApp*)findRunningApp:(TemporaryHost*)host;
+- (void)quitApp:(TemporaryApp *)app completion:(void (^)(BOOL success))completion;
 - (void)quitApp:(TemporaryApp* )app;
 - (void)quitLaunchedApp;
 // Completion is delivered on the main queue after exit is confirmed or fails.
