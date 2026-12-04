@@ -903,6 +903,13 @@ int LiSendMousePositionEvent(short x, short y, short referenceWidth, short refer
     return err;
 }
 
+// Get the virtual client cursor position tracked by LiSendMousePositionEvent()
+// and LiSendMouseMoveAsMousePositionEvent(), normalized to 0.0-1.0
+void LiGetMousePosition(float* x, float* y) {
+    *x = absCurrentPosX;
+    *y = absCurrentPosY;
+}
+
 // Send a relative motion event using absolute position to the streaming machine
 int LiSendMouseMoveAsMousePositionEvent(short deltaX, short deltaY, short referenceWidth, short referenceHeight) {
     // Convert the current position to be relative to the provided reference dimensions
