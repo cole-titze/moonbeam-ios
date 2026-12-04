@@ -196,7 +196,7 @@ final class HostSettingsModel: ObservableObject {
 
     func confirmQuitApp() {
         guard let app = runningApp else { return }
-        let alert = UIAlertController(title: String(format: "Quit %@?".localized, app.name ?? ""),
+        let alert = UIAlertController(title: LocalizationHelper.localizedString(forKey: "Quit %@?", app.name ?? ""),
                                       message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
         alert.addAction(UIAlertAction(title: "Quit App".localized, style: .destructive) { [weak self] _ in
@@ -285,7 +285,7 @@ struct HostSettingsView: View {
                 actionRow("Open Sunshine Web UI", systemImage: "safari", color: accent, action: model.openWebUI)
             }
             if let app = model.runningApp {
-                actionRow(String(format: "Quit %@".localized, app.name ?? ""), systemImage: "xmark.circle",
+                actionRow(LocalizationHelper.localizedString(forKey: "Quit %@", app.name ?? ""), systemImage: "xmark.circle",
                           color: Color(UIColor.systemRed), action: model.confirmQuitApp)
             }
             if !(model.isOnline && model.webUIURL != nil) && model.runningApp == nil {
