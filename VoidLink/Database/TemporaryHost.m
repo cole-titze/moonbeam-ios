@@ -11,6 +11,7 @@
 
 #import "TemporaryHost.h"
 #import "TemporaryApp.h"
+#import "Utils.h"
 
 @implementation TemporaryHost {
     NSMutableSet<NSString *> *_activeAddressPool;
@@ -83,6 +84,42 @@
 - (NSSet<NSString *> *)addressPoolSnapshot {
     @synchronized (_activeAddressPool) {
         return [_activeAddressPool copy];
+    }
+}
+
+- (NSSet<NSString *> *)addressPoolDisplaySnapshot {
+    NSMutableSet<NSString *> *visible = [NSMutableSet set];
+    for (NSString *address in [self addressPoolSnapshot]) {
+        NSString *ip = [Utils addressPortStringToAddress:address];
+        if (ip.length > 0) [visible addObject:ip.lowercaseString];
+    }
+    return [visible copy];
+}
+
+- (BOOL)isActiveAddress:(NSString *)address {
+    NSString *active = self.activeAddress;
+    if (active.length == 0 || address.length == 0) return NO;
+    NSString *activeHost = [Utils addressPortStringToAddress:active];
+    NSString *candidateHost = [Utils addressPortStringToAddress:address];
+    return activeHost.length > 0 && candidateHost.length > 0 &&
+        [activeHost caseInsensitiveCompare:candidateHost] == NSOrderedSame;
+}
+
+- (void)updateAddressPoolAdding:(NSSet<NSString *> *)added removing:(NSSet<NSString *> *)removed {
+    @synchronized (_activeAddressPool) {
+        NSMutableSet<NSString *> *removedIPs = [NSMutableSet set];
+        for (NSString *address in removed) {
+            NSString *ip = [Utils addressPortStringToAddress:address];
+            if (ip.length > 0) [removedIPs addObject:ip.lowercaseString];
+        }
+        for (NSString *address in [_activeAddressPool copy]) {
+            NSString *ip = [Utils addressPortStringToAddress:address];
+            if (ip.length > 0 && [removedIPs containsObject:ip.lowercaseString] && ![self isActiveAddress:address]) {
+                [_activeAddressPool removeObject:address];
+            }
+        }
+        [_activeAddressPool unionSet:added];
+        if (self.activeAddress.length > 0) [_activeAddressPool addObject:self.activeAddress];
     }
 }
 

@@ -19,11 +19,9 @@ import UIKit
     private var doubleTapShortcutEnabled = false
     private var squeezeShortcutEnabled = false
     private enum SqueezeRoute {
-        case native
         case shortcut(releaseKeys: [String]? = nil, releaseOnly: Bool = false)
     }
     private var activeSqueeze: SqueezeRoute?
-    private var sideButtonPosition: CGPoint?
     @objc var streamAspectRatio: Float
     private var tickInterval: TimeInterval
     private var manualTick: Bool
@@ -39,12 +37,10 @@ import UIKit
     private var strokeSampleIndex: Int32 = 0
     private var initialMoveEventIndexLimit: Int64
     private var touchBeganForce: Float = 0
-    @objc private(set) var reverseBarrelRoll: Bool = false
     @objc static private(set) var isDrawing: Bool = false
     @objc static var isTurningToHover:Bool = false
     @objc static private(set) var pencilPausesNativeTouch: Bool = false
     
-    @objc static var barrelRollChanged: Bool = false
     
     @objc var disableTilt: Bool = false
 
@@ -131,7 +127,6 @@ import UIKit
         PencilHandler.pencilAndHoverMode = selectedProfile.pencilAndHoverMode
         
         pressureCurveEnabled = selectedProfile.pressureCurveEnabled
-        reverseBarrelRoll = selectedProfile.reverseBarrelRoll
         
         if #available(iOS 15.0, *) {
             IAPManager.checkPurchaseInfo(.PencilProPack) { info in
@@ -240,7 +235,6 @@ import UIKit
         guard let touch = touches.first else { return }
         let location = touch.location(in: streamView)
         let normalizedLocation = self.getNormalizedLocation(point: location)
-        sideButtonPosition = normalizedLocation
         if let streamView = streamView as? StreamView {
             switch touch.phase {
             case .began where PencilHandler.pencilAndHoverMode == .pencilToMouse:
@@ -324,22 +318,6 @@ import UIKit
         return tilt
     }
 
-    private var previousRollAngle: CGFloat?
-    @available(iOS 17.5, *)
-    func getBarrelRoll(fromRollAngle rollAngle: CGFloat) -> UInt16 {
-        if let previousRollAngle = previousRollAngle, !PencilHandler.barrelRollChanged {
-            PencilHandler.barrelRollChanged = rollAngle != previousRollAngle
-        }
-        else {
-            previousRollAngle = rollAngle
-        }
-        let degrees = rollAngle * 180.0 / .pi
-        let uiKitRoll = (degrees.truncatingRemainder(dividingBy: 360.0) + 360.0)
-            .truncatingRemainder(dividingBy: 360.0)
-        let twist = reverseBarrelRoll ? uiKitRoll
-            : (360.0 - uiKitRoll).truncatingRemainder(dividingBy: 360.0)
-        return UInt16(twist.rounded()) % 360
-    }
     
     private func getNormalizedLocation(point: CGPoint) -> CGPoint {
         let location = self.adjustCoordinatesForVideoArea(point: point)
@@ -367,14 +345,7 @@ import UIKit
                 .applying(CGAffineTransform(translationX: pencilTipOffset.x, y: pencilTipOffset.y))
             let azimuth = touch.azimuthAngle(in: streamView)
             let altitude = touch.altitudeAngle
-            let barrelRoll: UInt16
-            if #available(iOS 17.5, *) {
-                barrelRoll = pencilProEnabled ? self.getBarrelRoll(fromRollAngle: touch.rollAngle) : UInt16(LI_BARREL_ROLL_UNKNOWN)
-            } else {
-                barrelRoll = UInt16(LI_BARREL_ROLL_UNKNOWN)
-            }
             var normalizedLocation = self.getNormalizedLocation(point: point)
-            sideButtonPosition = normalizedLocation
             var force = Float(touch.force/touch.maximumPossibleForce)/sin(Float(altitude))
             force  = (self.pencilTickEnabled && force == 0) ? previousForce : force
             
@@ -451,19 +422,19 @@ import UIKit
                 }
                 */
                 
-                if self.strokePhase != .phase1 || !self.pencilTickEnabled {LiSendPenEventWithBarrelRoll(eventType, UInt8(LI_TOOL_TYPE_PEN), 0, Float(sendableNormalizedLocation.x), Float(sendableNormalizedLocation.y), sendableForce, 0, 0, self.getRotation(fromAzimuthAngle: Float(azimuth)), self.getTilt(fromAltitudeAngle: Float(altitude)), barrelRoll)}
+                if self.strokePhase != .phase1 || !self.pencilTickEnabled {LiSendPenEvent(eventType, UInt8(LI_TOOL_TYPE_PEN), 0, Float(sendableNormalizedLocation.x), Float(sendableNormalizedLocation.y), sendableForce, 0, 0, self.getRotation(fromAzimuthAngle: Float(azimuth)), self.getTilt(fromAltitudeAngle: Float(altitude)))}
                 else {
-                    LiSendPenEventWithBarrelRoll(UInt8(LI_TOUCH_EVENT_HOVER), UInt8(LI_TOOL_TYPE_PEN), 0, Float(sendableNormalizedLocation.x), Float(sendableNormalizedLocation.y), 0, 0, 0, self.getRotation(fromAzimuthAngle: Float(azimuth)), self.getTilt(fromAltitudeAngle: Float(altitude)), barrelRoll)
+                    LiSendPenEvent(UInt8(LI_TOUCH_EVENT_HOVER), UInt8(LI_TOOL_TYPE_PEN), 0, Float(sendableNormalizedLocation.x), Float(sendableNormalizedLocation.y), 0, 0, 0, self.getRotation(fromAzimuthAngle: Float(azimuth)), self.getTilt(fromAltitudeAngle: Float(altitude)))
                 }
                 
                 if eventType == UInt8(LI_TOUCH_EVENT_UP) {
                     PencilHandler.isDrawing = false
                     PencilHandler.isTurningToHover = true
                     if PencilHandler.pencilAndHoverMode == .hoverDisabled || !PencilHandler.hoverSupported {
-                        LiSendPenEventWithBarrelRoll(UInt8(LI_TOUCH_EVENT_HOVER), UInt8(LI_TOOL_TYPE_PEN), 0, Float(self.latestNormalizedLocation.x), Float(self.latestNormalizedLocation.y), 0, 0, 0, self.getRotation(fromAzimuthAngle: Float(azimuth)), self.getTilt(fromAltitudeAngle: Float(altitude)), barrelRoll)
+                        LiSendPenEvent(UInt8(LI_TOUCH_EVENT_HOVER), UInt8(LI_TOOL_TYPE_PEN), 0, Float(self.latestNormalizedLocation.x), Float(self.latestNormalizedLocation.y), 0, 0, 0, self.getRotation(fromAzimuthAngle: Float(azimuth)), self.getTilt(fromAltitudeAngle: Float(altitude)))
                         DispatchQueue.global().asyncAfter(deadline: .now() + 0.0086){
                             if !PencilHandler.isDrawing {
-                                LiSendPenEventWithBarrelRoll(UInt8(LI_TOUCH_EVENT_HOVER_LEAVE), UInt8(LI_TOOL_TYPE_PEN), 0, Float(self.latestNormalizedLocation.x), Float(self.latestNormalizedLocation.y), 0, 0, 0, self.getRotation(fromAzimuthAngle: Float(azimuth)), self.getTilt(fromAltitudeAngle: Float(altitude)), barrelRoll)
+                                LiSendPenEvent(UInt8(LI_TOUCH_EVENT_HOVER_LEAVE), UInt8(LI_TOOL_TYPE_PEN), 0, Float(self.latestNormalizedLocation.x), Float(self.latestNormalizedLocation.y), 0, 0, 0, self.getRotation(fromAzimuthAngle: Float(azimuth)), self.getTilt(fromAltitudeAngle: Float(altitude)))
                             }
                         }
                     }
@@ -510,15 +481,9 @@ import UIKit
         handleDoubleTap(at: tap.hoverPose?.location)
     }
 
-    private func sendSideButton(_ event: Int32, at hoverPoint: CGPoint?) -> Bool {
-        let position = hoverPoint.map { getNormalizedLocation(point: $0) }
-            ?? sideButtonPosition ?? CGPoint(x: 0.5, y: 0.5)
-        return LiSendApplePencilSideButtonEvent(UInt8(event), Float(position.x), Float(position.y)) == 0
-    }
-
     private func handleDoubleTap(at hoverPoint: CGPoint?) {
+        // Stock Sunshine can't receive Pencil double-tap, so it only runs shortcuts
         if !doubleTapShortcutEnabled {
-            _ = sendSideButton(LI_APPLE_PENCIL_DOUBLE_TAP, at: hoverPoint)
             return
         }
         guard pencilProEnabled, !doubleTapShorcuts.isEmpty else { return }
@@ -536,36 +501,17 @@ import UIKit
         let route: SqueezeRoute?
         if squeeze.phase == .began {
             guard activeSqueeze == nil else { return }
-            route = squeezeShortcutEnabled ? .shortcut() : .native
+            // Stock Sunshine can't receive Pencil squeeze, so it only runs shortcuts
+            guard squeezeShortcutEnabled else { return }
+            route = .shortcut()
         } else {
             route = activeSqueeze
         }
 
         switch route {
-        case .native:
-            handleNativeSqueeze(squeeze)
         case .shortcut(let releaseKeys, let releaseOnly):
             handleShortcutSqueeze(squeeze, releaseKeys: releaseKeys, releaseOnly: releaseOnly)
         case nil:
-            break
-        }
-    }
-
-    @available(iOS 17.5, *)
-    private func handleNativeSqueeze(_ squeeze: UIPencilInteraction.Squeeze) {
-        let hoverPoint = squeeze.hoverPose?.location
-        switch squeeze.phase {
-        case .began:
-            if sendSideButton(LI_APPLE_PENCIL_SQUEEZE_BEGIN, at: hoverPoint) {
-                activeSqueeze = .native
-            }
-        case .changed:
-            _ = sendSideButton(LI_APPLE_PENCIL_SQUEEZE_CHANGE, at: hoverPoint)
-        case .ended, .cancelled:
-            activeSqueeze = nil
-            let event = squeeze.phase == .ended ? LI_APPLE_PENCIL_SQUEEZE_END : LI_APPLE_PENCIL_SQUEEZE_CANCEL
-            _ = sendSideButton(event, at: hoverPoint)
-        @unknown default:
             break
         }
     }

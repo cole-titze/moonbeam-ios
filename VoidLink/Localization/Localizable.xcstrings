@@ -5926,12 +5926,6 @@
         }
       }
     },
-    "barrelRollReminderTip" : {
-      "extractionState" : "manual"
-    },
-    "barrelRollReminderTipValidIAP" : {
-      "extractionState" : "manual"
-    },
     "Batch edit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19119,29 +19113,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "恢復執行中的應用程式"
-          }
-        }
-      }
-    },
-    "Reverse Barrel Roll" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "反转笔轴旋转"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "反轉筆軸旋轉"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "反轉筆軸旋轉"
           }
         }
       }

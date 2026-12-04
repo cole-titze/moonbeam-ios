@@ -75,6 +75,7 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
 #if !TARGET_OS_TV
 #endif
     UIBarButtonItem* _upButton;
+    UIBarButtonItem* _hostSettingsButton;
     NSArray<NSLayoutConstraint *> *_appCollectionSafeAreaConstraints;
     UIViewAutoresizing _appCollectionOriginalAutoresizingMask;
     BOOL _appCollectionOriginalTranslatesAutoresizingMask;
@@ -539,7 +540,10 @@ static NSMutableSet* hostList;
     // [self.collectionView setContentOffset:CGPointZero animated:NO];
     
     [self attachWaterMark];
-    self.navigationItem.rightBarButtonItems = VLBarButtonItems(PublicUtils.tvOS26Aavailable || !PublicUtils.isTVOS ? _upButton : nil, nil);
+    // Host Settings is iOS only (no button on tvOS)
+    self.navigationItem.rightBarButtonItems = PublicUtils.isTVOS
+        ? VLBarButtonItems(PublicUtils.tvOS26Aavailable ? _upButton : nil, nil)
+        : VLBarButtonItems(_upButton, _hostSettingsButton);
     self.revealViewController.mainFrameIsInHostView = false;
     // [self disableNavigation];
     [self updateTitle];
@@ -1005,6 +1009,13 @@ static NSMutableSet* hostList;
     
     _streamConfig.height = streamSettings.height.intValue;
     _streamConfig.width = streamSettings.width.intValue;
+    // A resolution picked in Host Settings overrides the stream settings one
+    CGSize hostResolution = [HostResolutionStore selectedResolutionForHostUUID:launchedApp.host.uuid];
+    if (hostResolution.width > 0 && hostResolution.height > 0) {
+        _streamConfig.width = (int)hostResolution.width;
+        _streamConfig.height = (int)hostResolution.height;
+        Log(LOG_I, @"Using Host Settings resolution %dx%d", _streamConfig.width, _streamConfig.height);
+    }
     
     NSLog(@"saveSettings.width %d, %d", _streamConfig.width, _streamConfig.height);
 #if TARGET_OS_TV
@@ -1963,6 +1974,7 @@ static NSMutableSet* hostList;
     if (_addHostButton) [barButtonItems addObject:_addHostButton];
     if (_helpButton) [barButtonItems addObject:_helpButton];
     if (_upButton) [barButtonItems addObject:_upButton];
+    if (_hostSettingsButton) [barButtonItems addObject:_hostSettingsButton];
 
     for (UIBarButtonItem *barButtonItem in barButtonItems) {
         [self applyThemeToNavigationButton:barButtonItem];
@@ -2103,7 +2115,31 @@ static NSMutableSet* hostList;
     //[self->_upButton setTitle: [LocalizationHelper localizedStringForKey: @"Select New Host"]];
     [_upButton setTarget:self];
     [_upButton setAction:@selector(switchToHostView)];
+
+#if !TARGET_OS_TV
+    // Opens Host Settings for the host whose apps are showing
+    _hostSettingsButton = [[UIBarButtonItem alloc] initWithTitle:[LocalizationHelper localizedStringForKey:@"Host Settings"]
+                                                           style:UIBarButtonItemStylePlain
+                                                          target:self
+                                                          action:@selector(hostSettingsButtonTapped)];
+    _hostSettingsButton.accessibilityLabel = [LocalizationHelper localizedStringForKey:@"Host Settings"];
+    if (@available(iOS 13.0, *)) {
+        CGFloat symbolSize = PublicUtils.liquidGlassEnabled ? 16 : 21.5;
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:symbolSize weight:UIImageSymbolWeightMedium];
+        _hostSettingsButton.title = nil;
+        _hostSettingsButton.image = [[UIImage systemImageNamed:@"gearshape" withConfiguration:config] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+        _hostSettingsButton.imageInsets = _upButton.imageInsets;
+    }
+    if (@available(iOS 26.0, *)) _hostSettingsButton.sharesBackground = false;
+#endif
 }
+
+#if !TARGET_OS_TV
+- (void)hostSettingsButtonTapped {
+    if (![self isInAppView] || !_selectedHost || self.presentedViewController) return;
+    [HostSettingsViewController presentForHost:_selectedHost from:self];
+}
+#endif
 
 // Particle animation for the active color theme, drawn over the main screens.
 static ThemeEffectsView* themeEffectsView;
@@ -2146,6 +2182,7 @@ static ThemeEffectsView* themeEffectsView;
     _settingsButton.tintColor = ThemeManager.appPrimaryColor;
     _profilesButton.tintColor = ThemeManager.appPrimaryColor;
     _upButton.tintColor = ThemeManager.appPrimaryColor;
+    _hostSettingsButton.tintColor = ThemeManager.appPrimaryColor;
     ((UIButton*)_addHostButton.customView).backgroundColor = PublicUtils.liquidGlassEnabled ? UIColor.clearColor : ThemeManager.appPrimaryColor;
     ((UIButton*)_helpButton.customView).tintColor = ThemeManager.appPrimaryColor;
     [self applyThemeToNavigationControls];
@@ -2619,11 +2656,7 @@ static ThemeEffectsView* themeEffectsView;
     
     [self.deeplinkCoordinator mainFrameDidAppear];
     
-#if !TARGET_OS_TV
-    if(!self.presentedViewController) {
-        [GenericUtils handleBarrelRollRedminderIn:self];
-    }
-#else
+#if TARGET_OS_TV
     [ControllerUtil handleGameControllerRequiredTipIn:self delay:1];
 #endif
 }

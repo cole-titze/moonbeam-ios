@@ -51,10 +51,6 @@
 
 static NSString* VLTerminationHintForErrorCode(int errorCode) {
     switch (errorCode) {
-        case ML_ERROR_CONTROL_DISCONNECT_TIMEOUT:
-            return @"Timeout type: control disconnect timeout.\nThe control stream started disconnecting, but the final disconnect event never arrived before the timeout expired.";
-        case ML_ERROR_CONTROL_UNEXPECTED_DISCONNECT:
-            return @"Timeout type: enet peer timeout disconnect / unexpected control stream disconnect.\nThe established control stream was dropped by ENet or the host/network unexpectedly.";
         case -1:
             return @"Possible causes:\n- control disconnect timeout\n- enet peer timeout disconnect\n- unexpected control stream disconnect\n- video receive socket failure\n- audio receive socket failure\n- input send socket failure\n- control message send/ack failure\n- loss stats/control buffer malloc failure\n- video buffer malloc failure\n- audio packet malloc failure\n- unknown socket failure";
         case ETIMEDOUT:

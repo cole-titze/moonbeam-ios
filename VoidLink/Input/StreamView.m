@@ -96,7 +96,8 @@ static NSString *HostTypableText(NSString *text) {
     
     bool isPencilHovering;
     NSMutableSet* keysDown;
-    
+    NSString* sentKeyboardText;
+
     // iOS 13.4 mouse support
     NSInteger lastMouseButtonMask;
     float lastMouseX;
@@ -208,6 +209,7 @@ static NSString *HostTypableText(NSString *text) {
     localMousePointerMode = streamConfig.localMousePointerMode;
     
     keysDown = [[NSMutableSet alloc] init];
+    sentKeyboardText = @"";
     keyInputField = [[KeyboardInputField alloc] initWithFrame:CGRectZero];
     [keyInputField setKeyboardType:UIKeyboardTypeDefault];
     [keyInputField setAutocorrectionType:UITextAutocorrectionTypeNo];
@@ -782,6 +784,7 @@ static NSString *HostTypableText(NSString *text) {
         // Prepare the textbox used to capture keyboard events.
         keyInputField.delegate = self;
         keyInputField.text = KeyboardInputSentinel;
+        sentKeyboardText = @"";
     #if !TARGET_OS_TV
     // Prepare the toolbar above the keyboard for more options
         if(settings.showKeyboardToolbar){
@@ -1268,21 +1271,6 @@ static NSString *HostTypableText(NSString *text) {
     return 90 - MIN(90, altitudeDegs);
 }
 
-static CGFloat previousRollAngle = 0;
-- (uint16_t)getBarrelRollFromRollAngle:(CGFloat)rollAngle API_AVAILABLE(ios(17.5)) {
-    if(previousRollAngle == 0){
-        previousRollAngle = rollAngle;
-    }
-    else {
-        PencilHandler.barrelRollChanged = rollAngle != previousRollAngle;
-    }
-    
-    CGFloat degrees = rollAngle * (180.0 / M_PI);
-    CGFloat uiKitRoll = fmod(fmod(degrees, 360.0) + 360.0, 360.0);
-    CGFloat twist = PencilHandler.shared.reverseBarrelRoll ? uiKitRoll : fmod(360.0 - uiKitRoll, 360.0);
-    return ((uint16_t)lround(twist)) % 360;
-}
-
 - (BOOL)sendStylusEvent:(UITouch*)event {
     uint8_t type;
     
@@ -1314,17 +1302,11 @@ static CGFloat previousRollAngle = 0;
     
     // CGFloat pressure = (event.force / event.maximumPossibleForce) / sin(event.altitudeAngle);
     
-    uint16_t barrelRoll = LI_BARREL_ROLL_UNKNOWN;
-    if (@available(iOS 17.5, *)) {
-        barrelRoll = [self getBarrelRollFromRollAngle:event.rollAngle];
-    }
-
-    return LiSendPenEventWithBarrelRoll(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
-                                        (event.force / event.maximumPossibleForce) / sin(event.altitudeAngle),
-                                        0.0f, 0.0f,
-                                        [self getRotationFromAzimuthAngle:[event azimuthAngleInView:self]],
-                                        [self getTiltFromAltitudeAngle:event.altitudeAngle],
-                                        barrelRoll) != LI_ERR_UNSUPPORTED;
+    return LiSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
+                          (event.force / event.maximumPossibleForce) / sin(event.altitudeAngle),
+                          0.0f, 0.0f,
+                          [self getRotationFromAzimuthAngle:[event azimuthAngleInView:self]],
+                          [self getTiltFromAltitudeAngle:event.altitudeAngle]) != LI_ERR_UNSUPPORTED;
 }
 
 - (void)sendStylusHoverEvent:(UIHoverGestureRecognizer*)gesture API_AVAILABLE(ios(13.0)) {
@@ -1371,7 +1353,6 @@ static CGFloat previousRollAngle = 0;
     
     uint16_t rotationAngle = LI_ROT_UNKNOWN;
     uint8_t tiltAngle = LI_TILT_UNKNOWN;
-    uint16_t barrelRoll = LI_BARREL_ROLL_UNKNOWN;
 #if defined(__IPHONE_16_4) || defined(__TVOS_16_4)
     if (@available(iOS 16.4, *)) {
         rotationAngle = [self getRotationFromAzimuthAngle:[gesture azimuthAngleInView:self]];
@@ -1379,10 +1360,6 @@ static CGFloat previousRollAngle = 0;
     }
 #endif
 
-    if (@available(iOS 17.5, *)) {
-        barrelRoll = [self getBarrelRollFromRollAngle:gesture.rollAngle];
-    }
-    
     __block CGPoint normalizedHoverLocation = CGPointMake(location.x/videoSize.width, location.y/videoSize.height);
     dispatch_after(0, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE,0), ^{// Code to execute after the delay
         if(PencilHandler.isDrawing && PencilHandler.pencilAndHoverMode == pencilOnly && PencilHandler.pencilAndHoverMode == hoverDisabled) return;
@@ -1392,7 +1369,7 @@ static CGFloat previousRollAngle = 0;
                      normalizedHoverLocation = PencilHandler.shared.latestNormalizedLocation;
                     PencilHandler.isTurningToHover = false;
                 }
-                if(!PencilHandler.isDrawing) LiSendPenEventWithBarrelRoll(type, LI_TOOL_TYPE_PEN, 0, normalizedHoverLocation.x, normalizedHoverLocation.y, distance, 0.0f, 0.0f, rotationAngle, tiltAngle, barrelRoll) ;
+                if(!PencilHandler.isDrawing) LiSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, normalizedHoverLocation.x, normalizedHoverLocation.y, distance, 0.0f, 0.0f, rotationAngle, tiltAngle) ;
                 break;
             case pencilToMouse:
                 if(gesture.state != UIGestureRecognizerStateEnded) [self updateCursorLocation:originalLocation isMouse:NO];
@@ -2060,11 +2037,20 @@ static CGFloat previousRollAngle = 0;
         [keyInputField removeFromSuperview];
         return false;
     }
-    
-    LiSendKeyboardEvent(0x0d, KEY_ACTION_DOWN, 0);
-    usleep(50 * 1000);
-    LiSendKeyboardEvent(0x0d, KEY_ACTION_UP, 0);
-    
+
+    // Commit any in-progress IME composition and send it before the Return key
+    if (textField.markedTextRange != nil) {
+        [textField unmarkText];
+    }
+    [self onKeyboardPressed:textField];
+
+    dispatch_async(HostTextInputQueue(), ^{
+        LiSendKeyboardEvent(0x0d, KEY_ACTION_DOWN, 0);
+        usleep(50 * 1000);
+        LiSendKeyboardEvent(0x0d, KEY_ACTION_UP, 0);
+    });
+
+    [self resetKeyboardTextField:textField];
     return NO;
 }
 
@@ -2096,33 +2082,128 @@ static CGFloat previousRollAngle = 0;
 }
 #endif
 
-- (void)onKeyboardPressed:(UITextField *)textField {
+#if !TARGET_OS_TV
+// Returns YES if the string is non-empty and made up only of Hangul syllables and jamo
+static BOOL isHangul(NSString* string) {
+    if (string.length == 0) {
+        return NO;
+    }
+    for (NSUInteger i = 0; i < string.length; i++) {
+        unichar c = [string characterAtIndex:i];
+        if (!((c >= 0x1100 && c <= 0x11FF) ||   // Hangul Jamo
+              (c >= 0x3130 && c <= 0x318F) ||   // Hangul Compatibility Jamo
+              (c >= 0xA960 && c <= 0xA97F) ||   // Hangul Jamo Extended-A
+              (c >= 0xAC00 && c <= 0xD7A3) ||   // Hangul Syllables
+              (c >= 0xD7B0 && c <= 0xD7FF))) {  // Hangul Jamo Extended-B
+            return NO;
+        }
+    }
+    return YES;
+}
 
-    if (textField.markedTextRange) return;
+// Splits a string into user-perceived characters (a Hangul syllable or an emoji is one character)
+static NSArray<NSString*>* composedCharacters(NSString* string) {
+    NSMutableArray<NSString*>* characters = [[NSMutableArray alloc] init];
+    [string enumerateSubstringsInRange:NSMakeRange(0, string.length)
+                               options:NSStringEnumerationByComposedCharacterSequences
+                            usingBlock:^(NSString* substring, NSRange substringRange, NSRange enclosingRange, BOOL* stop) {
+        [characters addObject:substring];
+    }];
+    return characters;
+}
+#endif
+
+- (void)resetKeyboardTextField:(UITextField *)textField {
+    // Reset text field back to known state
+    textField.text = KeyboardInputSentinel;
+    sentKeyboardText = @"";
+
+    // Move the insertion point back to the end of the text box
+    UITextRange *textRange = [textField textRangeFromPosition:textField.endOfDocument toPosition:textField.endOfDocument];
+    [textField setSelectedTextRange:textRange];
+}
+
+- (void)onKeyboardPressed:(UITextField *)textField {
 
 #if TARGET_OS_TV
     return;
 #else
 
-    NSString* inputText = textField.text;
-    // If the text became empty, we know the user pressed the backspace key.
-    if ([inputText isEqual:@""]) {
-        dispatch_async(HostTextInputQueue(), ^{
-            LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
-            usleep(50 * 1000);
-            LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
-        });
-    } else if (inputText.length > KeyboardInputSentinel.length) {
-        // Typed or pasted text: send it in order, one key per character.
-        [self typeTextOnHost:[inputText substringFromIndex:KeyboardInputSentinel.length]];
+    NSString* inputText = textField.text ?: @"";
+
+    // While an IME is composing, the marked text isn't final yet. For most IMEs
+    // (Japanese, Chinese) it can contain Latin letters that must not reach the host,
+    // so only consider the committed text before it and send the rest once it's
+    // committed. Hangul being composed is real text that only gets replaced, so
+    // send it right away and let the diff below fix it up as it changes.
+    UITextRange* markedTextRange = textField.markedTextRange;
+    if (markedTextRange != nil && !isHangul([textField textInRange:markedTextRange])) {
+        NSInteger committedLength = [textField offsetFromPosition:textField.beginningOfDocument toPosition:markedTextRange.start];
+        if (committedLength <= 0 || committedLength > (NSInteger)inputText.length) {
+            return;
+        }
+        inputText = [inputText substringToIndex:committedLength];
     }
-    
-    // Reset text field back to known state
-    textField.text = KeyboardInputSentinel;
-    
-    // Move the insertion point back to the end of the text box
-    UITextRange *textRange = [textField textRangeFromPosition:textField.endOfDocument toPosition:textField.endOfDocument];
-    [textField setSelectedTextRange:textRange];
+
+    // If the text became empty, the user pressed backspace past our sentinel.
+    // Normally the field held only the sentinel, so that's one backspace on the host.
+    // If it still held sent text (holding backspace deletes a whole word at once),
+    // delete that text on the host instead.
+    if (inputText.length == 0) {
+        NSUInteger backspaces = MAX(composedCharacters(sentKeyboardText).count, (NSUInteger)1);
+        dispatch_async(HostTextInputQueue(), ^{
+            for (NSUInteger i = 0; i < backspaces; i++) {
+                LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
+                usleep(50 * 1000);
+                LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
+            }
+        });
+        [self resetKeyboardTextField:textField];
+        return;
+    }
+
+    // Strip our sentinel
+    NSString* currentText = [inputText hasPrefix:KeyboardInputSentinel] ? [inputText substringFromIndex:KeyboardInputSentinel.length] : inputText;
+
+    // Some IMEs (like Korean) compose by replacing the characters they just typed
+    // (ㅎ -> 하 -> 한), so we can't just send what was appended. Instead, find what
+    // changed since the last update and send backspaces for the removed characters
+    // followed by the new ones.
+    NSArray<NSString*>* sentCharacters = composedCharacters(sentKeyboardText);
+    NSArray<NSString*>* currentCharacters = composedCharacters(currentText);
+    NSUInteger commonLength = 0;
+    while (commonLength < sentCharacters.count &&
+           commonLength < currentCharacters.count &&
+           [sentCharacters[commonLength] isEqualToString:currentCharacters[commonLength]]) {
+        commonLength++;
+    }
+
+    NSUInteger backspaces = sentCharacters.count - commonLength;
+    NSString* addedText = [[currentCharacters subarrayWithRange:NSMakeRange(commonLength, currentCharacters.count - commonLength)] componentsJoinedByString:@""];
+    sentKeyboardText = currentText;
+
+    if (backspaces > 0 || addedText.length > 0) {
+        dispatch_async(HostTextInputQueue(), ^{
+            for (NSUInteger i = 0; i < backspaces; i++) {
+                LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
+                usleep(50 * 1000);
+                LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
+            }
+        });
+        [self typeTextOnHost:addedText];
+    }
+
+    // Reset the text field once the user reaches a point where no IME could still
+    // be composing (whitespace or punctuation), or if the text gets long.
+    // Resetting after every character breaks IMEs that rewrite previous characters.
+    if (markedTextRange == nil && currentText.length > 0) {
+        unichar lastCharacter = [currentText characterAtIndex:currentText.length - 1];
+        if (currentText.length >= 256 ||
+            [[NSCharacterSet whitespaceAndNewlineCharacterSet] characterIsMember:lastCharacter] ||
+            [[NSCharacterSet punctuationCharacterSet] characterIsMember:lastCharacter]) {
+            [self resetKeyboardTextField:textField];
+        }
+    }
 #endif
 }
 

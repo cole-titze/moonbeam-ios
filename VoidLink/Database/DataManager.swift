@@ -157,6 +157,13 @@ final class DataManager: NSObject {
         }
     }
 
+    /// Saves Host Settings address edits to the host's address pool.
+    func saveHostAddressPool(for host: TemporaryHost, adding added: Set<String>, removing removed: Set<String>) {
+        guard !added.isEmpty || !removed.isEmpty else { return }
+        host.updateAddressPool(adding: added, removing: removed)
+        update(host)
+    }
+
     func updateAppsForExistingHost(_ host: TemporaryHost) {
         managedObjectContext.performAndWait {
             guard let parent = findHost(host) else { return }
@@ -205,6 +212,7 @@ final class DataManager: NSObject {
     }
 
     func removeHost(_ host: TemporaryHost) {
+        HostResolutionStore.removeAll(forHostUUID: host.uuid)
         managedObjectContext.performAndWait {
             if let managedHost = findHost(host) {
                 managedObjectContext.delete(managedHost)

@@ -14,8 +14,20 @@
 
 #include "Limelight.h"
 
+// Set when the app goes to the background without Picture in Picture, so
+// video and audio stay paused until it comes back.
+extern bool appDidEnterBackgroundWithoutPip;
+
+typedef struct {
+    int bitDepth;
+    BOOL yuv444;
+    BOOL fullRange;
+} VideoDecoderOutputFormat;
+
 @interface VideoDecoderRenderer : NSObject
 
+// Atomic snapshot for the stats overlay; independent of the negotiated codec.
+@property (atomic, readonly) VideoDecoderOutputFormat decoderOutputFormat;
 @property (atomic, readonly) PlotMetrics decodeMetrics;
 @property (atomic, readonly) PlotMetrics frameQueueMetrics;
 @property (atomic, assign) bool needRequeuing;
@@ -26,7 +38,7 @@
 
 - (id)initWithView:(UIView*)view callbacks:(id<ConnectionCallbacks>)callbacks streamAspectRatio:(float)aspectRatio;
 
-- (void)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate fullRange:(BOOL)fullRange request10BitCodec:(BOOL)enableHdr;
+- (void)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate fullRange:(BOOL)fullRange;
 
 - (void)renderFrame:(Frame *)frame atTime:(CMTime)targetTime;
 - (void)cleanup;

@@ -282,7 +282,6 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "pencilModeStack": .init(messageKey: "pencilModeStackTip", learnMoreURLKey: nil),
     "doubleTapShortcutStack": .init(messageKey: "doubleTapShortcutStackTip", learnMoreURLKey: nil),
     "squeezeShortcutStack": .init(messageKey: "squeezeShortcutStackTip", learnMoreURLKey: nil),
-    "reverseBarrelRollStack": .init(messageKey: "reverseBarrelRollStackTip", learnMoreURLKey: nil),
 
     // Gestures
     "softKeyboardGestureStack": .init(messageKey: "softKeyboardGestureStackTip", learnMoreURLKey: "softKeyboardGestureStackDoc"),
@@ -394,7 +393,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case pressureCurve = "pressureCurveStack"
     case doubleTapShortcut = "doubleTapShortcutStack"
     case squeezeShortcut = "squeezeShortcutStack"
-    case reverseBarrelRoll = "reverseBarrelRollStack"
     case pencilPausesNativeTouch = "pencilPausesNativeTouchStack"
     case disablePencilSlideGesture = "disablePencilSlideGestureStack"
     case pencilMode = "pencilModeStack"
@@ -522,7 +520,6 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .pressureCurve: return "Pressure Curve"
         case .doubleTapShortcut: return "Custom Double Tap Keyboard Shortcut"
         case .squeezeShortcut: return "Custom Squeeze Keyboard Shortcut"
-        case .reverseBarrelRoll: return "Reverse Barrel Roll"
         case .pencilPausesNativeTouch: return "Drawing Pauses Native Touch"
         case .disablePencilSlideGesture: return "Disable Slide Gesture for Pencil"
         case .pencilMode: return "Pencil Mode"
@@ -1332,7 +1329,6 @@ final class SettingsItemRegistry: ObservableObject {
     let pressureCurve = SettingsItemModel<Bool>(id: .pressureCurve, value: false)
     let doubleTapShortcut = SettingsItemModel<Bool>(id: .doubleTapShortcut, value: false)
     let squeezeShortcut = SettingsItemModel<Bool>(id: .squeezeShortcut, value: false)
-    let reverseBarrelRoll = SettingsItemModel<Bool>(id: .reverseBarrelRoll, value: false)
     let pencilPausesNativeTouch = SettingsItemModel<Bool>(id: .pencilPausesNativeTouch, value: false)
     let disablePencilSlideGesture = SettingsItemModel<Bool>(id: .disablePencilSlideGesture, value: false)
     let pencilMode = SettingsItemModel<Int>(id: .pencilMode, value: PencilAndHoverMode.pencilOnly.rawValue)
@@ -1466,7 +1462,6 @@ final class SettingsItemRegistry: ObservableObject {
             pressureCurve.objectWillChange,
             doubleTapShortcut.objectWillChange,
             squeezeShortcut.objectWillChange,
-            reverseBarrelRoll.objectWillChange,
             pencilPausesNativeTouch.objectWillChange,
             disablePencilSlideGesture.objectWillChange,
             pencilMode.objectWillChange,
@@ -3339,20 +3334,6 @@ final class SettingsSession: NSObject, ObservableObject {
                  isGameProfileSetting: true,
                  onValueChanged: { $0.squeezeShortcutChanged() }
             ),
-            toggleItem(
-                \.reverseBarrelRoll,
-                isVisible: { _ in
-                    PublicUtils.iOS17_5Available && IAPManager.isValid(.PencilProPack)
-                },
-                isEnabled: { _ in
-                    PublicUtils.iOS17_5Available
-                },
-                hasInfo: true,
-                isGameProfileSetting: true,
-                onValueChanged: { session in
-                    GenericUtils.handleFirstReversingBarrelRoll(in: session.presentingController)
-                }
-            ),
             pickerItem(
                 \.pencilMode,
                 options: { $0.pencilModeOptions },
@@ -5082,7 +5063,6 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.pressureCurve.value = profile.pressureCurveEnabled
         itemRegistry.doubleTapShortcut.value = profile.doubleTapShorcutEnabled
         itemRegistry.squeezeShortcut.value = profile.squeezeShorcutEnabled
-        itemRegistry.reverseBarrelRoll.value = profile.reverseBarrelRoll
         itemRegistry.pencilMode.value = profile.pencilAndHoverMode.rawValue
         itemRegistry.pencilPausesNativeTouch.value = profile.pencilPausesNativeTouch
         itemRegistry.disablePencilSlideGesture.value = profile.disablePencilSlideGestures
@@ -5322,7 +5302,6 @@ final class SettingsSession: NSObject, ObservableObject {
         profile.pressureCurveEnabled = itemRegistry.pressureCurve.value
         profile.doubleTapShorcutEnabled = itemRegistry.doubleTapShortcut.value
         profile.squeezeShorcutEnabled = itemRegistry.squeezeShortcut.value
-        profile.reverseBarrelRoll = itemRegistry.reverseBarrelRoll.value
         profile.pencilAndHoverMode = PencilAndHoverMode(rawValue: itemRegistry.pencilMode.value) ?? .pencilOnly
         profile.pencilPausesNativeTouch = itemRegistry.pencilPausesNativeTouch.value
         profile.disablePencilSlideGestures = itemRegistry.disablePencilSlideGesture.value
@@ -5666,7 +5645,6 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.pressureCurve.value = false
         itemRegistry.doubleTapShortcut.value = false
         itemRegistry.squeezeShortcut.value = false
-        itemRegistry.reverseBarrelRoll.value = false
         itemRegistry.pencilPausesNativeTouch.value = false
         itemRegistry.disablePencilSlideGesture.value = false
         itemRegistry.pencilTipOffset.value = false

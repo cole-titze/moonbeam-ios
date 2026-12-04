@@ -2038,8 +2038,14 @@ import ObjectiveC.runtime
     private func handleButtonUp(leaveNonSkillButtonAlone:Bool = false, event: UIEvent? = nil) {
         if !self.isUserInteractionEnabled {return}
         if !OnScreenWidgetView.editMode {
+            let doubleTapButtonState = self.doubleTapButtonDown
             DispatchQueue.main.asyncAfter(deadline: .now() + (self.hasDisplacementBasedStickPad ? 0.02 : 0)) {
-                self.sendComboButtonsUpEvent(comboStrings: self.comboButtonStrings)
+                if self.widgetType == .touchPad, self.hasUnifiedDoubleTapButton {
+                    self.handleTouchpadDoubleTapButtonUpEvent(state: doubleTapButtonState)
+                }
+                else {
+                    self.sendComboButtonsUpEvent(comboStrings: self.comboButtonStrings)
+                }
             }
         }
         
@@ -2438,6 +2444,7 @@ import ObjectiveC.runtime
         self.touchBegan = true
         self.directionPadTouchBegan = true
         self.firstTouchMoved = false
+        self.touchpadDoubleTapMovement = TouchpadDoubleTapMovement()
         self.scrollEventSent = false
         self.tickFlag = 0
         // super.touchesBegan(touches, with: event)
@@ -2494,16 +2501,12 @@ import ObjectiveC.runtime
                 case "LSVPAD":
                     self.clearLeftStickTouchPadFlag()
                     self.inertialScroller.timer?.pause()
-                    if quickDoubleTapDetected {
-                        self.showl3r3Indicator()
-                        self.sendComboButtonsDownEvent(comboStrings: self.comboButtonStrings)}
+                    self.handleTouchpadDoubleTapButtonDownEvent()
                 case "RSVPAD":
                     GenericUtils.handleVelocityBasedTouchpadTip(in: self.parentViewController)
                     self.clearRightStickTouchPadFlag()
                     self.inertialScroller.timer?.pause()
-                    if quickDoubleTapDetected {
-                        self.showl3r3Indicator()
-                        self.sendComboButtonsDownEvent(comboStrings: self.comboButtonStrings)}
+                    self.handleTouchpadDoubleTapButtonDownEvent()
                 case "DS4TOUCH":
                     if quickDoubleTapDetected {
                         self.showl3r3Indicator()
@@ -2530,10 +2533,7 @@ import ObjectiveC.runtime
                         }
                     }
                 case "LTPAD", "RTPAD","MOUSEWHEEL", "WHEEL", "DISCRETEWHEEL", "DSWHEEL":
-                    if quickDoubleTapDetected && !self.comboButtonStrings.isEmpty {
-                        self.showl3r3Indicator()
-                        self.sendComboButtonsDownEvent(comboStrings: self.comboButtonStrings)
-                    }
+                    self.handleTouchpadDoubleTapButtonDownEvent()
                 case "MAGNIFIER":
                     GenericUtils.handleMagnifierTip(in: self.parentViewController)
                     if quickDoubleTapDetected && activeTouchesCount == 1 {
@@ -2566,9 +2566,7 @@ import ObjectiveC.runtime
                             self.stickThumb.strokeColor = UIColor(white: 0, alpha: 0.3).cgColor
                             self.updateStickIndicator()
                         }
-                        if quickDoubleTapDetected {
-                            self.showl3r3Indicator()
-                            self.sendComboButtonsDownEvent(comboStrings: self.comboButtonStrings)}
+                        self.handleTouchpadDoubleTapButtonDownEvent()
                     }
                 case "RSPAD":
                     self.hasTrackPoint = touchPointAnchored || widgetType == .button
@@ -2585,9 +2583,7 @@ import ObjectiveC.runtime
                             self.stickThumb.strokeColor = UIColor(white: 0, alpha: 0.3).cgColor
                             self.updateStickIndicator()
                         }
-                        if quickDoubleTapDetected {
-                            self.showl3r3Indicator()
-                            self.sendComboButtonsDownEvent(comboStrings: self.comboButtonStrings)}
+                        self.handleTouchpadDoubleTapButtonDownEvent()
                     }
                 default:
                     break
@@ -2658,6 +2654,42 @@ import ObjectiveC.runtime
         }
     }
     
+    private final class TouchpadDoubleTapMovement {
+        var hasMoved = false
+    }
+    private var touchpadDoubleTapMovement = TouchpadDoubleTapMovement()
+    private final class TouchpadDoubleTapButtonState {
+        var isButtonDown = false
+    }
+    private var doubleTapButtonDown = TouchpadDoubleTapButtonState()
+    private var hasUnifiedDoubleTapButton:Bool = false
+    private func handleTouchpadDoubleTapButtonDownEvent() {
+        hasUnifiedDoubleTapButton = true
+        slideThreshold = 1
+        self.doubleTapButtonDown = TouchpadDoubleTapButtonState()
+        if quickDoubleTapDetected {
+            let movement = self.touchpadDoubleTapMovement
+            let state = self.doubleTapButtonDown
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                if !movement.hasMoved {
+                    self.showl3r3Indicator()
+                    self.sendComboButtonsDownEvent(comboStrings: self.comboButtonStrings)
+                    state.isButtonDown = true
+                }
+            }
+        }
+    }
+    
+    private func handleTouchpadDoubleTapButtonUpEvent(state: TouchpadDoubleTapButtonState) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            if state.isButtonDown {
+                self.sendComboButtonsUpEvent(comboStrings: self.comboButtonStrings)
+                state.isButtonDown = false
+                self.l3r3Indicator.isHidden = true
+            }
+        }
+    }
+
     private func moveByTouch(touch: UITouch){
         let currentLocation: CGPoint
         if OnScreenWidgetView.editMode {
@@ -2907,6 +2939,7 @@ import ObjectiveC.runtime
             // First move event
             self.latestTouchLocation = currentTouchLocation
             self.firstTouchMoved = true
+            self.touchpadDoubleTapMovement.hasMoved = true
         }
         
         self.deltaX = currentTouchLocation.x - self.latestTouchLocation.x
@@ -2967,8 +3000,12 @@ import ObjectiveC.runtime
                 self.weightedDeltaY = Int(self.deltaY * 1.7 * self.sensitivityFactorY)
                 if self.firstTouchMoved {
                     if !self.absMousePaused {
-                        let reachedEdgeMask = LiSendMouseMoveAsMousePositionEvent(Int16(truncatingIfNeeded: self.weightedDeltaX), Int16(truncatingIfNeeded: self.weightedDeltaY), Int16(self.superViewWidth), Int16(self.superViewHeight))
-                        if reachedEdgeMask>0 {
+                        LiSendMouseMoveAsMousePositionEvent(Int16(truncatingIfNeeded: self.weightedDeltaX), Int16(truncatingIfNeeded: self.weightedDeltaY), Int16(self.superViewWidth), Int16(self.superViewHeight))
+                        var cursorX: Float = 0.5
+                        var cursorY: Float = 0.5
+                        LiGetMousePosition(&cursorX, &cursorY)
+                        let reachedEdge = cursorX <= 0 || cursorX >= 1 || cursorY <= 0 || cursorY >= 1
+                        if reachedEdge {
                             self.handleMousePadButtonActionUp()
                             self.absMousePaused = true
                             DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {
