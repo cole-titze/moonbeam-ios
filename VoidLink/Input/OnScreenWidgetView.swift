@@ -2967,8 +2967,12 @@ import ObjectiveC.runtime
                 self.weightedDeltaY = Int(self.deltaY * 1.7 * self.sensitivityFactorY)
                 if self.firstTouchMoved {
                     if !self.absMousePaused {
-                        let reachedEdgeMask = LiSendMouseMoveAsMousePositionEvent(Int16(truncatingIfNeeded: self.weightedDeltaX), Int16(truncatingIfNeeded: self.weightedDeltaY), Int16(self.superViewWidth), Int16(self.superViewHeight))
-                        if reachedEdgeMask>0 {
+                        LiSendMouseMoveAsMousePositionEvent(Int16(truncatingIfNeeded: self.weightedDeltaX), Int16(truncatingIfNeeded: self.weightedDeltaY), Int16(self.superViewWidth), Int16(self.superViewHeight))
+                        var cursorX: Float = 0.5
+                        var cursorY: Float = 0.5
+                        LiGetMousePosition(&cursorX, &cursorY)
+                        let reachedEdge = cursorX <= 0 || cursorX >= 1 || cursorY <= 0 || cursorY >= 1
+                        if reachedEdge {
                             self.handleMousePadButtonActionUp()
                             self.absMousePaused = true
                             DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {

@@ -52,6 +52,8 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
 // - (void)logColorMetadataForFrameIfNeeded:(Frame *)frame;
 @end
 
+bool appDidEnterBackgroundWithoutPip = false;
+
 @implementation VideoDecoderRenderer {
     dispatch_queue_t _sq, _vtq;
     StreamView* _view;

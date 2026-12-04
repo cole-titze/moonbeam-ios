@@ -7,12 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1B2C3D4E5F60000000002 /* rs.c in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000001 /* rs.c */; };
+		A1B2C3D4E5F60000000003 /* rs.c in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000001 /* rs.c */; };
+		A1B2C3D4E5F60100000002 /* oblas_common.c in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60100000001 /* oblas_common.c */; };
+		A1B2C3D4E5F60100000003 /* oblas_common.c in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60100000001 /* oblas_common.c */; };
+		A1B2C3D4E5F60200000002 /* oblas_lite.c in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60200000001 /* oblas_lite.c */; };
+		A1B2C3D4E5F60200000003 /* oblas_lite.c in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60200000001 /* oblas_lite.c */; };
 		180B87D62E65DF27007D9E22 /* MicrophoneStream.c in Sources */ = {isa = PBXBuildFile; fileRef = 180B87D42E65DF27007D9E22 /* MicrophoneStream.c */; };
 		180B87D72E65DF27007D9E22 /* RecorderCallbacks.c in Sources */ = {isa = PBXBuildFile; fileRef = 180B87D52E65DF27007D9E22 /* RecorderCallbacks.c */; };
 		180B87D82E65DF27007D9E22 /* MicrophoneStream.c in Sources */ = {isa = PBXBuildFile; fileRef = 180B87D42E65DF27007D9E22 /* MicrophoneStream.c */; };
 		180B87D92E65DF27007D9E22 /* RecorderCallbacks.c in Sources */ = {isa = PBXBuildFile; fileRef = 180B87D52E65DF27007D9E22 /* RecorderCallbacks.c */; };
-		180B87DA2E65DF27007D9E22 /* rswrapper.c in Sources */ = {isa = PBXBuildFile; fileRef = 180B87DB2E65DF27007D9E22 /* rswrapper.c */; };
-		180B87DC2E65DF27007D9E22 /* rswrapper.c in Sources */ = {isa = PBXBuildFile; fileRef = 180B87DB2E65DF27007D9E22 /* rswrapper.c */; };
+		180B87DA2E65DF27007D9E22 /* VideoFormats.c in Sources */ = {isa = PBXBuildFile; fileRef = 180B87DB2E65DF27007D9E22 /* VideoFormats.c */; };
+		180B87DC2E65DF27007D9E22 /* VideoFormats.c in Sources */ = {isa = PBXBuildFile; fileRef = 180B87DB2E65DF27007D9E22 /* VideoFormats.c */; };
 		1815D5002E6E0001007D9E22 /* Ds5HapticsStream.c in Sources */ = {isa = PBXBuildFile; fileRef = 1815D5042E6E0001007D9E22 /* Ds5HapticsStream.c */; };
 		1815D5012E6E0001007D9E22 /* Ds5HapticsIrStream.c in Sources */ = {isa = PBXBuildFile; fileRef = 1815D5062E6E0001007D9E22 /* Ds5HapticsIrStream.c */; };
 		1815D5022E6E0001007D9E22 /* Ds5HapticsStream.c in Sources */ = {isa = PBXBuildFile; fileRef = 1815D5042E6E0001007D9E22 /* Ds5HapticsStream.c */; };
@@ -94,10 +100,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A1B2C3D4E5F60000000001 /* rs.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = rs.c; path = "moonlight-common-c/nanors/rs.c"; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F60100000001 /* oblas_common.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = oblas_common.c; path = "moonlight-common-c/nanors/deps/obl/oblas_common.c"; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F60200000001 /* oblas_lite.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = oblas_lite.c; path = "moonlight-common-c/nanors/deps/obl/oblas_lite.c"; sourceTree = SOURCE_ROOT; };
 		180B87D42E65DF27007D9E22 /* MicrophoneStream.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MicrophoneStream.c; sourceTree = "<group>"; };
 		180B87D52E65DF27007D9E22 /* RecorderCallbacks.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = RecorderCallbacks.c; sourceTree = "<group>"; };
-		180B87DB2E65DF27007D9E22 /* rswrapper.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = rswrapper.c; sourceTree = "<group>"; };
-		180B87DD2E65DF27007D9E22 /* rswrapper.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = rswrapper.h; sourceTree = "<group>"; };
+		180B87DB2E65DF27007D9E22 /* VideoFormats.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = VideoFormats.c; sourceTree = "<group>"; };
+		180B87DD2E65DF27007D9E22 /* VideoFormats.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VideoFormats.h; sourceTree = "<group>"; };
 		1815D5042E6E0001007D9E22 /* Ds5HapticsStream.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Ds5HapticsStream.c; sourceTree = "<group>"; };
 		1815D5052E6E0001007D9E22 /* Ds5HapticsStream.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Ds5HapticsStream.h; sourceTree = "<group>"; };
 		1815D5062E6E0001007D9E22 /* Ds5HapticsIrStream.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Ds5HapticsIrStream.c; sourceTree = "<group>"; };
@@ -279,8 +288,11 @@
 			children = (
 				180B87D42E65DF27007D9E22 /* MicrophoneStream.c */,
 				180B87D52E65DF27007D9E22 /* RecorderCallbacks.c */,
-				180B87DB2E65DF27007D9E22 /* rswrapper.c */,
-				180B87DD2E65DF27007D9E22 /* rswrapper.h */,
+				180B87DB2E65DF27007D9E22 /* VideoFormats.c */,
+				180B87DD2E65DF27007D9E22 /* VideoFormats.h */,
+				A1B2C3D4E5F60000000001 /* rs.c */,
+				A1B2C3D4E5F60100000001 /* oblas_common.c */,
+				A1B2C3D4E5F60200000001 /* oblas_lite.c */,
 				98F1453A2667D852004018E3 /* RtpAudioQueue.h */,
 				98F145392667D852004018E3 /* RtpVideoQueue.h */,
 				98F145332667D847004018E3 /* RtpAudioQueue.c */,
@@ -427,7 +439,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				180B87DC2E65DF27007D9E22 /* rswrapper.c in Sources */,
+				A1B2C3D4E5F60000000003 /* rs.c in Sources */,
+				A1B2C3D4E5F60100000003 /* oblas_common.c in Sources */,
+				A1B2C3D4E5F60200000003 /* oblas_lite.c in Sources */,
+				180B87DC2E65DF27007D9E22 /* VideoFormats.c in Sources */,
 				98F145362667D847004018E3 /* RtpAudioQueue.c in Sources */,
 				FB1A67FA21324F4900507771 /* AudioStream.c in Sources */,
 				FB1A67FB21324F4900507771 /* ByteBuffer.c in Sources */,
@@ -469,9 +484,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1B2C3D4E5F60000000002 /* rs.c in Sources */,
+				A1B2C3D4E5F60100000002 /* oblas_common.c in Sources */,
+				A1B2C3D4E5F60200000002 /* oblas_lite.c in Sources */,
 				98C1FC142184124C0023FDDF /* SimpleStun.c in Sources */,
 				98F145352667D847004018E3 /* RtpAudioQueue.c in Sources */,
-				180B87DA2E65DF27007D9E22 /* rswrapper.c in Sources */,
+				180B87DA2E65DF27007D9E22 /* VideoFormats.c in Sources */,
 				98AB2E401CAD425A0089BB98 /* AudioStream.c in Sources */,
 				98AB2E411CAD425A0089BB98 /* ByteBuffer.c in Sources */,
 				180B87D82E65DF27007D9E22 /* MicrophoneStream.c in Sources */,
