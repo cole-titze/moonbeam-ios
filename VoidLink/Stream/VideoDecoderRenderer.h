@@ -14,6 +14,10 @@
 
 #include "Limelight.h"
 
+// Set when the app goes to the background without Picture in Picture, so
+// video and audio stay paused until it comes back.
+extern bool appDidEnterBackgroundWithoutPip;
+
 typedef struct {
     int bitDepth;
     BOOL yuv444;

@@ -1271,21 +1271,6 @@ static NSString *HostTypableText(NSString *text) {
     return 90 - MIN(90, altitudeDegs);
 }
 
-static CGFloat previousRollAngle = 0;
-- (uint16_t)getBarrelRollFromRollAngle:(CGFloat)rollAngle API_AVAILABLE(ios(17.5)) {
-    if(previousRollAngle == 0){
-        previousRollAngle = rollAngle;
-    }
-    else {
-        PencilHandler.barrelRollChanged = rollAngle != previousRollAngle;
-    }
-    
-    CGFloat degrees = rollAngle * (180.0 / M_PI);
-    CGFloat uiKitRoll = fmod(fmod(degrees, 360.0) + 360.0, 360.0);
-    CGFloat twist = PencilHandler.shared.reverseBarrelRoll ? uiKitRoll : fmod(360.0 - uiKitRoll, 360.0);
-    return ((uint16_t)lround(twist)) % 360;
-}
-
 - (BOOL)sendStylusEvent:(UITouch*)event {
     uint8_t type;
     
@@ -1317,17 +1302,11 @@ static CGFloat previousRollAngle = 0;
     
     // CGFloat pressure = (event.force / event.maximumPossibleForce) / sin(event.altitudeAngle);
     
-    uint16_t barrelRoll = LI_BARREL_ROLL_UNKNOWN;
-    if (@available(iOS 17.5, *)) {
-        barrelRoll = [self getBarrelRollFromRollAngle:event.rollAngle];
-    }
-
-    return LiSendPenEventWithBarrelRoll(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
-                                        (event.force / event.maximumPossibleForce) / sin(event.altitudeAngle),
-                                        0.0f, 0.0f,
-                                        [self getRotationFromAzimuthAngle:[event azimuthAngleInView:self]],
-                                        [self getTiltFromAltitudeAngle:event.altitudeAngle],
-                                        barrelRoll) != LI_ERR_UNSUPPORTED;
+    return LiSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
+                          (event.force / event.maximumPossibleForce) / sin(event.altitudeAngle),
+                          0.0f, 0.0f,
+                          [self getRotationFromAzimuthAngle:[event azimuthAngleInView:self]],
+                          [self getTiltFromAltitudeAngle:event.altitudeAngle]) != LI_ERR_UNSUPPORTED;
 }
 
 - (void)sendStylusHoverEvent:(UIHoverGestureRecognizer*)gesture API_AVAILABLE(ios(13.0)) {
@@ -1374,7 +1353,6 @@ static CGFloat previousRollAngle = 0;
     
     uint16_t rotationAngle = LI_ROT_UNKNOWN;
     uint8_t tiltAngle = LI_TILT_UNKNOWN;
-    uint16_t barrelRoll = LI_BARREL_ROLL_UNKNOWN;
 #if defined(__IPHONE_16_4) || defined(__TVOS_16_4)
     if (@available(iOS 16.4, *)) {
         rotationAngle = [self getRotationFromAzimuthAngle:[gesture azimuthAngleInView:self]];
@@ -1382,10 +1360,6 @@ static CGFloat previousRollAngle = 0;
     }
 #endif
 
-    if (@available(iOS 17.5, *)) {
-        barrelRoll = [self getBarrelRollFromRollAngle:gesture.rollAngle];
-    }
-    
     __block CGPoint normalizedHoverLocation = CGPointMake(location.x/videoSize.width, location.y/videoSize.height);
     dispatch_after(0, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE,0), ^{// Code to execute after the delay
         if(PencilHandler.isDrawing && PencilHandler.pencilAndHoverMode == pencilOnly && PencilHandler.pencilAndHoverMode == hoverDisabled) return;
@@ -1395,7 +1369,7 @@ static CGFloat previousRollAngle = 0;
                      normalizedHoverLocation = PencilHandler.shared.latestNormalizedLocation;
                     PencilHandler.isTurningToHover = false;
                 }
-                if(!PencilHandler.isDrawing) LiSendPenEventWithBarrelRoll(type, LI_TOOL_TYPE_PEN, 0, normalizedHoverLocation.x, normalizedHoverLocation.y, distance, 0.0f, 0.0f, rotationAngle, tiltAngle, barrelRoll) ;
+                if(!PencilHandler.isDrawing) LiSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, normalizedHoverLocation.x, normalizedHoverLocation.y, distance, 0.0f, 0.0f, rotationAngle, tiltAngle) ;
                 break;
             case pencilToMouse:
                 if(gesture.state != UIGestureRecognizerStateEnded) [self updateCursorLocation:originalLocation isMouse:NO];
