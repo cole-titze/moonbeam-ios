@@ -135,24 +135,6 @@ import UIKit
         )
     }
 
-    @objc public static func handleFirstReversingBarrelRoll(in vc: UIViewController?) {
-        DispatchQueue.main.async {
-            let key = "isFirstReversingBarrelRoll"
-            guard !UserDefaults.standard.bool(forKey: key) else {
-                return
-            }
-            UserDefaults.standard.set(true, forKey: key)
-
-            AlertControllerUtil.showAlert(
-                in: vc,
-                title: LocalizationHelper.localizedString(forKey: "Tips"),
-                message: LocalizationHelper.localizedString(forKey: "reverseBarrelRollStackTip"),
-                withCancel: false,
-                buttonTitle: LocalizationHelper.localizedString(forKey: "Got it!"),
-                countdown: 6
-            )
-        }
-    }
         
     @objc public static func needUpdateDefaultSettings() -> Bool {
         // let key = "needUpdateDefaultSettings20260226-1"
@@ -718,52 +700,6 @@ import UIKit
     
     
     
-#if !os(tvOS)
-    @objc public static var barrelRollActive: Bool {
-        if UserDefaults.standard.bool(forKey: "barrelRollHasBeenActiveKey") {
-            return true
-        }
-
-        let active = PublicUtils.iOS17_5Available && PublicUtils.isIPad && PencilHandler.barrelRollChanged
-        if active {
-            UserDefaults.standard.set(true, forKey: "barrelRollHasBeenActiveKey")
-        }
-        return active
-    }
-    
-    @objc public static func isFirstLaunchingBarrelRollReminder() -> Bool {
-        let key = "isFirstLaunchingBarrelRollReminder"
-        let defaults = UserDefaults.standard
-        let launchedBefore = defaults.bool(forKey: key)
-        if !launchedBefore {
-            defaults.set(true, forKey: key)
-            return true
-        }
-        return false
-    }
-    
-    @objc public static func handleBarrelRollRedminder(in vc: UIViewController?) {
-        guard barrelRollActive, !AddOnProduct.PencilProPack.didInitiateInAppPurchaseAction, PublicUtils.isProductionBuild else {return}
-        
-        if isFirstLaunchingBarrelRollReminder() {
-        IAPManager.checkPurchaseInfo(.PencilProPack) { info in
-            AlertControllerUtil.cancelButtonString = "Learn more".localized
-            AlertControllerUtil.showAlert(
-                in: vc,
-                title: "Barrel Roll Support".localized,
-                message: (info.valid ? "barrelRollReminderTipValidIAP" : "barrelRollReminderTip").localized,
-                withCancel: true,
-                buttonTitle: "Not interested".localized,
-                countdown: 5,
-                completion:  {
-                    if AlertControllerUtil.actionCancelled {
-                        PublicUtils.openUrl(AddOnProduct.PencilProPack.productURL())
-                    }
-                })
-            }
-        }
-    }
-#endif
 
 
     @objc public static func gamepadOverlayFeatureTipTitle() -> String {
