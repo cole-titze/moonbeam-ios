@@ -37,12 +37,10 @@ import UIKit
     private var strokeSampleIndex: Int32 = 0
     private var initialMoveEventIndexLimit: Int64
     private var touchBeganForce: Float = 0
-    @objc private(set) var reverseBarrelRoll: Bool = false
     @objc static private(set) var isDrawing: Bool = false
     @objc static var isTurningToHover:Bool = false
     @objc static private(set) var pencilPausesNativeTouch: Bool = false
     
-    @objc static var barrelRollChanged: Bool = false
     
     @objc var disableTilt: Bool = false
 
@@ -129,7 +127,6 @@ import UIKit
         PencilHandler.pencilAndHoverMode = selectedProfile.pencilAndHoverMode
         
         pressureCurveEnabled = selectedProfile.pressureCurveEnabled
-        reverseBarrelRoll = selectedProfile.reverseBarrelRoll
         
         if #available(iOS 15.0, *) {
             IAPManager.checkPurchaseInfo(.PencilProPack) { info in

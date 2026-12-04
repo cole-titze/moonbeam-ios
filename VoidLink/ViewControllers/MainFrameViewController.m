@@ -2619,11 +2619,7 @@ static ThemeEffectsView* themeEffectsView;
     
     [self.deeplinkCoordinator mainFrameDidAppear];
     
-#if !TARGET_OS_TV
-    if(!self.presentedViewController) {
-        [GenericUtils handleBarrelRollRedminderIn:self];
-    }
-#else
+#if TARGET_OS_TV
     [ControllerUtil handleGameControllerRequiredTipIn:self delay:1];
 #endif
 }
