@@ -6,6 +6,10 @@ name: CodeQL
 on:
   schedule:
     - cron: '23 9 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/codeql.yml'
   pull_request:
     branches: [main, dev]
     paths:
@@ -51,7 +55,6 @@ jobs:
 
       - name: Install Metal Toolchain
         run: |
-          if xcrun -f metal >/dev/null 2>&1; then echo "already installed"; exit 0; fi
           xcodebuild -downloadComponent MetalToolchain
 
       - name: Initialize CodeQL
