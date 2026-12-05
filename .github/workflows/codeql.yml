@@ -1,0 +1,73 @@
+name: CodeQL
+
+# Static analysis of the app's Swift and Objective-C/C code (the network
+# parsers in the VNC/RDP clients, pairing, deep links). Weekly, and on PRs that
+# change this file; a traced build takes a while, so not on every PR.
+on:
+  schedule:
+    - cron: '0 10 * * 5'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/codeql.yml'
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - '.github/workflows/codeql.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    name: Analyze (Swift, C/Objective-C)
+    # CodeQL can't trace builds on macOS 27 / Xcode 27 (the CI runner), so
+    # this uses GitHub's macOS 26 runner with its newest Xcode 26.
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Select Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Using $xcode"
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: Download iOS platform
+        run: |
+          for i in 1 2 3; do
+            if xcrun simctl list runtimes | grep -q "^iOS "; then echo "already installed"; exit 0; fi
+            xcodebuild -downloadPlatform iOS && exit 0
+            echo "attempt $i failed; retrying in 30s"; sleep 30
+          done
+          exit 1
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: swift, c-cpp
+          build-mode: manual
+          queries: security-extended
+
+      # The iOS app target covers nearly all first-party code (tvOS shares it).
+      # CodeQL must see real compiler runs, so no index store and no caching.
+      # Shaders are skipped: CodeQL doesn't read them, and `metal` fails under its tracer.
+      - name: Build
+        run: >
+          xcodebuild -project VoidLink.xcodeproj -scheme VoidLink -configuration Debug
+          -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO EXCLUDED_SOURCE_FILE_NAMES="*.metal"
+          CODE_SIGNING_ALLOWED=NO clean build
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
