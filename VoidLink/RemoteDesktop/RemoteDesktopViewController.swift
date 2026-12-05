@@ -534,7 +534,13 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         session?.typeBackspace()
     }
 
+    // A prompt shown over the viewer (login, certificate) sits above it in the
+    // responder chain: its hardware key presses must reach its text fields.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard presentedViewController == nil else {
+            super.pressesBegan(presses, with: event)
+            return
+        }
         let unhandled = presses.filter { press in
             guard let key = press.key, let session else { return true }
             return !session.pressKey(key)
@@ -545,6 +551,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard presentedViewController == nil else {
+            // Still let go of keys that went down before the prompt opened.
+            _ = releaseKeys(presses)
+            super.pressesEnded(presses, with: event)
+            return
+        }
         let unhandled = releaseKeys(presses)
         if !unhandled.isEmpty {
             super.pressesEnded(unhandled, with: event)
@@ -552,6 +564,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard presentedViewController == nil else {
+            // Still let go of keys that went down before the prompt opened.
+            _ = releaseKeys(presses)
+            super.pressesCancelled(presses, with: event)
+            return
+        }
         let unhandled = releaseKeys(presses)
         if !unhandled.isEmpty {
             super.pressesCancelled(unhandled, with: event)

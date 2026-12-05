@@ -28,6 +28,15 @@ typedef NS_ENUM(int16_t, HostProtocol) {
     HostProtocolRDP = 2
 };
 
+// The host's OS, picked by the user for the card's badge (Sunshine doesn't
+// report it). Stored in Core Data as Host.hostOS; 0 means not set.
+typedef NS_ENUM(int16_t, HostOS) {
+    HostOSNone = 0,
+    HostOSMac = 1,
+    HostOSLinux = 2,
+    HostOSWindows = 3
+};
+
 FOUNDATION_EXPORT NSString *const deviceName;
 
 + (NSData*) randomBytes:(NSInteger)length;

@@ -600,7 +600,7 @@ static NSMutableSet* hostList;
 #else
     NSString* protocolName = host.hostProtocol == HostProtocolRDP ? @"RDP" : @"VNC";
     UIAlertController* alert = [UIAlertController alertControllerWithTitle:host.name
-                                                                   message:[NSString stringWithFormat:[LocalizationHelper localizedStringForKey:@"%@ connections are coming in a later update."], protocolName]
+                                                                   message:[LocalizationHelper localizedStringForKey:@"%@ connections are coming in a later update.", protocolName]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
     [[self activeViewController] presentViewController:alert animated:YES completion:nil];
@@ -901,6 +901,11 @@ static NSMutableSet* hostList;
     if (host.pairState == PairStatePaired && host.isSunshineHost) {
         [DeeplinkCoordinator addLinkActionTo:longClickAlert presenter:self host:host appID:nil];
     }
+    if (host.isSunshineHost) {
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Set OS"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self showOSPickerForHost:host view:view];
+        }]];
+    }
     [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Remove Host"] style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {   // host removed here
         [self->_discMan removeHostFromDiscovery:host];
         [self.hostCollectionVC removeHost:host];
@@ -925,6 +930,30 @@ static NSMutableSet* hostList;
     
     longClickAlert.popoverPresentationController.sourceRect = CGRectMake(view.bounds.size.width / 2.0, view.bounds.size.height / 2.0, 1.0, 1.0); // center of the view
     [[self activeViewController] presentViewController:longClickAlert animated:YES completion:nil];
+}
+
+// Sunshine doesn't report the host's OS, so the user picks what the badge shows.
+- (void) showOSPickerForHost:(TemporaryHost*)host view:(UIView*)view {
+    UIAlertController* picker = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Set OS"]
+                                                                    message:host.name
+                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray<NSArray*>* choices = @[@[@"Mac", @(HostOSMac)], @[@"Linux", @(HostOSLinux)],
+                                   @[@"Windows", @(HostOSWindows)], @[[LocalizationHelper localizedStringForKey:@"None"], @(HostOSNone)]];
+    for (NSArray* choice in choices) {
+        HostOS os = (HostOS)[choice[1] shortValue];
+        NSString* title = host.hostOS == os ? [NSString stringWithFormat:@"✓ %@", choice[0]] : choice[0];
+        [picker addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            host.hostOS = os;
+            [[[DataManager alloc] init] updateHost:host];
+            @synchronized(hostList) {
+                [self updateAllHosts:[hostList allObjects]];
+            }
+        }]];
+    }
+    [picker addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    picker.popoverPresentationController.sourceView = view;
+    picker.popoverPresentationController.sourceRect = CGRectMake(view.bounds.size.width / 2.0, view.bounds.size.height / 2.0, 1.0, 1.0);
+    [[self activeViewController] presentViewController:picker animated:YES completion:nil];
 }
 
 - (void) addHostTapped {
@@ -956,8 +985,8 @@ static NSMutableSet* hostList;
     NSString* protocolName = protocol == HostProtocolRDP ? @"RDP" : @"VNC";
     unsigned short defaultPort = protocol == HostProtocolRDP ? 3389 : 5900;
     GenericUtils.autoPopSoftKeyboard = !PublicUtils.isIPhone;
-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:[LocalizationHelper localizedStringForKey:@"Add %@ Host"], protocolName]
-                                                                             message:[NSString stringWithFormat:[LocalizationHelper localizedStringForKey:@"Enter a name and address. Add :port if it isn't %u."], defaultPort]
+    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add %@ Host", protocolName]
+                                                                             message:[LocalizationHelper localizedStringForKey:@"Enter a name and address. Add :port if it isn't %u.", defaultPort]
                                                                       preferredStyle:UIAlertControllerStyleAlert];
     [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
         textField.placeholder = [LocalizationHelper localizedStringForKey:@"Name"];
