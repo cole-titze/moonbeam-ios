@@ -4,3 +4,9 @@
 [submodule "third_party/imgui"]
 	path = third_party/imgui
 	url = https://github.com/ocornut/imgui.git
+[submodule "moonlight-common/moonlight-common-c/enet"]
+	path = moonlight-common/moonlight-common-c/enet
+	url = https://github.com/cgutman/enet.git
+[submodule "moonlight-common/moonlight-common-c/nanors"]
+	path = moonlight-common/moonlight-common-c/nanors
+	url = https://github.com/sleepybishop/nanors.git
