@@ -585,10 +585,23 @@ static NSMutableSet* hostList;
     }
 }
 
-// Opens a VNC or RDP session. The viewers aren't built yet, so for now this
-// only tells the user.
+// Opens a VNC session (iPhone/iPad). RDP, and VNC on Apple TV, aren't
+// available yet, so those only tell the user.
 - (void)connectToRemoteDesktopHost:(TemporaryHost *)host {
     if (host.state != StateOnline) return;
+#if !TARGET_OS_TV
+    if (host.hostProtocol == HostProtocolVNC) {
+        VNCViewController* vncViewController = [[VNCViewController alloc] initWithHost:host];
+        // Stop polling the host's port while the session is open.
+        [_discMan pauseDiscoveryForHost:host];
+        DiscoveryManager* discoveryManager = _discMan;
+        vncViewController.onClose = ^{
+            [discoveryManager resumeDiscoveryForHost:host];
+        };
+        [[self activeViewController] presentViewController:vncViewController animated:YES completion:nil];
+        return;
+    }
+#endif
     NSString* protocolName = host.hostProtocol == HostProtocolRDP ? @"RDP" : @"VNC";
     UIAlertController* alert = [UIAlertController alertControllerWithTitle:host.name
                                                                    message:[NSString stringWithFormat:[LocalizationHelper localizedStringForKey:@"%@ connections are coming in a later update."], protocolName]
@@ -899,6 +912,9 @@ static NSMutableSet* hostList;
         DataManager* dataMan = [[DataManager alloc] init];
         [dataMan removeHost:host];
 #if !TARGET_OS_TV
+        if (!host.isSunshineHost) {
+            [RemoteDesktopCredentialStore deleteForHostUUID:host.uuid];
+        }
         [DeeplinkCoordinator removeShortcutTargetsForHost:host];
 #endif
         @synchronized(hostList) {

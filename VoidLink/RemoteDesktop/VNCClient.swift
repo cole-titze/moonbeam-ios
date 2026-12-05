@@ -1,0 +1,737 @@
+//
+//  VNCClient.swift
+//  Moonbeam
+//
+//  A small RFB (VNC) client: RFC 6143 handshake, None / VNC / Apple Remote
+//  Desktop authentication, and Raw, CopyRect and ZRLE framebuffer updates.
+//  The protocol runs on its own thread with blocking socket reads; delegate
+//  callbacks arrive on the main queue.
+//
+
+import Foundation
+import CoreGraphics
+import zlib
+
+enum VNCError: LocalizedError {
+    case connectionFailed(String)
+    case protocolError(String)
+    case authenticationFailed(String)
+    case unsupportedSecurity([UInt8])
+    case cancelled
+
+    var errorDescription: String? {
+        switch self {
+        case .connectionFailed(let reason): return reason
+        case .protocolError(let reason): return "VNC protocol error: \(reason)"
+        case .authenticationFailed(let reason): return reason.isEmpty ? "Authentication failed." : reason
+        case .unsupportedSecurity(let types):
+            return "This server asks for a login type Moonbeam doesn't support yet (security types: \(types.map(String.init).joined(separator: ", ")))."
+        case .cancelled: return "Cancelled."
+        }
+    }
+}
+
+struct VNCCredentials {
+    var username: String
+    var password: String
+}
+
+protocol VNCClientDelegate: AnyObject {
+    /// Ask the user for a password (and a username when `needsUsername`).
+    /// Call `completion(nil)` to cancel.
+    func vncClient(_ client: VNCClient, needsCredentialsWithUsername needsUsername: Bool,
+                   completion: @escaping (VNCCredentials?) -> Void)
+    func vncClient(_ client: VNCClient, didConnectWithName name: String, width: Int, height: Int)
+    func vncClient(_ client: VNCClient, didUpdateFramebuffer image: CGImage)
+    func vncClient(_ client: VNCClient, didDisconnectWithError error: Error?)
+}
+
+final class VNCClient {
+    weak var delegate: VNCClientDelegate?
+
+    private let host: String
+    private let port: UInt16
+    /// Credentials to try first (e.g. from the Keychain).
+    private var savedCredentials: VNCCredentials?
+    /// Credentials that authenticated, so the caller can save them.
+    private(set) var usedCredentials: VNCCredentials?
+
+    private var socketFD: Int32 = -1
+    private let socketLock = NSLock()
+    private var cancelled = false
+    private var thread: Thread?
+    private let sendQueue = DispatchQueue(label: "moonbeam.vnc.send")
+
+    private var readBuffer = [UInt8](repeating: 0, count: 64 * 1024)
+    private var readStart = 0
+    private var readEnd = 0
+
+    private(set) var framebufferWidth = 0
+    private(set) var framebufferHeight = 0
+    /// BGRX pixels, one UInt32 per pixel (0xFFRRGGBB in memory order B, G, R, X).
+    private var framebuffer: [UInt32] = []
+    private var zStream = z_stream()
+    private var zStreamReady = false
+    private var buttonMask: UInt8 = 0
+
+    init(host: String, port: UInt16, credentials: VNCCredentials?) {
+        self.host = host
+        self.port = port
+        self.savedCredentials = credentials
+    }
+
+    deinit {
+        if zStreamReady {
+            inflateEnd(&zStream)
+        }
+    }
+
+    // MARK: - Lifecycle
+
+    func connect() {
+        let thread = Thread { [weak self] in
+            self?.run()
+        }
+        thread.name = "VNCClient"
+        thread.qualityOfService = .userInitiated
+        self.thread = thread
+        thread.start()
+    }
+
+    func disconnect() {
+        socketLock.lock()
+        cancelled = true
+        if socketFD >= 0 {
+            shutdown(socketFD, SHUT_RDWR)
+        }
+        socketLock.unlock()
+    }
+
+    private func run() {
+        var failure: Error?
+        do {
+            try openSocket()
+            try handshake()
+            try messageLoop()
+        } catch {
+            failure = error
+        }
+        socketLock.lock()
+        let wasCancelled = cancelled
+        if socketFD >= 0 {
+            close(socketFD)
+            socketFD = -1
+        }
+        socketLock.unlock()
+        let reported: Error? = wasCancelled ? nil : failure
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.delegate?.vncClient(self, didDisconnectWithError: reported)
+        }
+    }
+
+    // MARK: - Socket I/O
+
+    private func openSocket() throws {
+        var hints = addrinfo()
+        hints.ai_family = AF_UNSPEC
+        hints.ai_socktype = SOCK_STREAM
+        var results: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, String(port), &hints, &results) == 0, let first = results else {
+            throw VNCError.connectionFailed("Couldn't find \(host).")
+        }
+        defer { freeaddrinfo(results) }
+
+        var lastError = "Couldn't connect to \(host):\(port)."
+        var info: UnsafeMutablePointer<addrinfo>? = first
+        while let ai = info {
+            info = ai.pointee.ai_next
+            let fd = socket(ai.pointee.ai_family, ai.pointee.ai_socktype, ai.pointee.ai_protocol)
+            if fd < 0 { continue }
+            var on: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+            setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, socklen_t(MemoryLayout<Int32>.size))
+            var timeout = timeval(tv_sec: 10, tv_usec: 0)
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+            if Darwin.connect(fd, ai.pointee.ai_addr, ai.pointee.ai_addrlen) == 0 {
+                socketLock.lock()
+                if cancelled {
+                    socketLock.unlock()
+                    close(fd)
+                    throw VNCError.cancelled
+                }
+                socketFD = fd
+                socketLock.unlock()
+                return
+            }
+            lastError = "Couldn't connect to \(host):\(port) (\(String(cString: strerror(errno))))."
+            close(fd)
+        }
+        throw VNCError.connectionFailed(lastError)
+    }
+
+    private func fillBuffer() throws {
+        if readStart == readEnd {
+            readStart = 0
+            readEnd = 0
+        } else if readEnd == readBuffer.count {
+            // Move the unread bytes to the front to make room.
+            readBuffer.withUnsafeMutableBufferPointer { buffer in
+                let base = buffer.baseAddress!
+                memmove(base, base + readStart, readEnd - readStart)
+            }
+            readEnd -= readStart
+            readStart = 0
+        }
+        let count = readBuffer.withUnsafeMutableBufferPointer { buffer in
+            recv(socketFD, buffer.baseAddress! + readEnd, buffer.count - readEnd, 0)
+        }
+        if count <= 0 {
+            socketLock.lock()
+            let wasCancelled = cancelled
+            socketLock.unlock()
+            throw wasCancelled ? VNCError.cancelled : VNCError.connectionFailed("The server closed the connection.")
+        }
+        readEnd += count
+    }
+
+    /// Reads exactly `count` bytes into `destination`.
+    private func read(into destination: UnsafeMutableRawPointer, count: Int) throws {
+        var copied = 0
+        while copied < count {
+            if readStart == readEnd {
+                // Large reads go straight to the destination.
+                let remaining = count - copied
+                if remaining >= readBuffer.count / 2 {
+                    let n = recv(socketFD, destination + copied, remaining, 0)
+                    if n <= 0 {
+                        socketLock.lock()
+                        let wasCancelled = cancelled
+                        socketLock.unlock()
+                        throw wasCancelled ? VNCError.cancelled : VNCError.connectionFailed("The server closed the connection.")
+                    }
+                    copied += n
+                    continue
+                }
+                try fillBuffer()
+            }
+            let n = min(count - copied, readEnd - readStart)
+            readBuffer.withUnsafeBufferPointer { buffer in
+                _ = memcpy(destination + copied, buffer.baseAddress! + readStart, n)
+            }
+            readStart += n
+            copied += n
+        }
+    }
+
+    private func readBytes(_ count: Int) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: count)
+        if count > 0 {
+            try bytes.withUnsafeMutableBytes { try read(into: $0.baseAddress!, count: count) }
+        }
+        return bytes
+    }
+
+    private func readU8() throws -> UInt8 { try readBytes(1)[0] }
+
+    private func readU16() throws -> UInt16 {
+        let b = try readBytes(2)
+        return UInt16(b[0]) << 8 | UInt16(b[1])
+    }
+
+    private func readU32() throws -> UInt32 {
+        let b = try readBytes(4)
+        return UInt32(b[0]) << 24 | UInt32(b[1]) << 16 | UInt32(b[2]) << 8 | UInt32(b[3])
+    }
+
+    private func skip(_ count: Int) throws {
+        var remaining = count
+        while remaining > 0 {
+            let chunk = min(remaining, 64 * 1024)
+            _ = try readBytes(chunk)
+            remaining -= chunk
+        }
+    }
+
+    private func readReason() throws -> String {
+        let length = Int(try readU32())
+        guard length < 64 * 1024 else { throw VNCError.protocolError("reason string too long") }
+        return String(decoding: try readBytes(length), as: UTF8.self)
+    }
+
+    /// Sends during the handshake (on the protocol thread).
+    private func sendNow(_ bytes: [UInt8]) throws {
+        var sent = 0
+        while sent < bytes.count {
+            let n = bytes.withUnsafeBytes { buffer in
+                send(socketFD, buffer.baseAddress! + sent, bytes.count - sent, 0)
+            }
+            if n <= 0 {
+                throw VNCError.connectionFailed("Couldn't send to the server.")
+            }
+            sent += n
+        }
+    }
+
+    /// Sends from any thread once connected. Errors close the connection via the read loop.
+    private func enqueueSend(_ bytes: [UInt8]) {
+        sendQueue.async { [weak self] in
+            guard let self else { return }
+            self.socketLock.lock()
+            let fd = self.socketFD
+            let stop = self.cancelled
+            self.socketLock.unlock()
+            guard fd >= 0, !stop else { return }
+            var sent = 0
+            while sent < bytes.count {
+                let n = bytes.withUnsafeBytes { buffer in
+                    send(fd, buffer.baseAddress! + sent, bytes.count - sent, 0)
+                }
+                if n <= 0 { return }
+                sent += n
+            }
+        }
+    }
+
+    // MARK: - Handshake
+
+    private func handshake() throws {
+        let versionBytes = try readBytes(12)
+        guard let version = String(bytes: versionBytes, encoding: .ascii), version.hasPrefix("RFB "),
+              let major = Int(version.dropFirst(4).prefix(3)), let minor = Int(version.dropFirst(8).prefix(3)) else {
+            throw VNCError.protocolError("not a VNC server")
+        }
+        // macOS reports 003.889; anything 3.8 or newer speaks 3.8.
+        let clientMinor: Int
+        if major > 3 || minor >= 8 {
+            clientMinor = 8
+        } else if minor == 7 {
+            clientMinor = 7
+        } else {
+            clientMinor = 3
+        }
+        NSLog("VNC: server version %@, using 3.%d", version.trimmingCharacters(in: .whitespacesAndNewlines), clientMinor)
+        try sendNow(Array(String(format: "RFB 003.%03d\n", clientMinor).utf8))
+
+        let securityType: UInt8
+        if clientMinor == 3 {
+            let type = try readU32()
+            if type == 0 {
+                throw VNCError.authenticationFailed(try readReason())
+            }
+            securityType = UInt8(truncatingIfNeeded: type)
+        } else {
+            let count = Int(try readU8())
+            if count == 0 {
+                throw VNCError.authenticationFailed(try readReason())
+            }
+            let offered = try readBytes(count)
+            NSLog("VNC: server offers security types %@", offered.map(String.init).joined(separator: ","))
+            // Prefer no auth, then a VNC password, then a macOS user login.
+            guard let chosen = [UInt8(1), 2, 30].first(where: offered.contains) else {
+                throw VNCError.unsupportedSecurity(offered)
+            }
+            securityType = chosen
+            try sendNow([chosen])
+        }
+
+        switch securityType {
+        case 1:
+            if clientMinor == 8 {
+                try readSecurityResult(clientMinor: clientMinor)
+            }
+        case 2:
+            let challenge = try readBytes(16)
+            let credentials = try obtainCredentials(needsUsername: false)
+            guard let response = VNCCrypto.vncAuthResponse(forChallenge: Data(challenge), password: credentials.password) else {
+                throw VNCError.protocolError("couldn't compute the VNC password response")
+            }
+            try sendNow(Array(response))
+            try readSecurityResult(clientMinor: clientMinor)
+            usedCredentials = credentials
+        case 30:
+            let generator = try readU16()
+            let keyLength = Int(try readU16())
+            guard keyLength > 0, keyLength <= 1024 else { throw VNCError.protocolError("bad ARD key length") }
+            let prime = try readBytes(keyLength)
+            let serverKey = try readBytes(keyLength)
+            let credentials = try obtainCredentials(needsUsername: true)
+            guard let response = VNCCrypto.ardResponse(withGenerator: generator, prime: Data(prime), serverKey: Data(serverKey),
+                                                       username: credentials.username, password: credentials.password) else {
+                throw VNCError.protocolError("couldn't compute the macOS login response")
+            }
+            try sendNow(Array(response))
+            try readSecurityResult(clientMinor: clientMinor)
+            usedCredentials = credentials
+        default:
+            throw VNCError.unsupportedSecurity([securityType])
+        }
+
+        // ClientInit: share the desktop with other viewers.
+        try sendNow([1])
+
+        // ServerInit
+        let width = Int(try readU16())
+        let height = Int(try readU16())
+        try skip(16) // server pixel format; we set our own below
+        let nameLength = Int(try readU32())
+        guard nameLength < 64 * 1024 else { throw VNCError.protocolError("desktop name too long") }
+        let name = String(decoding: try readBytes(nameLength), as: UTF8.self)
+        resizeFramebuffer(width: width, height: height)
+
+        // SetPixelFormat: 32bpp, depth 24, little-endian true colour, R<<16 G<<8 B.
+        try sendNow([0, 0, 0, 0,
+                     32, 24, 0, 1,
+                     0, 255, 0, 255, 0, 255,
+                     16, 8, 0,
+                     0, 0, 0])
+
+        // SetEncodings: ZRLE, CopyRect, Raw, DesktopSize, LastRect.
+        let encodings: [Int32] = [16, 1, 0, -223, -224]
+        var message: [UInt8] = [2, 0]
+        message += be16(UInt16(encodings.count))
+        for encoding in encodings {
+            message += be32(UInt32(bitPattern: encoding))
+        }
+        try sendNow(message)
+        try sendNow(updateRequest(incremental: false))
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.delegate?.vncClient(self, didConnectWithName: name, width: width, height: height)
+        }
+    }
+
+    private func readSecurityResult(clientMinor: Int) throws {
+        let result = try readU32()
+        guard result != 0 else { return }
+        let reason = clientMinor == 8 ? (try? readReason()) ?? "" : ""
+        throw VNCError.authenticationFailed(reason.isEmpty ? "The password or user name is wrong." : reason)
+    }
+
+    private func obtainCredentials(needsUsername: Bool) throws -> VNCCredentials {
+        if let saved = savedCredentials, !saved.password.isEmpty, !needsUsername || !saved.username.isEmpty {
+            savedCredentials = nil
+            return saved
+        }
+        let semaphore = DispatchSemaphore(value: 0)
+        var answer: VNCCredentials?
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let delegate = self.delegate else {
+                semaphore.signal()
+                return
+            }
+            delegate.vncClient(self, needsCredentialsWithUsername: needsUsername) { credentials in
+                answer = credentials
+                semaphore.signal()
+            }
+        }
+        semaphore.wait()
+        guard let answer else { throw VNCError.cancelled }
+        return answer
+    }
+
+    // MARK: - Messages from the server
+
+    private func messageLoop() throws {
+        while true {
+            let type = try readU8()
+            switch type {
+            case 0:
+                try readFramebufferUpdate()
+            case 1: // SetColourMapEntries (unused in true colour)
+                _ = try readBytes(1)
+                _ = try readU16()
+                let count = Int(try readU16())
+                try skip(count * 6)
+            case 2: // Bell
+                break
+            case 3: // ServerCutText
+                try skip(3)
+                let length = Int32(bitPattern: try readU32())
+                try skip(Int(length.magnitude))
+            default:
+                throw VNCError.protocolError("unknown message \(type)")
+            }
+        }
+    }
+
+    private func readFramebufferUpdate() throws {
+        _ = try readU8()
+        let rectCount = Int(try readU16())
+        var changed = false
+        for _ in 0..<rectCount {
+            let x = Int(try readU16())
+            let y = Int(try readU16())
+            let w = Int(try readU16())
+            let h = Int(try readU16())
+            let encoding = Int32(bitPattern: try readU32())
+            switch encoding {
+            case 0:
+                try readRaw(x: x, y: y, w: w, h: h)
+                changed = true
+            case 1:
+                try readCopyRect(x: x, y: y, w: w, h: h)
+                changed = true
+            case 16:
+                try readZRLE(x: x, y: y, w: w, h: h)
+                changed = true
+            case -223: // DesktopSize
+                resizeFramebuffer(width: w, height: h)
+                changed = true
+            case -224: // LastRect
+                break
+            default:
+                throw VNCError.protocolError("unexpected encoding \(encoding)")
+            }
+            if encoding == -224 { break }
+        }
+        if changed, let image = makeImage() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.delegate?.vncClient(self, didUpdateFramebuffer: image)
+            }
+        }
+        // Input events also go through sendQueue, so use it here too to keep
+        // messages from interleaving on the socket.
+        enqueueSend(updateRequest(incremental: true))
+    }
+
+    private func checkBounds(x: Int, y: Int, w: Int, h: Int) throws {
+        guard x >= 0, y >= 0, x + w <= framebufferWidth, y + h <= framebufferHeight else {
+            throw VNCError.protocolError("rectangle outside the screen")
+        }
+    }
+
+    private func readRaw(x: Int, y: Int, w: Int, h: Int) throws {
+        try checkBounds(x: x, y: y, w: w, h: h)
+        guard w > 0, h > 0 else { return }
+        let fbWidth = framebufferWidth
+        if x == 0 && w == fbWidth {
+            try framebuffer.withUnsafeMutableBytes { buffer in
+                try read(into: buffer.baseAddress! + y * fbWidth * 4, count: w * h * 4)
+            }
+        } else {
+            for row in 0..<h {
+                try framebuffer.withUnsafeMutableBytes { buffer in
+                    try read(into: buffer.baseAddress! + ((y + row) * fbWidth + x) * 4, count: w * 4)
+                }
+            }
+        }
+        // Make sure the unused byte is opaque.
+        for row in y..<(y + h) {
+            let start = row * fbWidth + x
+            for i in start..<(start + w) {
+                framebuffer[i] |= 0xFF00_0000
+            }
+        }
+    }
+
+    private func readCopyRect(x: Int, y: Int, w: Int, h: Int) throws {
+        let srcX = Int(try readU16())
+        let srcY = Int(try readU16())
+        try checkBounds(x: x, y: y, w: w, h: h)
+        try checkBounds(x: srcX, y: srcY, w: w, h: h)
+        guard w > 0, h > 0 else { return }
+        let fbWidth = framebufferWidth
+        framebuffer.withUnsafeMutableBufferPointer { buffer in
+            let base = buffer.baseAddress!
+            // Copy rows in an order that's safe when the areas overlap.
+            let rows: [Int] = srcY < y ? Array((0..<h).reversed()) : Array(0..<h)
+            for row in rows {
+                memmove(base + (y + row) * fbWidth + x, base + (srcY + row) * fbWidth + srcX, w * 4)
+            }
+        }
+    }
+
+    // MARK: - ZRLE
+
+    private func inflateZRLE(_ input: [UInt8]) throws -> [UInt8] {
+        if !zStreamReady {
+            zStream = z_stream()
+            guard inflateInit_(&zStream, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
+                throw VNCError.protocolError("couldn't start zlib")
+            }
+            zStreamReady = true
+        }
+        var output = [UInt8]()
+        var chunk = [UInt8](repeating: 0, count: 256 * 1024)
+        var inputCopy = input
+        try inputCopy.withUnsafeMutableBufferPointer { inBuffer in
+            zStream.next_in = inBuffer.baseAddress
+            zStream.avail_in = uInt(inBuffer.count)
+            repeat {
+                let produced: Int = try chunk.withUnsafeMutableBufferPointer { outBuffer in
+                    zStream.next_out = outBuffer.baseAddress
+                    zStream.avail_out = uInt(outBuffer.count)
+                    let status = inflate(&zStream, Z_SYNC_FLUSH)
+                    if status != Z_OK && status != Z_BUF_ERROR && status != Z_STREAM_END {
+                        throw VNCError.protocolError("bad ZRLE data (zlib \(status))")
+                    }
+                    return outBuffer.count - Int(zStream.avail_out)
+                }
+                output.append(contentsOf: chunk[0..<produced])
+                if produced == 0 && zStream.avail_in == 0 { break }
+                if produced < chunk.count && zStream.avail_in == 0 { break }
+            } while true
+            zStream.next_in = nil
+        }
+        return output
+    }
+
+    private func readZRLE(x: Int, y: Int, w: Int, h: Int) throws {
+        try checkBounds(x: x, y: y, w: w, h: h)
+        let length = Int(try readU32())
+        guard length <= 64 * 1024 * 1024 else { throw VNCError.protocolError("ZRLE rectangle too large") }
+        let data = try inflateZRLE(try readBytes(length))
+        var reader = ZRLEReader(data: data)
+        let fbWidth = framebufferWidth
+
+        try framebuffer.withUnsafeMutableBufferPointer { fb in
+            var tileY = 0
+            while tileY < h {
+                let th = min(64, h - tileY)
+                var tileX = 0
+                while tileX < w {
+                    let tw = min(64, w - tileX)
+                    let originX = x + tileX, originY = y + tileY
+                    @inline(__always) func put(_ index: Int, _ pixel: UInt32) {
+                        fb[(originY + index / tw) * fbWidth + originX + index % tw] = pixel
+                    }
+                    let subencoding = try reader.u8()
+                    let pixelCount = tw * th
+                    switch subencoding {
+                    case 0: // raw CPIXELs
+                        for i in 0..<pixelCount { put(i, try reader.cpixel()) }
+                    case 1: // solid
+                        let pixel = try reader.cpixel()
+                        for i in 0..<pixelCount { put(i, pixel) }
+                    case 2...16: // packed palette
+                        let paletteSize = Int(subencoding)
+                        var palette = [UInt32]()
+                        for _ in 0..<paletteSize { palette.append(try reader.cpixel()) }
+                        let bits = paletteSize == 2 ? 1 : (paletteSize <= 4 ? 2 : 4)
+                        let mask = (1 << bits) - 1
+                        for row in 0..<th {
+                            var byte = 0, bitsLeft = 0
+                            for column in 0..<tw {
+                                if bitsLeft == 0 {
+                                    byte = Int(try reader.u8())
+                                    bitsLeft = 8
+                                }
+                                bitsLeft -= bits
+                                let index = (byte >> bitsLeft) & mask
+                                guard index < paletteSize else { throw VNCError.protocolError("bad ZRLE palette index") }
+                                put(row * tw + column, palette[index])
+                            }
+                        }
+                    case 128: // plain RLE
+                        var i = 0
+                        while i < pixelCount {
+                            let pixel = try reader.cpixel()
+                            let run = try reader.runLength()
+                            guard i + run <= pixelCount else { throw VNCError.protocolError("ZRLE run too long") }
+                            for j in i..<(i + run) { put(j, pixel) }
+                            i += run
+                        }
+                    case 130...255: // palette RLE
+                        let paletteSize = Int(subencoding) - 128
+                        var palette = [UInt32]()
+                        for _ in 0..<paletteSize { palette.append(try reader.cpixel()) }
+                        var i = 0
+                        while i < pixelCount {
+                            let value = Int(try reader.u8())
+                            let index = value & 0x7F
+                            guard index < paletteSize else { throw VNCError.protocolError("bad ZRLE palette index") }
+                            let run = value & 0x80 != 0 ? try reader.runLength() : 1
+                            guard i + run <= pixelCount else { throw VNCError.protocolError("ZRLE run too long") }
+                            for j in i..<(i + run) { put(j, palette[index]) }
+                            i += run
+                        }
+                    default:
+                        throw VNCError.protocolError("bad ZRLE subencoding \(subencoding)")
+                    }
+                    tileX += 64
+                }
+                tileY += 64
+            }
+        }
+    }
+
+    // MARK: - Framebuffer
+
+    private func resizeFramebuffer(width: Int, height: Int) {
+        framebufferWidth = max(0, width)
+        framebufferHeight = max(0, height)
+        framebuffer = [UInt32](repeating: 0xFF00_0000, count: framebufferWidth * framebufferHeight)
+    }
+
+    private func makeImage() -> CGImage? {
+        guard framebufferWidth > 0, framebufferHeight > 0 else { return nil }
+        let data = framebuffer.withUnsafeBytes { Data($0) } as CFData
+        guard let provider = CGDataProvider(data: data) else { return nil }
+        return CGImage(width: framebufferWidth, height: framebufferHeight,
+                       bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: framebufferWidth * 4,
+                       space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
+    // MARK: - Messages to the server
+
+    private func updateRequest(incremental: Bool) -> [UInt8] {
+        [3, incremental ? 1 : 0] + be16(0) + be16(0) + be16(UInt16(clamping: framebufferWidth)) + be16(UInt16(clamping: framebufferHeight))
+    }
+
+    /// Mouse buttons: 1 left, 2 middle, 4 right, 8/16 wheel up/down.
+    func sendPointer(x: Int, y: Int, buttons: UInt8) {
+        let clampedX = UInt16(clamping: min(max(x, 0), max(framebufferWidth - 1, 0)))
+        let clampedY = UInt16(clamping: min(max(y, 0), max(framebufferHeight - 1, 0)))
+        enqueueSend([5, buttons] + be16(clampedX) + be16(clampedY))
+    }
+
+    func sendKey(_ keysym: UInt32, down: Bool) {
+        enqueueSend([4, down ? 1 : 0, 0, 0] + be32(keysym))
+    }
+
+    func sendKeyPress(_ keysym: UInt32) {
+        sendKey(keysym, down: true)
+        sendKey(keysym, down: false)
+    }
+
+    private func be16(_ value: UInt16) -> [UInt8] { [UInt8(value >> 8), UInt8(value & 0xFF)] }
+    private func be32(_ value: UInt32) -> [UInt8] {
+        [UInt8(value >> 24), UInt8((value >> 16) & 0xFF), UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF)]
+    }
+}
+
+/// Reads ZRLE tile data. CPIXELs are 3 bytes (B, G, R) with our pixel format.
+private struct ZRLEReader {
+    let data: [UInt8]
+    var offset = 0
+
+    init(data: [UInt8]) {
+        self.data = data
+    }
+
+    mutating func u8() throws -> UInt8 {
+        guard offset < data.count else { throw VNCError.protocolError("ZRLE data ended early") }
+        defer { offset += 1 }
+        return data[offset]
+    }
+
+    mutating func cpixel() throws -> UInt32 {
+        guard offset + 3 <= data.count else { throw VNCError.protocolError("ZRLE data ended early") }
+        defer { offset += 3 }
+        return 0xFF00_0000 | UInt32(data[offset]) | UInt32(data[offset + 1]) << 8 | UInt32(data[offset + 2]) << 16
+    }
+
+    mutating func runLength() throws -> Int {
+        var length = 1
+        while true {
+            let byte = try u8()
+            length += Int(byte)
+            if byte != 255 { return length }
+        }
+    }
+}

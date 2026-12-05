@@ -330,6 +330,10 @@
 		D33F11000000000000000006 /* TopShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33F11000000000000000004 /* TopShelfStore.swift */; };
 		D33F11000000000000000009 /* ContentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33F11000000000000000007 /* ContentProvider.swift */; };
 		D33F11000000000000000011 /* VoidLinkTopShelf.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D33F11000000000000000008 /* VoidLinkTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A7D0C0DE0000000000000003 /* VNCCrypto.m in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000002 /* VNCCrypto.m */; };
+		A7D0C0DE0000000000000005 /* VNCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000004 /* VNCClient.swift */; };
+		A7D0C0DE0000000000000007 /* VNCViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000006 /* VNCViewController.swift */; };
+		A7D0C0DE0000000000000009 /* RemoteDesktopCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -660,6 +664,11 @@
 		D33F11000000000000000004 /* TopShelfStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TopShelfStore.swift; path = "VoidLink TV/Top Shelf/TopShelfStore.swift"; sourceTree = SOURCE_ROOT; };
 		D33F11000000000000000007 /* ContentProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ContentProvider.swift; path = "VoidLink TV/Top Shelf/ContentProvider.swift"; sourceTree = SOURCE_ROOT; };
 		D33F11000000000000000008 /* VoidLinkTopShelf.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = VoidLinkTopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7D0C0DE0000000000000000 /* VNCCrypto.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VNCCrypto.h; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000002 /* VNCCrypto.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = VNCCrypto.m; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000004 /* VNCClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCClient.swift; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000006 /* VNCViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCViewController.swift; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopCredentialStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -962,6 +971,7 @@
 				18341A022DEB65AB0094E5F2 /* FixedTintImageView.h */,
 				18341A032DEB662C0094E5F2 /* FixedTintImageView.m */,
 				FB290D0319B2C406004C83CF /* AppDelegate.m */,
+				A7D0C0DE0000000000000064 /* RemoteDesktop */,
 				848F45692DDCD12500581E36 /* HostCardView.swift */,
 				2A7113FC2F5A6C65001D852D /* ThemeManager.swift */,
 				C0DE5A1E2F80000100000071 /* ColorThemes.swift */,
@@ -1273,6 +1283,18 @@
 				98D5856F1C0ED0E800F6CC00 /* TemporarySettings.swift */,
 			);
 			name = Database;
+			sourceTree = "<group>";
+		};
+		A7D0C0DE0000000000000064 /* RemoteDesktop */ = {
+			isa = PBXGroup;
+			children = (
+				A7D0C0DE0000000000000000 /* VNCCrypto.h */,
+				A7D0C0DE0000000000000002 /* VNCCrypto.m */,
+				A7D0C0DE0000000000000004 /* VNCClient.swift */,
+				A7D0C0DE0000000000000006 /* VNCViewController.swift */,
+				A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */,
+			);
+			path = RemoteDesktop;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -1635,6 +1657,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A7D0C0DE0000000000000003 /* VNCCrypto.m in Sources */,
+				A7D0C0DE0000000000000005 /* VNCClient.swift in Sources */,
+				A7D0C0DE0000000000000007 /* VNCViewController.swift in Sources */,
+				A7D0C0DE0000000000000009 /* RemoteDesktopCredentialStore.swift in Sources */,
 				A5E771022FFF100100000002 /* SettingsSwiftUI.swift in Sources */,
 				A5E771042FFF100100000004 /* SettingsControls.swift in Sources */,
 				FB290D0719B2C406004C83CF /* Limelight.xcdatamodeld in Sources */,
