@@ -2239,6 +2239,8 @@
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",
 					"$(PROJECT_DIR)/libs/opus/include/opus",
+					"$(PROJECT_DIR)/libs/FreeRDP/include/freerdp3",
+					"$(PROJECT_DIR)/libs/FreeRDP/include/winpr3",
 					"$(PROJECT_DIR)/Limelight/Input/CustomOSC",
 					"$(PROJECT_DIR)/Limelight/ViewControllers/CustomOSCViewControl",
 					"$(PROJECT_DIR)/Limelight/ViewControllers/CustomOSCViewControl/Cells",
@@ -2274,8 +2276,8 @@
 					"$(PROJECT_DIR)/libs/FFmpeg/lib/iOS-Sim",
 				);
 				MARKETING_VERSION = 0.0.1;
-				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a";
-				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libfreerdp-client.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libfreerdp.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libwinpr.a";
+				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libfreerdp-client.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libfreerdp.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libwinpr.a";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.half-built.moonbeam$(MOONBEAM_BUNDLE_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
@@ -2310,6 +2312,8 @@
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",
 					"$(PROJECT_DIR)/libs/opus/include/opus",
+					"$(PROJECT_DIR)/libs/FreeRDP/include/freerdp3",
+					"$(PROJECT_DIR)/libs/FreeRDP/include/winpr3",
 					"$(PROJECT_DIR)/Limelight/Input/CustomOSC",
 					"$(PROJECT_DIR)/Limelight/ViewControllers/CustomOSCViewControl",
 					"$(PROJECT_DIR)/Limelight/ViewControllers/CustomOSCViewControl/Cells",
@@ -2345,8 +2349,8 @@
 					"$(PROJECT_DIR)/libs/FFmpeg/lib/iOS-Sim",
 				);
 				MARKETING_VERSION = 0.0.1;
-				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a";
-				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libfreerdp-client.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libfreerdp.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libwinpr.a";
+				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libfreerdp-client.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libfreerdp.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libwinpr.a";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.half-built.moonbeam$(MOONBEAM_BUNDLE_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
