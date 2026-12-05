@@ -200,7 +200,7 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         }
         var buttons = [makeButton("keyboard", "Keyboard", #selector(toggleKeyboard))]
         if unlockingMac {
-            buttons.append(makeButton("key.fill", "Type Mac Password", #selector(typeMacPasswordTapped)))
+            buttons.append(makeButton("key.fill", "Unlock and Stream", #selector(typeMacPasswordTapped)))
             buttons.append(makeButton("play.fill", "Start Stream", #selector(startStreamTapped)))
         }
         buttons.append(makeButton("xmark", "Disconnect", #selector(disconnectTapped)))
@@ -236,9 +236,10 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         close()
     }
 
-    /// Types the saved Mac password and Return. Only on the user's tap, once
-    /// they can see the lock screen: Moonbeam can't tell whether the Mac is
-    /// locked, and otherwise the password would go to whatever app is open.
+    /// Types the saved Mac password and Return, then starts the stream once the
+    /// Mac has had a moment to unlock. Only on the user's tap, once they can
+    /// see the lock screen: Moonbeam can't tell whether the Mac is locked, and
+    /// otherwise the password would go to whatever app is open.
     @objc private func typeMacPasswordTapped() {
         guard let client = session as? VNCClient,
               let password = client.usedCredentials?.password, !password.isEmpty else { return }
@@ -249,6 +250,9 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self, weak client] in
             guard let self, !self.closing, let client, self.session === client else { return }
             client.typeText(password + "\r")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                self?.startStreamTapped()
+            }
         }
     }
 
