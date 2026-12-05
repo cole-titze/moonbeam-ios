@@ -76,6 +76,8 @@ class HostCardView: UIView {
     private var lockIconView: UIImageView!
     private var protocolBadge: UIView!
     private var protocolBadgeLabel: UILabel!
+    private var osBadge: UIView!
+    private var osBadgeLabel: UILabel!
     private var computerIconMonitorCenterYOffset: CGFloat = 0
     private var buttonHeight: CGFloat = 0
     private var buttonLabelFontSize: CGFloat = 0
@@ -267,7 +269,8 @@ class HostCardView: UIView {
     }
 
     // Pill under the online/offline line naming the protocol the host speaks:
-    // "Sunshine", "VNC" or "RDP".
+    // "Sunshine", "VNC" or "RDP", then a second pill with the OS the user
+    // picked for a Sunshine host (Set OS), if any.
     private var protocolBadgeFont: UIFont { .systemFont(ofSize: 13 * sizeFactor, weight: .bold) }
     private var protocolBadgeHorizontalPadding: CGFloat { 9 * sizeFactor }
     private var protocolBadgeHeight: CGFloat { 24 * sizeFactor }
@@ -293,6 +296,28 @@ class HostCardView: UIView {
             protocolBadgeLabel.leadingAnchor.constraint(equalTo: protocolBadge.leadingAnchor, constant: protocolBadgeHorizontalPadding),
             protocolBadgeLabel.trailingAnchor.constraint(equalTo: protocolBadge.trailingAnchor, constant: -protocolBadgeHorizontalPadding),
         ])
+
+        osBadge = UIView()
+        osBadge.translatesAutoresizingMaskIntoConstraints = false
+        osBadge.isUserInteractionEnabled = false
+        osBadge.layer.cornerRadius = protocolBadgeHeight / 2
+        osBadge.isHidden = true
+        addSubview(osBadge)
+
+        osBadgeLabel = UILabel()
+        osBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
+        osBadgeLabel.font = protocolBadgeFont
+        osBadge.addSubview(osBadgeLabel)
+
+        NSLayoutConstraint.activate([
+            osBadge.leadingAnchor.constraint(equalTo: protocolBadge.trailingAnchor, constant: 6 * sizeFactor),
+            osBadge.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -cardContentpadding),
+            osBadge.centerYAnchor.constraint(equalTo: protocolBadge.centerYAnchor),
+            osBadge.heightAnchor.constraint(equalToConstant: protocolBadgeHeight),
+            osBadgeLabel.centerYAnchor.constraint(equalTo: osBadge.centerYAnchor),
+            osBadgeLabel.leadingAnchor.constraint(equalTo: osBadge.leadingAnchor, constant: protocolBadgeHorizontalPadding),
+            osBadgeLabel.trailingAnchor.constraint(equalTo: osBadge.trailingAnchor, constant: -protocolBadgeHorizontalPadding),
+        ])
     }
 
     private func refreshProtocolBadge() {
@@ -301,19 +326,25 @@ class HostCardView: UIView {
         switch host.hostProtocol {
         case .VNC: text = "VNC"
         case .RDP: text = "RDP"
-        default:
-            switch host.hostOS {
-            case .mac: text = "Mac"
-            case .linux: text = "Linux"
-            case .windows: text = "Windows"
-            default: text = "Sunshine"
-            }
+        default: text = "Sunshine"
         }
         protocolBadgeLabel.text = text
         let offline = host.state == stateOffline
         let color = offline ? ThemeManager.textColorGray : defaultBlue
         protocolBadgeLabel.textColor = color
         protocolBadge.backgroundColor = color.withAlphaComponent(0.15)
+
+        let osText: String?
+        switch host.hostOS {
+        case .mac: osText = "Mac"
+        case .linux: osText = "Linux"
+        case .windows: osText = "Win" // "Windows" doesn't fit next to "Sunshine" on small cards
+        default: osText = nil
+        }
+        osBadge.isHidden = osText == nil
+        osBadgeLabel.text = osText
+        osBadgeLabel.textColor = color
+        osBadge.backgroundColor = color.withAlphaComponent(0.15)
     }
 
     @objc(resizeBySizeFactor:)
