@@ -53,6 +53,8 @@ final class VNCClient {
     /// or broken server from making us allocate gigabytes.
     private static let maxDimension = 8192
     private static let maxPixels = 8192 * 4608
+    private static let closedReason = "The server closed the connection."
+    private static let sendFailedReason = "Couldn't send to the server."
 
     private let host: String
     private let port: UInt16
@@ -66,6 +68,10 @@ final class VNCClient {
     private var socketFD: Int32 = -1
     private let socketLock = NSLock()
     private var cancelled = false
+    /// While set, no framebuffer updates are requested (the connection idles).
+    private var updatesPaused = false
+    /// Set once the server has accepted the login.
+    private var authenticated = false
     /// Set while waiting for the user to type a password; disconnect() signals it.
     private var credentialSemaphore: DispatchSemaphore?
     private var thread: Thread?
@@ -117,6 +123,14 @@ final class VNCClient {
         waitingForCredentials?.signal()
     }
 
+    /// Keeps the connection open without asking for any more screen updates,
+    /// e.g. so a Mac unlocked over VNC stays unlocked while Sunshine streams.
+    func pauseUpdates() {
+        socketLock.lock()
+        updatesPaused = true
+        socketLock.unlock()
+    }
+
     private func run() {
         var failure: Error?
         do {
@@ -128,6 +142,13 @@ final class VNCClient {
         }
         socketLock.lock()
         let wasCancelled = cancelled
+        let wasAuthenticated = authenticated
+        // A server that hangs up before the login finishes is usually refusing
+        // this device: macOS does that for a few minutes after failed logins.
+        if !wasAuthenticated, case .connectionFailed(let reason)? = failure as? VNCError,
+           reason == Self.closedReason || reason == Self.sendFailedReason {
+            failure = VNCError.connectionFailed("The computer closed the connection before logging in. After several failed logins, a Mac refuses a device for a few minutes; wait and try again.")
+        }
         if socketFD >= 0 {
             close(socketFD)
             socketFD = -1
@@ -223,7 +244,7 @@ final class VNCClient {
             socketLock.lock()
             let wasCancelled = cancelled
             socketLock.unlock()
-            throw wasCancelled ? VNCError.cancelled : VNCError.connectionFailed("The server closed the connection.")
+            throw wasCancelled ? VNCError.cancelled : VNCError.connectionFailed(Self.closedReason)
         }
         readEnd += count
     }
@@ -241,7 +262,7 @@ final class VNCClient {
                         socketLock.lock()
                         let wasCancelled = cancelled
                         socketLock.unlock()
-                        throw wasCancelled ? VNCError.cancelled : VNCError.connectionFailed("The server closed the connection.")
+                        throw wasCancelled ? VNCError.cancelled : VNCError.connectionFailed(Self.closedReason)
                     }
                     copied += n
                     continue
@@ -300,7 +321,7 @@ final class VNCClient {
                 send(socketFD, buffer.baseAddress! + sent, bytes.count - sent, 0)
             }
             if n <= 0 {
-                throw VNCError.connectionFailed("Couldn't send to the server.")
+                throw VNCError.connectionFailed(Self.sendFailedReason)
             }
             sent += n
         }
@@ -399,6 +420,10 @@ final class VNCClient {
         default:
             throw VNCError.unsupportedSecurity([securityType])
         }
+
+        socketLock.lock()
+        authenticated = true
+        socketLock.unlock()
 
         // ClientInit: share the desktop with other viewers.
         try sendNow([1])
@@ -536,9 +561,14 @@ final class VNCClient {
                 self.delegate?.vncClient(self, didUpdateFramebuffer: image)
             }
         }
+        socketLock.lock()
+        let paused = updatesPaused
+        socketLock.unlock()
         // Input events also go through sendQueue, so use it here too to keep
         // messages from interleaving on the socket.
-        enqueueSend(updateRequest(incremental: true))
+        if !paused {
+            enqueueSend(updateRequest(incremental: true))
+        }
     }
 
     private func checkBounds(x: Int, y: Int, w: Int, h: Int) throws {

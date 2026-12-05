@@ -73,6 +73,8 @@
 	<array>
 		<string>_nvstream._tcp</string>
 	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Moonbeam uses Face ID before it uses your saved Mac password to unlock your Mac.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Moonbeam uses the local network to find and connect to your PC for streaming.</string>
 	<key>NSMotionUsageDescription</key>
