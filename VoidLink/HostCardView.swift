@@ -257,13 +257,17 @@ class HostCardView: UIView {
         }
     }
 
-    // Pill in the top-right corner of the card naming the protocol the host
-    // speaks: "Sunshine", "VNC" or "RDP".
+    // Pill under the icon square naming the protocol the host speaks:
+    // "Sunshine", "VNC" or "RDP".
     private var protocolBadgeFont: UIFont { .systemFont(ofSize: 13 * sizeFactor, weight: .bold) }
     private var protocolBadgeHorizontalPadding: CGFloat { 9 * sizeFactor }
+    private var protocolBadgeHeight: CGFloat { 24 * sizeFactor }
+    private var protocolBadgeTopSpacing: CGFloat { 8 * sizeFactor }
+    // Extra card height the badge takes below the icon square.
+    private var protocolBadgeArea: CGFloat { protocolBadgeTopSpacing + protocolBadgeHeight }
 
     private func setupProtocolBadge() {
-        let badgeHeight = 24 * sizeFactor
+        let badgeHeight = protocolBadgeHeight
         protocolBadge = UIView()
         protocolBadge.translatesAutoresizingMaskIntoConstraints = false
         protocolBadge.isUserInteractionEnabled = false
@@ -276,8 +280,8 @@ class HostCardView: UIView {
         protocolBadge.addSubview(protocolBadgeLabel)
 
         NSLayoutConstraint.activate([
-            protocolBadge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -cardContentpadding),
-            protocolBadge.topAnchor.constraint(equalTo: topAnchor, constant: cardContentpadding),
+            protocolBadge.centerXAnchor.constraint(equalTo: iconBackgroundView.centerXAnchor),
+            protocolBadge.topAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: protocolBadgeTopSpacing),
             protocolBadge.heightAnchor.constraint(equalToConstant: badgeHeight),
             protocolBadgeLabel.centerYAnchor.constraint(equalTo: protocolBadge.centerYAnchor),
             protocolBadgeLabel.leadingAnchor.constraint(equalTo: protocolBadge.leadingAnchor, constant: protocolBadgeHorizontalPadding),
@@ -298,13 +302,6 @@ class HostCardView: UIView {
         let color = offline ? ThemeManager.textColorGray : defaultBlue
         protocolBadgeLabel.textColor = color
         protocolBadge.backgroundColor = color.withAlphaComponent(0.15)
-
-        // Keep the host name clear of the badge.
-        let badgeWidth = ceil((text as NSString).size(withAttributes: [.font: protocolBadgeFont]).width) + protocolBadgeHorizontalPadding * 2
-        let nameMaxX = bounds.width > 0 ? bounds.width : widthConstraint.constant
-        var frame = hostNameLabel.frame
-        frame.size.width = max(0, nameMaxX - cardContentpadding - badgeWidth - 8 * sizeFactor - frame.minX)
-        hostNameLabel.frame = frame
     }
 
     @objc(resizeBySizeFactor:)
@@ -451,7 +448,7 @@ class HostCardView: UIView {
         addSubview(appButton)
         NSLayoutConstraint.activate([
             appButton.leadingAnchor.constraint(equalTo: iconBackgroundView.leadingAnchor),
-            appButton.topAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: iconAndButtonSpacing),
+            appButton.topAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: protocolBadgeArea + iconAndButtonSpacing),
             appButton.widthAnchor.constraint(equalToConstant: appButtonWidth),
             appButton.heightAnchor.constraint(equalToConstant: buttonHeight),
         ])
@@ -498,7 +495,7 @@ class HostCardView: UIView {
         NSLayoutConstraint.activate([
             pairButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: cardContentpadding),
             pairButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -cardContentpadding),
-            pairButton.topAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: iconAndButtonSpacing),
+            pairButton.topAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: protocolBadgeArea + iconAndButtonSpacing),
             pairButton.heightAnchor.constraint(equalToConstant: buttonHeight),
         ])
 
@@ -518,7 +515,7 @@ class HostCardView: UIView {
         NSLayoutConstraint.activate([
             wakeupButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: cardContentpadding),
             wakeupButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -cardContentpadding),
-            wakeupButton.topAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: iconAndButtonSpacing),
+            wakeupButton.topAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: protocolBadgeArea + iconAndButtonSpacing),
             wakeupButton.heightAnchor.constraint(equalToConstant: buttonHeight),
         ])
 
@@ -529,7 +526,7 @@ class HostCardView: UIView {
         NSLayoutConstraint.activate([
             separatorLine.leadingAnchor.constraint(equalTo: leadingAnchor, constant: cardContentpadding),
             separatorLine.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -cardContentpadding),
-            separatorLine.centerYAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: iconAndButtonSpacing / 2),
+            separatorLine.centerYAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: protocolBadgeArea + iconAndButtonSpacing / 2),
             separatorLine.heightAnchor.constraint(equalToConstant: 1 / PublicUtils.screen(for: self).scale),
         ])
 
@@ -548,7 +545,7 @@ class HostCardView: UIView {
         ])
 
         widthConstraint.constant = cardContentpadding * 2 + appButtonWidth + 15 * sizeFactor + launchButtonWidth
-        heightConstraint.constant = cardContentpadding * 2 + iconBackgroundView.frame.size.height + iconAndButtonSpacing + buttonHeight + 1
+        heightConstraint.constant = cardContentpadding * 2 + iconBackgroundView.frame.size.height + protocolBadgeArea + iconAndButtonSpacing + buttonHeight + 1
         size = CGSize(width: widthConstraint.constant, height: heightConstraint.constant)
 
         updateTheme()
