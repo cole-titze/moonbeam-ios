@@ -994,6 +994,7 @@ static NSMutableSet* hostList;
         [picker addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
             host.hostOS = os;
             [[[DataManager alloc] init] updateHost:host];
+            [self.hostCollectionVC refreshHostCardForHost:host];
             @synchronized(hostList) {
                 [self updateAllHosts:[hostList allObjects]];
             }
