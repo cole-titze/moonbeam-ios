@@ -21,6 +21,10 @@
 		18780CCA2F10D6CC00B90483 /* IAPManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18780CC92F10D6CC00B90483 /* IAPManager.swift */; };
 		187F4B282E04658A00EECC59 /* WidgetPanelStackView.m in Sources */ = {isa = PBXBuildFile; fileRef = 187F4B272E04658A00EECC59 /* WidgetPanelStackView.m */; };
 		1888C1922E24C33100108730 /* AboutViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1888C1912E24C33100108730 /* AboutViewController.swift */; };
+		A7D0C0DE0000000000000011 /* LicensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000010 /* LicensesView.swift */; };
+		A7D0C0DE0000000000000012 /* LicensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000010 /* LicensesView.swift */; };
+		A7D0C0DE0000000000000014 /* ThirdPartyLicenses.json in Resources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000013 /* ThirdPartyLicenses.json */; };
+		A7D0C0DE0000000000000015 /* ThirdPartyLicenses.json in Resources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000013 /* ThirdPartyLicenses.json */; };
 		1888C1932E24C41000108730 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1888C1902E24C2C800108730 /* AboutView.swift */; };
 		188973D32E386A670025E48C /* widgetTemplatesIPhone.bin in Resources */ = {isa = PBXBuildFile; fileRef = 188973D22E386A670025E48C /* widgetTemplatesIPhone.bin */; };
 		18951D1D2EBB6D2300A86E12 /* RelativeTouchGestureHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18951D1C2EBB6D2300A86E12 /* RelativeTouchGestureHandler.swift */; };
@@ -407,6 +411,8 @@
 		18780CC92F10D6CC00B90483 /* IAPManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IAPManager.swift; sourceTree = "<group>"; };
 		187F4B232E04633100EECC59 /* WidgetPanelStackView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WidgetPanelStackView.h; sourceTree = "<group>"; };
 		187F4B272E04658A00EECC59 /* WidgetPanelStackView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WidgetPanelStackView.m; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000010 /* LicensesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicensesView.swift; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000013 /* ThirdPartyLicenses.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ThirdPartyLicenses.json; sourceTree = "<group>"; };
 		1888C1902E24C2C800108730 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		1888C1912E24C33100108730 /* AboutViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutViewController.swift; sourceTree = "<group>"; };
 		188973D22E386A670025E48C /* widgetTemplatesIPhone.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; name = widgetTemplatesIPhone.bin; path = PresetConfigs/widgetTemplatesIPhone.bin; sourceTree = "<group>"; };
@@ -985,6 +991,8 @@
 				2A7114002F5A6C65001D852D /* GamepadNavigationIllustrationHud.swift */,
 				180E6E362E93BFDB0067C73A /* AlertControllerUtil.swift */,
 				1888C1902E24C2C800108730 /* AboutView.swift */,
+				A7D0C0DE0000000000000010 /* LicensesView.swift */,
+				A7D0C0DE0000000000000013 /* ThirdPartyLicenses.json */,
 				1888C1912E24C33100108730 /* AboutViewController.swift */,
 				FB89463719F6473800339C8A /* Launch Screen.xib */,
 				FB290D0819B2C406004C83CF /* Images.xcassets */,
@@ -1481,6 +1489,7 @@
 				A702000000000000000002 /* widgetTemplatesIPhone.bin in Resources */,
 				A702000000000000000003 /* widgetTemplates.bin in Resources */,
 				A702000000000000000004 /* Localizable.xcstrings in Resources */,
+				A7D0C0DE0000000000000015 /* ThirdPartyLicenses.json in Resources */,
 				A702000000000000000005 /* Main.storyboard in Resources */,
 				2A8483B430594B5C005AFB4F /* Images.xcassets in Resources */,
 				A702000000000000000006 /* Assets.xcassets in Resources */,
@@ -1494,6 +1503,7 @@
 			files = (
 				FB290CFE19B2C406004C83CF /* InfoPlist.strings in Resources */,
 				FB290D0919B2C406004C83CF /* Images.xcassets in Resources */,
+				A7D0C0DE0000000000000014 /* ThirdPartyLicenses.json in Resources */,
 				C0DE5A1E2F80000200000002 /* PrivacyInfo.xcprivacy in Resources */,
 				C0DE5A1E2F80000100000092 /* Moonbeam.icon in Resources */,
 				C0DE5A1E2F80000100000094 /* Moonbeam-Christmas.icon in Resources */,
@@ -1633,6 +1643,7 @@
 				A70100000000000000000056 /* PairManager.m in Sources */,
 				A70100000000000000000057 /* HttpRequest.m in Sources */,
 				A70100000000000000000058 /* AboutView.swift in Sources */,
+				A7D0C0DE0000000000000012 /* LicensesView.swift in Sources */,
 				A70100000000000000000059 /* OnScreenControls.m in Sources */,
 				A7010000000000000000005A /* LocalizationHelperExtension.swift in Sources */,
 				A7010000000000000000005B /* main.m in Sources */,
@@ -1775,6 +1786,7 @@
 				FB89462E19F646E200339C8A /* PairManager.m in Sources */,
 				FB9AFD371A7E02DB00872C98 /* HttpRequest.m in Sources */,
 				1888C1932E24C41000108730 /* AboutView.swift in Sources */,
+				A7D0C0DE0000000000000011 /* LicensesView.swift in Sources */,
 				FB4678ED1A50C40900377732 /* OnScreenControls.m in Sources */,
 				84E1CDFA2C4FE83400547904 /* LocalizationHelperExtension.swift in Sources */,
 				FB290D0019B2C406004C83CF /* main.m in Sources */,
