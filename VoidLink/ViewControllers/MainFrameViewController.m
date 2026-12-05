@@ -585,28 +585,26 @@ static NSMutableSet* hostList;
     }
 }
 
-// Opens a VNC session (iPhone/iPad). RDP, and VNC on Apple TV, aren't
-// available yet, so those only tell the user.
+// Opens a VNC or RDP session (iPhone/iPad). Apple TV doesn't have remote
+// desktop sessions yet, so there it only tells the user.
 - (void)connectToRemoteDesktopHost:(TemporaryHost *)host {
 #if !TARGET_OS_TV
-    if (host.hostProtocol == HostProtocolVNC) {
-        VNCViewController* vncViewController = [[VNCViewController alloc] initWithHost:host];
-        // Stop checking the host while the session is open.
-        [_discMan pauseDiscoveryForHost:host];
-        DiscoveryManager* discoveryManager = _discMan;
-        vncViewController.onClose = ^{
-            [discoveryManager resumeDiscoveryForHost:host];
-        };
-        [[self activeViewController] presentViewController:vncViewController animated:YES completion:nil];
-        return;
-    }
-#endif
+    RemoteDesktopViewController* remoteDesktopViewController = [[RemoteDesktopViewController alloc] initWithHost:host];
+    // Stop checking the host while the session is open.
+    [_discMan pauseDiscoveryForHost:host];
+    DiscoveryManager* discoveryManager = _discMan;
+    remoteDesktopViewController.onClose = ^{
+        [discoveryManager resumeDiscoveryForHost:host];
+    };
+    [[self activeViewController] presentViewController:remoteDesktopViewController animated:YES completion:nil];
+#else
     NSString* protocolName = host.hostProtocol == HostProtocolRDP ? @"RDP" : @"VNC";
     UIAlertController* alert = [UIAlertController alertControllerWithTitle:host.name
                                                                    message:[NSString stringWithFormat:[LocalizationHelper localizedStringForKey:@"%@ connections are coming in a later update."], protocolName]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
     [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+#endif
 }
 
 - (void)wakeupButtonTappedForHost:(TemporaryHost *)host{
@@ -910,7 +908,7 @@ static NSMutableSet* hostList;
         [dataMan removeHost:host];
 #if !TARGET_OS_TV
         if (!host.isSunshineHost) {
-            [RemoteDesktopCredentialStore deleteForHostUUID:host.uuid];
+            [RemoteDesktopCredentialStore deleteAllForHostUUID:host.uuid];
         }
         [DeeplinkCoordinator removeShortcutTargetsForHost:host];
 #endif

@@ -1,29 +1,33 @@
 //
-//  VNCViewController.swift
+//  RemoteDesktopViewController.swift
 //  Moonbeam
 //
-//  Full-screen VNC session. Touch works like a touch screen: tap to click,
-//  drag to drag, two-finger tap to right-click, two-finger drag to scroll.
-//  Hardware keyboards and the on-screen keyboard send keys to the host.
+//  Full-screen VNC or RDP session. Touch works like a touch screen: tap to
+//  click, drag to drag, two-finger tap to right-click, two-finger drag to
+//  scroll. Hardware keyboards and the on-screen keyboard send keys to the host.
 //
 
 import UIKit
 
 @objcMembers
-final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
+final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RDPClientDelegate, UIKeyInput {
     /// Called after the session ends and the view is dismissed.
     var onClose: (() -> Void)?
 
     private let host: TemporaryHost
-    private var client: VNCClient?
+    private var session: RemoteDesktopInput?
+    /// The login the current RDP attempt uses; saved once it connects.
+    private var rdpCredentials: VNCCredentials?
     private let screenView = UIView()
+    private let cursorLayer = CALayer()
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: .large)
     private let controls = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
     private var framebufferSize = CGSize.zero
     private var lastPointer = CGPoint.zero
     private var scrollRemainder: CGFloat = 0
-    private var pressedKeys: [UIKeyboardHIDUsage: UInt32] = [:]
+    private var cursorImage: CGImage?
+    private var cursorHotspot = CGPoint.zero
     private var closing = false
     private var showingKeyboard = false
 
@@ -51,6 +55,10 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
         screenView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         screenView.layer.contentsGravity = .resizeAspect
         screenView.layer.magnificationFilter = .linear
+        cursorLayer.anchorPoint = .zero
+        cursorLayer.magnificationFilter = .nearest
+        cursorLayer.isHidden = true
+        screenView.layer.addSublayer(cursorLayer)
         view.addSubview(screenView)
         addGestures()
 
@@ -62,7 +70,7 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.textColor = .white
         statusLabel.font = .systemFont(ofSize: 15, weight: .medium)
-        statusLabel.text = String(format: LocalizationHelper.localizedString(forKey: "Connecting to %@…"), host.name)
+        statusLabel.text = LocalizationHelper.localizedString(forKey: "Connecting to %@…", host.name)
         view.addSubview(statusLabel)
 
         setUpControls()
@@ -77,14 +85,30 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard client == nil, !closing else { return }
-        let address = Utils.addressPortString(toAddress: host.activeAddress ?? host.address ?? "") ?? ""
-        let client = VNCClient(host: address, port: host.remoteDesktopPort,
-                               credentials: RemoteDesktopCredentialStore.load(hostUUID: host.uuid))
-        client.delegate = self
-        self.client = client
-        client.connect()
+        guard session == nil, !closing else { return }
+        if host.hostProtocol == .RDP {
+            if let saved = RemoteDesktopCredentialStore.load(hostUUID: host.uuid) {
+                connectRDP(with: saved)
+            } else {
+                askForRDPLogin(message: nil)
+            }
+        } else {
+            let client = VNCClient(host: hostAddress, port: host.remoteDesktopPort,
+                                   credentials: RemoteDesktopCredentialStore.load(hostUUID: host.uuid))
+            client.delegate = self
+            session = client
+            client.connect()
+        }
         becomeFirstResponder()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        updateCursorLayer()
+    }
+
+    private var hostAddress: String {
+        Utils.addressPortString(toAddress: host.activeAddress ?? host.address ?? "") ?? ""
     }
 
     private func setUpControls() {
@@ -140,11 +164,49 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
     private func close() {
         guard !closing else { return }
         closing = true
-        client?.disconnect()
-        client?.delegate = nil
-        client = nil
+        endSession()
         dismiss(animated: true) { [onClose] in
             onClose?()
+        }
+    }
+
+    private func endSession() {
+        session?.disconnect()
+        (session as? VNCClient)?.delegate = nil
+        (session as? RDPClient)?.delegate = nil
+        session = nil
+    }
+
+    private func showConnected(width: Int, height: Int) {
+        framebufferSize = CGSize(width: width, height: height)
+        spinner.stopAnimating()
+        statusLabel.isHidden = true
+    }
+
+    private func showFramebuffer(_ image: CGImage) {
+        framebufferSize = CGSize(width: image.width, height: image.height)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        screenView.layer.contents = image
+        CATransaction.commit()
+        updateCursorLayer()
+    }
+
+    private func showDisconnected(message: String) {
+        spinner.stopAnimating()
+        let alert = UIAlertController(title: LocalizationHelper.localizedString(forKey: "Disconnected"),
+                                      message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Ok"), style: .default) { [weak self] _ in
+            self?.close()
+        })
+        presentReplacingAlert(alert)
+    }
+
+    private func presentReplacingAlert(_ alert: UIAlertController) {
+        if presentedViewController != nil {
+            dismiss(animated: false) { [weak self] in self?.present(alert, animated: true) }
+        } else {
+            present(alert, animated: true)
         }
     }
 
@@ -182,20 +244,14 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
     }
 
     func vncClient(_ client: VNCClient, didConnectWithName name: String, width: Int, height: Int) {
-        framebufferSize = CGSize(width: width, height: height)
-        spinner.stopAnimating()
-        statusLabel.isHidden = true
+        showConnected(width: width, height: height)
         if let credentials = client.usedCredentials {
             RemoteDesktopCredentialStore.save(credentials, hostUUID: host.uuid)
         }
     }
 
     func vncClient(_ client: VNCClient, didUpdateFramebuffer image: CGImage) {
-        framebufferSize = CGSize(width: image.width, height: image.height)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        screenView.layer.contents = image
-        CATransaction.commit()
+        showFramebuffer(image)
     }
 
     func vncClient(_ client: VNCClient, didDisconnectWithError error: Error?) {
@@ -212,17 +268,157 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
             // Don't keep retrying a saved password that no longer works.
             RemoteDesktopCredentialStore.delete(hostUUID: host.uuid)
         }
+        showDisconnected(message: error.localizedDescription)
+    }
+
+    // MARK: - RDP
+
+    private func askForRDPLogin(message: String?) {
         spinner.stopAnimating()
-        let alert = UIAlertController(title: LocalizationHelper.localizedString(forKey: "Disconnected"),
-                                      message: error.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Ok"), style: .default) { [weak self] _ in
+        let alert = UIAlertController(title: host.name,
+                                      message: message ?? LocalizationHelper.localizedString(forKey: "Enter the user name and password for this PC."),
+                                      preferredStyle: .alert)
+        alert.addTextField { [rdpCredentials] field in
+            field.placeholder = LocalizationHelper.localizedString(forKey: "User name")
+            field.text = rdpCredentials?.username
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+            field.textContentType = .username
+        }
+        alert.addTextField { field in
+            field.placeholder = LocalizationHelper.localizedString(forKey: "Password")
+            field.isSecureTextEntry = true
+            field.textContentType = .password
+        }
+        alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Cancel"), style: .cancel) { [weak self] _ in
             self?.close()
         })
-        if presentedViewController != nil {
-            dismiss(animated: false) { [weak self] in self?.present(alert, animated: true) }
-        } else {
-            present(alert, animated: true)
+        alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Connect"), style: .default) { [weak self] _ in
+            let fields = alert.textFields ?? []
+            self?.connectRDP(with: VNCCredentials(username: fields.first?.text ?? "", password: fields.last?.text ?? ""))
+        })
+        presentReplacingAlert(alert)
+    }
+
+    private func connectRDP(with credentials: VNCCredentials) {
+        spinner.startAnimating()
+        statusLabel.isHidden = false
+        rdpCredentials = credentials
+        // A landscape desktop at up to 2x the view size, whatever the device's orientation.
+        let size = view.bounds.size
+        let scale = min(view.window?.screen.scale ?? 2, 2)
+        let client = RDPClient(host: hostAddress, port: host.remoteDesktopPort,
+                               username: credentials.username, password: credentials.password, domain: "",
+                               width: Int(max(size.width, size.height) * scale),
+                               height: Int(min(size.width, size.height) * scale))
+        client.delegate = self
+        session = client
+        client.connect()
+    }
+
+    func rdpClient(_ client: RDPClient, shouldTrustCertificateWithFingerprint fingerprint: String,
+                   subject: String, issuer: String, completion: @escaping (Bool) -> Void) {
+        let trusted = RemoteDesktopCredentialStore.trustedCertificateFingerprint(hostUUID: host.uuid)
+        if trusted?.caseInsensitiveCompare(fingerprint) == .orderedSame {
+            completion(true)
+            return
         }
+        let format = trusted == nil
+            ? "%@ uses a certificate Moonbeam hasn't seen before. Connect only if you trust this computer.\n\nSHA-256 fingerprint:\n%@"
+            : "The certificate for %@ has changed since you last connected. This can mean someone is intercepting the connection. Connect only if you know why it changed.\n\nSHA-256 fingerprint:\n%@"
+        let alert = UIAlertController(title: LocalizationHelper.localizedString(forKey: trusted == nil ? "Trust This Computer?" : "Certificate Changed"),
+                                      message: LocalizationHelper.localizedString(forKey: format, host.name, fingerprint),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Cancel"), style: .cancel) { _ in
+            completion(false)
+        })
+        alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Connect"), style: .default) { [host] _ in
+            RemoteDesktopCredentialStore.trustCertificate(fingerprint: fingerprint, hostUUID: host.uuid)
+            completion(true)
+        })
+        presentReplacingAlert(alert)
+    }
+
+    func rdpClient(_ client: RDPClient, didConnectWithWidth width: Int, height: Int) {
+        showConnected(width: width, height: height)
+        if let rdpCredentials {
+            RemoteDesktopCredentialStore.save(rdpCredentials, hostUUID: host.uuid)
+        }
+    }
+
+    func rdpClient(_ client: RDPClient, didUpdateFramebuffer image: CGImage) {
+        showFramebuffer(image)
+    }
+
+    func rdpClient(_ client: RDPClient, didChangeCursor image: CGImage?, hotspot: CGPoint, hidden: Bool) {
+        if hidden {
+            cursorImage = nil
+        } else if let image {
+            cursorImage = image
+            cursorHotspot = hotspot
+        } else {
+            cursorImage = Self.defaultCursor
+            cursorHotspot = CGPoint(x: 1, y: 1)
+        }
+        updateCursorLayer()
+    }
+
+    func rdpClient(_ client: RDPClient, didDisconnectWithError error: Error?) {
+        guard !closing, client === session else { return }
+        guard let error = error as NSError? else {
+            close()
+            return
+        }
+        switch RDPClientError.Code(rawValue: error.code) {
+        case .cancelled, .certificateRejected:
+            close()
+        case .authenticationFailed:
+            RemoteDesktopCredentialStore.delete(hostUUID: host.uuid)
+            endSession()
+            askForRDPLogin(message: error.localizedDescription)
+        default:
+            showDisconnected(message: error.localizedDescription)
+        }
+    }
+
+    // MARK: - Cursor (RDP; VNC servers draw the cursor into the desktop)
+
+    /// A plain arrow for when the server asks for the default cursor.
+    private static let defaultCursor: CGImage? = {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 14, height: 22), format: {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return format
+        }())
+        return renderer.image { _ in
+            let arrow = UIBezierPath()
+            for (i, point) in [(1, 1), (1, 17), (5, 13.5), (8, 20), (10.5, 19), (7.5, 12.5), (12.5, 12.5)].enumerated() {
+                let p = CGPoint(x: point.0, y: point.1)
+                if i == 0 { arrow.move(to: p) } else { arrow.addLine(to: p) }
+            }
+            arrow.close()
+            UIColor.white.setFill()
+            arrow.fill()
+            UIColor.black.setStroke()
+            arrow.stroke()
+        }.cgImage
+    }()
+
+    private func updateCursorLayer() {
+        let rect = desktopRect
+        guard let image = cursorImage, rect.width > 0 else {
+            cursorLayer.isHidden = true
+            return
+        }
+        let scale = rect.width / framebufferSize.width
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        cursorLayer.contents = image
+        cursorLayer.frame = CGRect(x: rect.minX + (lastPointer.x - cursorHotspot.x) * scale,
+                                   y: rect.minY + (lastPointer.y - cursorHotspot.y) * scale,
+                                   width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+        cursorLayer.isHidden = false
+        CATransaction.commit()
     }
 
     // MARK: - Pointer
@@ -246,7 +442,8 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
 
     private func sendPointer(at point: CGPoint, buttons: UInt8) {
         lastPointer = point
-        client?.sendPointer(x: Int(point.x), y: Int(point.y), buttons: buttons)
+        session?.sendPointer(x: Int(point.x), y: Int(point.y), buttons: buttons)
+        updateCursorLayer()
     }
 
     private func addGestures() {
@@ -330,24 +527,17 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
     var hasText: Bool { true }
 
     func insertText(_ text: String) {
-        for scalar in text.unicodeScalars {
-            client?.sendKeyPress(Self.keysym(for: scalar))
-        }
+        session?.typeText(text)
     }
 
     func deleteBackward() {
-        client?.sendKeyPress(0xFF08)
+        session?.typeBackspace()
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        var unhandled = Set<UIPress>()
-        for press in presses {
-            guard let key = press.key, let keysym = Self.keysym(for: key) else {
-                unhandled.insert(press)
-                continue
-            }
-            pressedKeys[key.keyCode] = keysym
-            client?.sendKey(keysym, down: true)
+        let unhandled = presses.filter { press in
+            guard let key = press.key, let session else { return true }
+            return !session.pressKey(key)
         }
         if !unhandled.isEmpty {
             super.pressesBegan(unhandled, with: event)
@@ -355,72 +545,24 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        releaseKeys(presses, event: event, cancelled: false)
+        let unhandled = releaseKeys(presses)
+        if !unhandled.isEmpty {
+            super.pressesEnded(unhandled, with: event)
+        }
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        releaseKeys(presses, event: event, cancelled: true)
-    }
-
-    private func releaseKeys(_ presses: Set<UIPress>, event: UIPressesEvent?, cancelled: Bool) {
-        var unhandled = Set<UIPress>()
-        for press in presses {
-            guard let key = press.key, let keysym = pressedKeys.removeValue(forKey: key.keyCode) else {
-                unhandled.insert(press)
-                continue
-            }
-            client?.sendKey(keysym, down: false)
-        }
+        let unhandled = releaseKeys(presses)
         if !unhandled.isEmpty {
-            if cancelled {
-                super.pressesCancelled(unhandled, with: event)
-            } else {
-                super.pressesEnded(unhandled, with: event)
-            }
+            super.pressesCancelled(unhandled, with: event)
         }
     }
 
-    /// X11 keysym for a character: Latin-1 maps directly, other Unicode uses 0x01000000 + code point.
-    private static func keysym(for scalar: Unicode.Scalar) -> UInt32 {
-        switch scalar.value {
-        case 0x0A, 0x0D: return 0xFF0D // Return
-        case 0x09: return 0xFF09 // Tab
-        case 0x08, 0x7F: return 0xFF08 // BackSpace
-        case 0x1B: return 0xFF1B // Escape
-        case 0x20...0x7E, 0xA0...0xFF: return scalar.value
-        default: return 0x0100_0000 + scalar.value
+    /// Returns the presses the session didn't take.
+    private func releaseKeys(_ presses: Set<UIPress>) -> Set<UIPress> {
+        presses.filter { press in
+            guard let key = press.key, let session else { return true }
+            return !session.releaseKey(key)
         }
-    }
-
-    private static let specialKeys: [UIKeyboardHIDUsage: UInt32] = [
-        .keyboardReturnOrEnter: 0xFF0D, .keypadEnter: 0xFF8D, .keyboardEscape: 0xFF1B,
-        .keyboardDeleteOrBackspace: 0xFF08, .keyboardDeleteForward: 0xFFFF, .keyboardTab: 0xFF09,
-        .keyboardSpacebar: 0x20,
-        .keyboardLeftArrow: 0xFF51, .keyboardUpArrow: 0xFF52, .keyboardRightArrow: 0xFF53, .keyboardDownArrow: 0xFF54,
-        .keyboardHome: 0xFF50, .keyboardEnd: 0xFF57, .keyboardPageUp: 0xFF55, .keyboardPageDown: 0xFF56,
-        .keyboardInsert: 0xFF63,
-        .keyboardLeftShift: 0xFFE1, .keyboardRightShift: 0xFFE2,
-        .keyboardLeftControl: 0xFFE3, .keyboardRightControl: 0xFFE4,
-        .keyboardCapsLock: 0xFFE5,
-        .keyboardLeftAlt: 0xFFE9, .keyboardRightAlt: 0xFFEA,
-        .keyboardLeftGUI: 0xFFEB, .keyboardRightGUI: 0xFFEC,
-        .keyboardF1: 0xFFBE, .keyboardF2: 0xFFBF, .keyboardF3: 0xFFC0, .keyboardF4: 0xFFC1,
-        .keyboardF5: 0xFFC2, .keyboardF6: 0xFFC3, .keyboardF7: 0xFFC4, .keyboardF8: 0xFFC5,
-        .keyboardF9: 0xFFC6, .keyboardF10: 0xFFC7, .keyboardF11: 0xFFC8, .keyboardF12: 0xFFC9,
-    ]
-
-    private static func keysym(for key: UIKey) -> UInt32? {
-        if let special = specialKeys[key.keyCode] {
-            return special
-        }
-        // With Control/Command held, `characters` can be a control code, so
-        // use the unmodified character and let the modifier keys do the rest.
-        let useUnmodified = key.modifierFlags.contains(.control) || key.modifierFlags.contains(.command)
-            || key.modifierFlags.contains(.alternate)
-        let text = useUnmodified ? key.charactersIgnoringModifiers : key.characters
-        guard let scalar = text.unicodeScalars.first, scalar.value >= 0x20 else {
-            return nil
-        }
-        return keysym(for: scalar)
     }
 }

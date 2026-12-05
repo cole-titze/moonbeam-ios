@@ -60,6 +60,8 @@ final class VNCClient {
     private var savedCredentials: VNCCredentials?
     /// Credentials that authenticated, so the caller can save them.
     private(set) var usedCredentials: VNCCredentials?
+    /// Keysym sent for each held hardware key (HID usage), main thread only.
+    var pressedKeysyms: [Int: UInt32] = [:]
 
     private var socketFD: Int32 = -1
     private let socketLock = NSLock()
