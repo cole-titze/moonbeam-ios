@@ -1013,14 +1013,35 @@ static NSMutableSet* hostList;
                                                                     message:[LocalizationHelper localizedStringForKey:@"Which kind of host?"]
                                                              preferredStyle:UIAlertControllerStyleActionSheet];
     [picker addAction:[UIAlertAction actionWithTitle:@"Sunshine" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-        [self addSunshineHost];
+        [self pickOSForNewHostThen:^(HostOS os) { [self addSunshineHostWithOS:os]; }];
     }]];
     [picker addAction:[UIAlertAction actionWithTitle:@"VNC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-        [self addRemoteDesktopHost:HostProtocolVNC];
+        [self pickOSForNewHostThen:^(HostOS os) { [self addRemoteDesktopHost:HostProtocolVNC os:os]; }];
     }]];
     [picker addAction:[UIAlertAction actionWithTitle:@"RDP" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-        [self addRemoteDesktopHost:HostProtocolRDP];
+        [self pickOSForNewHostThen:^(HostOS os) { [self addRemoteDesktopHost:HostProtocolRDP os:os]; }];
     }]];
+    [picker addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    UIView* anchor = _addHostButton.customView ?: self.view;
+    picker.popoverPresentationController.sourceView = anchor;
+    picker.popoverPresentationController.sourceRect = anchor.bounds;
+    [[self activeViewController] presentViewController:picker animated:YES completion:nil];
+}
+
+// Add Host asks for the host's OS before the address (the same choices as
+// Set OS); Skip leaves it unset.
+- (void) pickOSForNewHostThen:(void (^)(HostOS os))next {
+    UIAlertController* picker = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add Host"]
+                                                                    message:[LocalizationHelper localizedStringForKey:@"Which OS is the host running?"]
+                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray<NSArray*>* choices = @[@[@"Mac", @(HostOSMac)], @[@"Linux", @(HostOSLinux)],
+                                   @[@"Windows", @(HostOSWindows)], @[[LocalizationHelper localizedStringForKey:@"Skip"], @(HostOSNone)]];
+    for (NSArray* choice in choices) {
+        HostOS os = (HostOS)[choice[1] shortValue];
+        [picker addAction:[UIAlertAction actionWithTitle:choice[0] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            next(os);
+        }]];
+    }
     [picker addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
     UIView* anchor = _addHostButton.customView ?: self.view;
     picker.popoverPresentationController.sourceView = anchor;
@@ -1031,7 +1052,7 @@ static NSMutableSet* hostList;
 // VNC and RDP hosts can't be discovered or queried, so the user gives a name and
 // an address (optionally host:port). They are saved straight away; discovery then
 // checks whether they're reachable (see DiscoveryWorker).
-- (void) addRemoteDesktopHost:(HostProtocol)protocol {
+- (void) addRemoteDesktopHost:(HostProtocol)protocol os:(HostOS)os {
     NSString* protocolName = protocol == HostProtocolRDP ? @"RDP" : @"VNC";
     unsigned short defaultPort = protocol == HostProtocolRDP ? 3389 : 5900;
     GenericUtils.autoPopSoftKeyboard = !PublicUtils.isIPhone;
@@ -1080,6 +1101,7 @@ static NSMutableSet* hostList;
         host.uuid = [NSUUID UUID].UUIDString;
         host.name = name.length > 0 ? name : address;
         host.hostProtocol = protocol;
+        host.hostOS = os;
         host.port = port;
         host.address = host.activeAddress = address;
         [host rememberAddress:address];
@@ -1096,7 +1118,7 @@ static NSMutableSet* hostList;
     [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
 }
 
-- (void) addSunshineHost {
+- (void) addSunshineHostWithOS:(HostOS)os {
     GenericUtils.autoPopSoftKeyboard = !PublicUtils.isIPhone;
     UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add Host Manually"]
                                                                              message:[LocalizationHelper localizedStringForKey:PublicUtils.isTVOS ? @"tvOSManualIpTip" : @"Enter IP address to add host manually"]
@@ -1129,6 +1151,10 @@ static NSMutableSet* hostList;
             dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
                 [self->_discMan discoverHost:hostAddress withCallback:^(TemporaryHost* host, NSString* error){
                     if (host != nil) {
+                        if (os != HostOSNone) {
+                            host.hostOS = os;
+                            [[[DataManager alloc] init] updateHost:host];
+                        }
                         [alertController dismissViewControllerAnimated:false completion:^{
                             dispatch_async(dispatch_get_main_queue(), ^{
                                 [self hideLoadingFrame:^{
