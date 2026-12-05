@@ -5,7 +5,7 @@ name: CodeQL
 # change this file; a traced build takes a while, so not on every PR.
 on:
   schedule:
-    - cron: '23 9 * * 1'
+    - cron: '0 10 * * 5'
   push:
     branches: [main]
     paths:
