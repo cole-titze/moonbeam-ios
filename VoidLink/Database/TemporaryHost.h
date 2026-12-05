@@ -27,6 +27,8 @@
 @property (atomic, nullable, retain) NSString *controllerNavigationHighlightedAppID;
 @property (atomic)                   int serverCodecModeSupport;
 @property (atomic)                   HostProtocol hostProtocol;
+// Shown on the card's badge when set; the user picks it (Set OS).
+@property (atomic)                   HostOS hostOS;
 // TCP port for VNC/RDP hosts (0 = protocol default). Unused for Sunshine hosts.
 @property (atomic)                   int port;
 // True for hosts that use the Sunshine protocol (pairing, app list, serverinfo polling).

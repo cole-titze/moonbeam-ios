@@ -301,7 +301,13 @@ class HostCardView: UIView {
         switch host.hostProtocol {
         case .VNC: text = "VNC"
         case .RDP: text = "RDP"
-        default: text = "Sunshine"
+        default:
+            switch host.hostOS {
+            case .mac: text = "Mac"
+            case .linux: text = "Linux"
+            case .windows: text = "Windows"
+            default: text = "Sunshine"
+            }
         }
         protocolBadgeLabel.text = text
         let offline = host.state == stateOffline

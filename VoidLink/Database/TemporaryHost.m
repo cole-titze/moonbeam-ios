@@ -64,6 +64,7 @@
     self.serverCodecModeSupport = host.serverCodecModeSupport;
     self.hostProtocol = (HostProtocol)host.hostProtocol;
     self.port = host.port;
+    self.hostOS = (HostOS)host.hostOS;
     self.serverCert = host.serverCert;
     
     // Older clients stored a non-URL-escaped IPv6 string. Try to detect that and fix it up.
@@ -176,6 +177,7 @@
     parentHost.serverCodecModeSupport = self.serverCodecModeSupport;
     parentHost.hostProtocol = self.hostProtocol;
     parentHost.port = self.port;
+    parentHost.hostOS = self.hostOS;
     parentHost.pairState = [NSNumber numberWithInt:self.pairState];
 }
 
