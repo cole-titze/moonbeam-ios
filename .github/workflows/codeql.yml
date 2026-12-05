@@ -53,10 +53,6 @@ jobs:
           done
           exit 1
 
-      - name: Install Metal Toolchain
-        run: |
-          xcodebuild -downloadComponent MetalToolchain
-
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
@@ -66,10 +62,11 @@ jobs:
 
       # The iOS app target covers nearly all first-party code (tvOS shares it).
       # CodeQL must see real compiler runs, so no index store and no caching.
+      # Shaders are skipped: CodeQL doesn't read them, and `metal` fails under its tracer.
       - name: Build
         run: >
           xcodebuild -project VoidLink.xcodeproj -scheme VoidLink -configuration Debug
-          -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO
+          -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO EXCLUDED_SOURCE_FILE_NAMES="*.metal"
           CODE_SIGNING_ALLOWED=NO clean build
 
       - name: Analyze
