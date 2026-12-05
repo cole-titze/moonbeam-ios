@@ -20,6 +20,14 @@ typedef NS_ENUM(int, State) {
     StateOnline
 };
 
+// Which remote desktop protocol a saved host speaks. Stored in Core Data as
+// Host.hostProtocol; 0 (Sunshine) is the default so existing hosts keep working.
+typedef NS_ENUM(int16_t, HostProtocol) {
+    HostProtocolSunshine = 0,
+    HostProtocolVNC = 1,
+    HostProtocolRDP = 2
+};
+
 FOUNDATION_EXPORT NSString *const deviceName;
 
 + (NSData*) randomBytes:(NSInteger)length;

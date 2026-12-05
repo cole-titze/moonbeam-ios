@@ -74,6 +74,8 @@ class HostCardView: UIView {
     private(set) var host: TemporaryHost?
     private var hostSpinner: UIActivityIndicatorView!
     private var lockIconView: UIImageView!
+    private var protocolBadge: UIView!
+    private var protocolBadgeLabel: UILabel!
     private var computerIconMonitorCenterYOffset: CGFloat = 0
     private var buttonHeight: CGFloat = 0
     private var buttonLabelFontSize: CGFloat = 0
@@ -141,16 +143,24 @@ class HostCardView: UIView {
         guard let host else { return [] }
         let isPaired = host.pairState == pairStatePaired
         var actions: [HostCardNavigationAction] = []
-        if host.state == .online, isPaired {
+        if host.state == .online, isPaired, host.isSunshineHost {
             actions.append(.applications)
         }
 #if os(tvOS)
-        if DeeplinkCoordinator.isOnTopShelf(host: host, app: nil) {
-            actions.append(.removeFromTopShelf)
-        } else if isPaired, host.uuid.count >= 8 {
-            actions.append(.addToTopShelf)
+        // Top Shelf launches Sunshine apps only.
+        if host.isSunshineHost {
+            if DeeplinkCoordinator.isOnTopShelf(host: host, app: nil) {
+                actions.append(.removeFromTopShelf)
+            } else if isPaired, host.uuid.count >= 8 {
+                actions.append(.addToTopShelf)
+            }
         }
 #endif
+        // VNC/RDP hosts can be launched in any state: many don't answer ping.
+        if !host.isSunshineHost {
+            actions.append(.launch)
+            return actions.map(\.element)
+        }
         switch host.state {
         case .online:
             actions.append(isPaired ? .launch : .pair)
@@ -183,6 +193,11 @@ class HostCardView: UIView {
     }
 
     @objc func appButtonTapped() {
+        // Tapping a VNC/RDP card connects, since there's no app list to open.
+        if let host, !host.isSunshineHost {
+            launchButtonTapped()
+            return
+        }
         guard host?.pairState == pairStatePaired, host?.state == .online, self.parentViewController?.hasNoPresentedVC == true else { return }
         if longPressFired {
             longPressFired = false
@@ -197,7 +212,10 @@ class HostCardView: UIView {
     }
 
     @objc func launchButtonTapped() {
-        guard host?.pairState == pairStatePaired, host?.state == .online, self.parentViewController?.hasNoPresentedVC == true else { return }
+        // VNC/RDP hosts can be launched while Offline: the status comes from a
+        // ping, which many hosts (e.g. Windows) don't answer.
+        let canLaunch = host?.isSunshineHost == false || (host?.pairState == pairStatePaired && host?.state == .online)
+        guard canLaunch, self.parentViewController?.hasNoPresentedVC == true else { return }
         if longPressFired {
             longPressFired = false
             return
@@ -246,6 +264,50 @@ class HostCardView: UIView {
         } else {
             NSLog("Delegate not set or does not respond")
         }
+    }
+
+    // Pill under the online/offline line naming the protocol the host speaks:
+    // "Sunshine", "VNC" or "RDP".
+    private var protocolBadgeFont: UIFont { .systemFont(ofSize: 13 * sizeFactor, weight: .bold) }
+    private var protocolBadgeHorizontalPadding: CGFloat { 9 * sizeFactor }
+    private var protocolBadgeHeight: CGFloat { 24 * sizeFactor }
+    private var protocolBadgeTopSpacing: CGFloat { 6 * sizeFactor }
+
+    private func setupProtocolBadge() {
+        protocolBadge = UIView()
+        protocolBadge.translatesAutoresizingMaskIntoConstraints = false
+        protocolBadge.isUserInteractionEnabled = false
+        protocolBadge.layer.cornerRadius = protocolBadgeHeight / 2
+        addSubview(protocolBadge)
+
+        protocolBadgeLabel = UILabel()
+        protocolBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
+        protocolBadgeLabel.font = protocolBadgeFont
+        protocolBadge.addSubview(protocolBadgeLabel)
+
+        NSLayoutConstraint.activate([
+            protocolBadge.leadingAnchor.constraint(equalTo: hostNameLabel.leadingAnchor),
+            protocolBadge.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: protocolBadgeTopSpacing),
+            protocolBadge.heightAnchor.constraint(equalToConstant: protocolBadgeHeight),
+            protocolBadgeLabel.centerYAnchor.constraint(equalTo: protocolBadge.centerYAnchor),
+            protocolBadgeLabel.leadingAnchor.constraint(equalTo: protocolBadge.leadingAnchor, constant: protocolBadgeHorizontalPadding),
+            protocolBadgeLabel.trailingAnchor.constraint(equalTo: protocolBadge.trailingAnchor, constant: -protocolBadgeHorizontalPadding),
+        ])
+    }
+
+    private func refreshProtocolBadge() {
+        guard let host, let protocolBadge else { return }
+        let text: String
+        switch host.hostProtocol {
+        case .VNC: text = "VNC"
+        case .RDP: text = "RDP"
+        default: text = "Sunshine"
+        }
+        protocolBadgeLabel.text = text
+        let offline = host.state == stateOffline
+        let color = offline ? ThemeManager.textColorGray : defaultBlue
+        protocolBadgeLabel.textColor = color
+        protocolBadge.backgroundColor = color.withAlphaComponent(0.15)
     }
 
     @objc(resizeBySizeFactor:)
@@ -373,6 +435,8 @@ class HostCardView: UIView {
             statusIcon.leadingAnchor.constraint(equalTo: hostNameLabel.leadingAnchor),
             statusIcon.widthAnchor.constraint(equalToConstant: 16 * sizeFactor),
         ])
+
+        setupProtocolBadge()
         
 #if !os(tvOS)
         let defaultButtonType: UIButton.ButtonType = .system
@@ -584,6 +648,7 @@ class HostCardView: UIView {
         guard let host else { return }
 
         hostNameLabel.text = host.name
+        refreshProtocolBadge()
         backgroundLayer.isHidden = !(host.state == stateOnline && host.pairState == pairStatePaired)
 
         let hostPaired = host.pairState == pairStatePaired
@@ -605,7 +670,8 @@ class HostCardView: UIView {
                 launchButton.setTitle(LocalizationHelper.localizedString(forKey: "  Launch"), for: .normal)
                 appButton.isEnabled = true
                 launchButton.isEnabled = true
-                appButton.isHidden = false
+                // VNC/RDP hosts have no app list; Launch stays in its usual spot.
+                appButton.isHidden = !host.isSunshineHost
                 launchButton.isHidden = false
                 pairButton.isHidden = true
                 wakeupButton.isHidden = true
@@ -688,6 +754,15 @@ class HostCardView: UIView {
 
         default:
             break
+        }
+
+        // VNC/RDP hosts have no MAC for Wake-on-LAN, and Offline only means
+        // the host didn't answer a ping, so keep Launch available.
+        if !host.isSunshineHost && host.state != stateOnline {
+            appButton.isHidden = true
+            wakeupButton.isHidden = true
+            launchButton.isHidden = false
+            launchButton.isEnabled = true
         }
     }
 }

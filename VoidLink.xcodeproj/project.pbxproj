@@ -21,6 +21,10 @@
 		18780CCA2F10D6CC00B90483 /* IAPManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18780CC92F10D6CC00B90483 /* IAPManager.swift */; };
 		187F4B282E04658A00EECC59 /* WidgetPanelStackView.m in Sources */ = {isa = PBXBuildFile; fileRef = 187F4B272E04658A00EECC59 /* WidgetPanelStackView.m */; };
 		1888C1922E24C33100108730 /* AboutViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1888C1912E24C33100108730 /* AboutViewController.swift */; };
+		A7D0C0DE0000000000000011 /* LicensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000010 /* LicensesView.swift */; };
+		A7D0C0DE0000000000000012 /* LicensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000010 /* LicensesView.swift */; };
+		A7D0C0DE0000000000000014 /* ThirdPartyLicenses.json in Resources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000013 /* ThirdPartyLicenses.json */; };
+		A7D0C0DE0000000000000015 /* ThirdPartyLicenses.json in Resources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000013 /* ThirdPartyLicenses.json */; };
 		1888C1932E24C41000108730 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1888C1902E24C2C800108730 /* AboutView.swift */; };
 		188973D32E386A670025E48C /* widgetTemplatesIPhone.bin in Resources */ = {isa = PBXBuildFile; fileRef = 188973D22E386A670025E48C /* widgetTemplatesIPhone.bin */; };
 		18951D1D2EBB6D2300A86E12 /* RelativeTouchGestureHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18951D1C2EBB6D2300A86E12 /* RelativeTouchGestureHandler.swift */; };
@@ -330,6 +334,12 @@
 		D33F11000000000000000006 /* TopShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33F11000000000000000004 /* TopShelfStore.swift */; };
 		D33F11000000000000000009 /* ContentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33F11000000000000000007 /* ContentProvider.swift */; };
 		D33F11000000000000000011 /* VoidLinkTopShelf.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D33F11000000000000000008 /* VoidLinkTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A7D0C0DE0000000000000003 /* VNCCrypto.m in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000002 /* VNCCrypto.m */; };
+		A7D0C0DE0000000000000005 /* VNCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000004 /* VNCClient.swift */; };
+		A7D0C0DE0000000000000007 /* RemoteDesktopViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000006 /* RemoteDesktopViewController.swift */; };
+		A7D0C0DE0000000000000009 /* RemoteDesktopCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */; };
+		A7D0C0DE000000000000000C /* RDPClient.m in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE000000000000000B /* RDPClient.m */; };
+		A7D0C0DE000000000000000E /* RemoteDesktopInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE000000000000000D /* RemoteDesktopInput.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -401,6 +411,8 @@
 		18780CC92F10D6CC00B90483 /* IAPManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IAPManager.swift; sourceTree = "<group>"; };
 		187F4B232E04633100EECC59 /* WidgetPanelStackView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WidgetPanelStackView.h; sourceTree = "<group>"; };
 		187F4B272E04658A00EECC59 /* WidgetPanelStackView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WidgetPanelStackView.m; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000010 /* LicensesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicensesView.swift; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000013 /* ThirdPartyLicenses.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ThirdPartyLicenses.json; sourceTree = "<group>"; };
 		1888C1902E24C2C800108730 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		1888C1912E24C33100108730 /* AboutViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutViewController.swift; sourceTree = "<group>"; };
 		188973D22E386A670025E48C /* widgetTemplatesIPhone.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; name = widgetTemplatesIPhone.bin; path = PresetConfigs/widgetTemplatesIPhone.bin; sourceTree = "<group>"; };
@@ -410,6 +422,7 @@
 		18A765BC2ECD51FB004784AA /* ControllerUtil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerUtil.swift; sourceTree = "<group>"; };
 		18B317022EE67A39009B62C2 /* InertialScroller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InertialScroller.swift; sourceTree = "<group>"; };
 		18BF141D2E0D7A00009DEE4F /* VoidLink v1.0.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "VoidLink v1.0.xcdatamodel"; sourceTree = "<group>"; };
+		A7B1C0DE00000000000000A1 /* VoidLink v1.1.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "VoidLink v1.1.xcdatamodel"; sourceTree = "<group>"; };
 		18D43D7E2F050240008C326F /* PressureCurve.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressureCurve.swift; sourceTree = "<group>"; };
 		18D43D802F050240008C326F /* PencilTipOffsetCalibrationViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PencilTipOffsetCalibrationViewController.swift; sourceTree = "<group>"; };
 		18E4BCE92E891895000A8657 /* MotionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionHandler.swift; sourceTree = "<group>"; };
@@ -659,6 +672,14 @@
 		D33F11000000000000000004 /* TopShelfStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TopShelfStore.swift; path = "VoidLink TV/Top Shelf/TopShelfStore.swift"; sourceTree = SOURCE_ROOT; };
 		D33F11000000000000000007 /* ContentProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ContentProvider.swift; path = "VoidLink TV/Top Shelf/ContentProvider.swift"; sourceTree = SOURCE_ROOT; };
 		D33F11000000000000000008 /* VoidLinkTopShelf.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = VoidLinkTopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7D0C0DE0000000000000000 /* VNCCrypto.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VNCCrypto.h; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000002 /* VNCCrypto.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = VNCCrypto.m; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000004 /* VNCClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCClient.swift; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000006 /* RemoteDesktopViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopViewController.swift; sourceTree = "<group>"; };
+		A7D0C0DE000000000000000A /* RDPClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDPClient.h; sourceTree = "<group>"; };
+		A7D0C0DE000000000000000B /* RDPClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDPClient.m; sourceTree = "<group>"; };
+		A7D0C0DE000000000000000D /* RemoteDesktopInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopInput.swift; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopCredentialStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -961,6 +982,7 @@
 				18341A022DEB65AB0094E5F2 /* FixedTintImageView.h */,
 				18341A032DEB662C0094E5F2 /* FixedTintImageView.m */,
 				FB290D0319B2C406004C83CF /* AppDelegate.m */,
+				A7D0C0DE0000000000000064 /* RemoteDesktop */,
 				848F45692DDCD12500581E36 /* HostCardView.swift */,
 				2A7113FC2F5A6C65001D852D /* ThemeManager.swift */,
 				C0DE5A1E2F80000100000071 /* ColorThemes.swift */,
@@ -969,6 +991,8 @@
 				2A7114002F5A6C65001D852D /* GamepadNavigationIllustrationHud.swift */,
 				180E6E362E93BFDB0067C73A /* AlertControllerUtil.swift */,
 				1888C1902E24C2C800108730 /* AboutView.swift */,
+				A7D0C0DE0000000000000010 /* LicensesView.swift */,
+				A7D0C0DE0000000000000013 /* ThirdPartyLicenses.json */,
 				1888C1912E24C33100108730 /* AboutViewController.swift */,
 				FB89463719F6473800339C8A /* Launch Screen.xib */,
 				FB290D0819B2C406004C83CF /* Images.xcassets */,
@@ -1274,6 +1298,21 @@
 			name = Database;
 			sourceTree = "<group>";
 		};
+		A7D0C0DE0000000000000064 /* RemoteDesktop */ = {
+			isa = PBXGroup;
+			children = (
+				A7D0C0DE0000000000000000 /* VNCCrypto.h */,
+				A7D0C0DE0000000000000002 /* VNCCrypto.m */,
+				A7D0C0DE0000000000000004 /* VNCClient.swift */,
+				A7D0C0DE0000000000000006 /* RemoteDesktopViewController.swift */,
+				A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */,
+				A7D0C0DE000000000000000D /* RemoteDesktopInput.swift */,
+				A7D0C0DE000000000000000A /* RDPClient.h */,
+				A7D0C0DE000000000000000B /* RDPClient.m */,
+			);
+			path = RemoteDesktop;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -1450,6 +1489,7 @@
 				A702000000000000000002 /* widgetTemplatesIPhone.bin in Resources */,
 				A702000000000000000003 /* widgetTemplates.bin in Resources */,
 				A702000000000000000004 /* Localizable.xcstrings in Resources */,
+				A7D0C0DE0000000000000015 /* ThirdPartyLicenses.json in Resources */,
 				A702000000000000000005 /* Main.storyboard in Resources */,
 				2A8483B430594B5C005AFB4F /* Images.xcassets in Resources */,
 				A702000000000000000006 /* Assets.xcassets in Resources */,
@@ -1463,6 +1503,7 @@
 			files = (
 				FB290CFE19B2C406004C83CF /* InfoPlist.strings in Resources */,
 				FB290D0919B2C406004C83CF /* Images.xcassets in Resources */,
+				A7D0C0DE0000000000000014 /* ThirdPartyLicenses.json in Resources */,
 				C0DE5A1E2F80000200000002 /* PrivacyInfo.xcprivacy in Resources */,
 				C0DE5A1E2F80000100000092 /* Moonbeam.icon in Resources */,
 				C0DE5A1E2F80000100000094 /* Moonbeam-Christmas.icon in Resources */,
@@ -1602,6 +1643,7 @@
 				A70100000000000000000056 /* PairManager.m in Sources */,
 				A70100000000000000000057 /* HttpRequest.m in Sources */,
 				A70100000000000000000058 /* AboutView.swift in Sources */,
+				A7D0C0DE0000000000000012 /* LicensesView.swift in Sources */,
 				A70100000000000000000059 /* OnScreenControls.m in Sources */,
 				A7010000000000000000005A /* LocalizationHelperExtension.swift in Sources */,
 				A7010000000000000000005B /* main.m in Sources */,
@@ -1634,6 +1676,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A7D0C0DE0000000000000003 /* VNCCrypto.m in Sources */,
+				A7D0C0DE0000000000000005 /* VNCClient.swift in Sources */,
+				A7D0C0DE0000000000000007 /* RemoteDesktopViewController.swift in Sources */,
+				A7D0C0DE0000000000000009 /* RemoteDesktopCredentialStore.swift in Sources */,
+				A7D0C0DE000000000000000C /* RDPClient.m in Sources */,
+				A7D0C0DE000000000000000E /* RemoteDesktopInput.swift in Sources */,
 				A5E771022FFF100100000002 /* SettingsSwiftUI.swift in Sources */,
 				A5E771042FFF100100000004 /* SettingsControls.swift in Sources */,
 				FB290D0719B2C406004C83CF /* Limelight.xcdatamodeld in Sources */,
@@ -1738,6 +1786,7 @@
 				FB89462E19F646E200339C8A /* PairManager.m in Sources */,
 				FB9AFD371A7E02DB00872C98 /* HttpRequest.m in Sources */,
 				1888C1932E24C41000108730 /* AboutView.swift in Sources */,
+				A7D0C0DE0000000000000011 /* LicensesView.swift in Sources */,
 				FB4678ED1A50C40900377732 /* OnScreenControls.m in Sources */,
 				84E1CDFA2C4FE83400547904 /* LocalizationHelperExtension.swift in Sources */,
 				FB290D0019B2C406004C83CF /* main.m in Sources */,
@@ -2212,6 +2261,8 @@
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",
 					"$(PROJECT_DIR)/libs/opus/include/opus",
+					"$(PROJECT_DIR)/libs/FreeRDP/include/freerdp3",
+					"$(PROJECT_DIR)/libs/FreeRDP/include/winpr3",
 					"$(PROJECT_DIR)/Limelight/Input/CustomOSC",
 					"$(PROJECT_DIR)/Limelight/ViewControllers/CustomOSCViewControl",
 					"$(PROJECT_DIR)/Limelight/ViewControllers/CustomOSCViewControl/Cells",
@@ -2247,8 +2298,8 @@
 					"$(PROJECT_DIR)/libs/FFmpeg/lib/iOS-Sim",
 				);
 				MARKETING_VERSION = 0.0.1;
-				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a";
-				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libfreerdp-client.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libfreerdp.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libwinpr.a";
+				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libfreerdp-client.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libfreerdp.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libwinpr.a";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.half-built.moonbeam$(MOONBEAM_BUNDLE_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
@@ -2283,6 +2334,8 @@
 					"$(PROJECT_DIR)/libs/FFmpeg/include",
 					"$(PROJECT_DIR)/libs/SDL2/include",
 					"$(PROJECT_DIR)/libs/opus/include/opus",
+					"$(PROJECT_DIR)/libs/FreeRDP/include/freerdp3",
+					"$(PROJECT_DIR)/libs/FreeRDP/include/winpr3",
 					"$(PROJECT_DIR)/Limelight/Input/CustomOSC",
 					"$(PROJECT_DIR)/Limelight/ViewControllers/CustomOSCViewControl",
 					"$(PROJECT_DIR)/Limelight/ViewControllers/CustomOSCViewControl/Cells",
@@ -2318,8 +2371,8 @@
 					"$(PROJECT_DIR)/libs/FFmpeg/lib/iOS-Sim",
 				);
 				MARKETING_VERSION = 0.0.1;
-				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a";
-				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS/libopus.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libfreerdp-client.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libfreerdp.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS/libwinpr.a";
+				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/iOS-Sim/libopus.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libfreerdp-client.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libfreerdp.a $(PROJECT_DIR)/libs/FreeRDP/lib/iOS-Sim/libwinpr.a";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.half-built.moonbeam$(MOONBEAM_BUNDLE_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
@@ -2471,10 +2524,11 @@
 		FB290D0519B2C406004C83CF /* Limelight.xcdatamodeld */ = {
 			isa = XCVersionGroup;
 			children = (
+				A7B1C0DE00000000000000A1 /* VoidLink v1.1.xcdatamodel */,
 				18BF141D2E0D7A00009DEE4F /* VoidLink v1.0.xcdatamodel */,
 				FB290D0619B2C406004C83CF /* Limelight.xcdatamodel */,
 			);
-			currentVersion = 18BF141D2E0D7A00009DEE4F /* VoidLink v1.0.xcdatamodel */;
+			currentVersion = A7B1C0DE00000000000000A1 /* VoidLink v1.1.xcdatamodel */;
 			path = Limelight.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;

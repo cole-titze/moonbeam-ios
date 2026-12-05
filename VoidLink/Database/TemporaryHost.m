@@ -27,6 +27,17 @@
     return self;
 }
 
+- (BOOL) isSunshineHost {
+    return self.hostProtocol == HostProtocolSunshine;
+}
+
+- (unsigned short) remoteDesktopPort {
+    if (self.port > 0 && self.port <= 65535) {
+        return (unsigned short)self.port;
+    }
+    return self.hostProtocol == HostProtocolRDP ? 3389 : 5900;
+}
+
 - (id) initFromHost:(Host*)host {
     self = [self init];
     
@@ -51,6 +62,8 @@
     self.uuid = host.uuid;
     self.controllerNavigationHighlightedAppID = host.controllerNavigationHighlightedAppID;
     self.serverCodecModeSupport = host.serverCodecModeSupport;
+    self.hostProtocol = (HostProtocol)host.hostProtocol;
+    self.port = host.port;
     self.serverCert = host.serverCert;
     
     // Older clients stored a non-URL-escaped IPv6 string. Try to detect that and fix it up.
@@ -161,6 +174,8 @@
     parentHost.uuid = self.uuid;
     parentHost.controllerNavigationHighlightedAppID = self.controllerNavigationHighlightedAppID;
     parentHost.serverCodecModeSupport = self.serverCodecModeSupport;
+    parentHost.hostProtocol = self.hostProtocol;
+    parentHost.port = self.port;
     parentHost.pairState = [NSNumber numberWithInt:self.pairState];
 }
 
