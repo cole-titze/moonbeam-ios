@@ -39,7 +39,10 @@ final class RemoteDesktopCredentialStore: NSObject {
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: data,
         ]
-        SecItemAdd(item as CFDictionary, nil)
+        let status = SecItemAdd(item as CFDictionary, nil)
+        if status != errSecSuccess {
+            NSLog("Couldn't save the remote desktop login to the Keychain (%d)", Int(status))
+        }
     }
 
     @objc(deleteForHostUUID:)
