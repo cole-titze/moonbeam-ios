@@ -571,6 +571,10 @@ static NSMutableSet* hostList;
 - (void)launchButtonTappedForHost:(TemporaryHost *)host {
     if(self.revealViewController.isStreaming) return;
     _selectedHost = host;
+    if (!host.isSunshineHost) {
+        [self connectToRemoteDesktopHost:host];
+        return;
+    }
     if (host.state == StateOnline && host.pairState == PairStatePaired && host.appList.count > 0) {
         [self closeSettingViewAnimated:NO];
         // [self switchToAppView];
@@ -579,6 +583,18 @@ static NSMutableSet* hostList;
         [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
         return;
     }
+}
+
+// Opens a VNC or RDP session. The viewers aren't built yet, so for now this
+// only tells the user.
+- (void)connectToRemoteDesktopHost:(TemporaryHost *)host {
+    if (host.state != StateOnline) return;
+    NSString* protocolName = host.hostProtocol == HostProtocolRDP ? @"RDP" : @"VNC";
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:host.name
+                                                                   message:[NSString stringWithFormat:[LocalizationHelper localizedStringForKey:@"%@ connections are coming in a later update."], protocolName]
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
+    [[self activeViewController] presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)wakeupButtonTappedForHost:(TemporaryHost *)host{
@@ -773,6 +789,9 @@ static NSMutableSet* hostList;
     NSString* message;
     
     NSString* hostAddress = [Utils addressPortStringToAddress:host.activeAddress];
+    if (!host.isSunshineHost && hostAddress) {
+        hostAddress = [Utils addressAndPortToAddressPortString:hostAddress port:host.remoteDesktopPort];
+    }
     
     switch (host.state) {
         case StateOffline:
@@ -780,7 +799,10 @@ static NSMutableSet* hostList;
             break;
             
         case StateOnline:
-            if (host.pairState == PairStatePaired) {
+            if (!host.isSunshineHost) {
+                message = [LocalizationHelper localizedStringForKey:@"Online\n%@", hostAddress ? hostAddress : @"Unknown address"];
+            }
+            else if (host.pairState == PairStatePaired) {
                 message = [LocalizationHelper localizedStringForKey:@"Online - Paired\n%@", hostAddress ? hostAddress : @"Unknown address"];
             }
             else {
@@ -798,7 +820,10 @@ static NSMutableSet* hostList;
     
     UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:host.name message:message preferredStyle:UIAlertControllerStyleActionSheet];
 
-    if (host.state != StateOnline) {
+    if (!host.isSunshineHost) {
+        // VNC/RDP hosts: no Wake-on-LAN (MAC unknown) and no app list.
+    }
+    else if (host.state != StateOnline) {
         [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Wake PC"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             UIAlertController* wolAlert = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Wake-On-LAN"] message:@"" preferredStyle:UIAlertControllerStyleAlert];
             [wolAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
@@ -865,7 +890,7 @@ static NSMutableSet* hostList;
         }]];
     }*/
 #endif
-    if (host.pairState == PairStatePaired) {
+    if (host.pairState == PairStatePaired && host.isSunshineHost) {
         [DeeplinkCoordinator addLinkActionTo:longClickAlert presenter:self host:host appID:nil];
     }
     [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Remove Host"] style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {   // host removed here
@@ -894,6 +919,84 @@ static NSMutableSet* hostList;
 - (void) addHostTapped {
     [self applyThemeToNavigationControls];
     Log(LOG_D, @"Tapped add host");
+    UIAlertController* picker = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add Host"]
+                                                                    message:[LocalizationHelper localizedStringForKey:@"Which kind of host?"]
+                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+    [picker addAction:[UIAlertAction actionWithTitle:@"Sunshine" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self addSunshineHost];
+    }]];
+    [picker addAction:[UIAlertAction actionWithTitle:@"VNC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self addRemoteDesktopHost:HostProtocolVNC];
+    }]];
+    [picker addAction:[UIAlertAction actionWithTitle:@"RDP" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self addRemoteDesktopHost:HostProtocolRDP];
+    }]];
+    [picker addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    UIView* anchor = _addHostButton.customView ?: self.view;
+    picker.popoverPresentationController.sourceView = anchor;
+    picker.popoverPresentationController.sourceRect = anchor.bounds;
+    [[self activeViewController] presentViewController:picker animated:YES completion:nil];
+}
+
+// VNC and RDP hosts can't be discovered or queried, so the user gives a name and
+// an address (optionally host:port). They are saved straight away; discovery then
+// marks them online when their port answers.
+- (void) addRemoteDesktopHost:(HostProtocol)protocol {
+    NSString* protocolName = protocol == HostProtocolRDP ? @"RDP" : @"VNC";
+    unsigned short defaultPort = protocol == HostProtocolRDP ? 3389 : 5900;
+    GenericUtils.autoPopSoftKeyboard = !PublicUtils.isIPhone;
+    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:[LocalizationHelper localizedStringForKey:@"Add %@ Host"], protocolName]
+                                                                             message:[NSString stringWithFormat:[LocalizationHelper localizedStringForKey:@"Enter a name and address. Add :port if it isn't %u."], defaultPort]
+                                                                      preferredStyle:UIAlertControllerStyleAlert];
+    [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = [LocalizationHelper localizedStringForKey:@"Name"];
+        textField.autocapitalizationType = UITextAutocapitalizationTypeWords;
+    }];
+    [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"192.168.0.100 or [2001:db8::1]:5901";
+        textField.keyboardType = UIKeyboardTypeASCIICapable;
+        textField.autocorrectionType = UITextAutocorrectionTypeNo;
+        textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        textField.spellCheckingType = UITextSpellCheckingTypeNo;
+    }];
+    [alertController addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    [alertController addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        NSCharacterSet* whitespace = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+        NSString* name = [alertController.textFields[0].text stringByTrimmingCharactersInSet:whitespace];
+        NSString* input = [alertController.textFields[1].text stringByTrimmingCharactersInSet:whitespace];
+        NSRange addressRange, portRange;
+        if (input.length == 0 || ![Utils parseAddressPortString:input address:&addressRange port:&portRange] || addressRange.length == 0) {
+            UIAlertController* error = [UIAlertController alertControllerWithTitle:alertController.title
+                                                                           message:[LocalizationHelper localizedStringForKey:@"Enter a valid address."]
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+            [error addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
+            [[self activeViewController] presentViewController:error animated:YES completion:nil];
+            return;
+        }
+        NSString* address = [input substringWithRange:addressRange];
+        int port = portRange.location == NSNotFound ? 0 : [[input substringWithRange:portRange] intValue];
+
+        TemporaryHost* host = [[TemporaryHost alloc] init];
+        host.uuid = [NSUUID UUID].UUIDString;
+        host.name = name.length > 0 ? name : address;
+        host.hostProtocol = protocol;
+        host.port = port > 0 && port <= 65535 ? port : 0;
+        host.address = host.activeAddress = address;
+        [host rememberAddress:address];
+        host.pairState = PairStatePaired;
+        host.state = StateUnknown;
+
+        [[[DataManager alloc] init] updateHost:host];
+        [self->_discMan addHostToDiscovery:host];
+        @synchronized(hostList) {
+            [hostList addObject:host];
+        }
+        [self updateHosts];
+    }]];
+    [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
+}
+
+- (void) addSunshineHost {
     GenericUtils.autoPopSoftKeyboard = !PublicUtils.isIPhone;
     UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add Host Manually"]
                                                                              message:[LocalizationHelper localizedStringForKey:PublicUtils.isTVOS ? @"tvOSManualIpTip" : @"Enter IP address to add host manually"]

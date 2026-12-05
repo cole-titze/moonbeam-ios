@@ -16,6 +16,12 @@
 #import "TemporaryApp.h"
 #import "VoidLink-Swift.h"
 
+#include <netdb.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <sys/select.h>
+
 @implementation DiscoveryWorker {
     TemporaryHost* _host;
     NSString* _uniqueId;
@@ -119,7 +125,92 @@ static const NSUInteger DISCOVERY_BATCH_SIZE = 3;
     return firstResponse;
 }
 
+// Returns YES if a TCP connection to address:port succeeds within timeoutMs.
+// Used to check whether VNC/RDP hosts are reachable, since they don't answer
+// Sunshine's serverinfo request.
+static BOOL tcpPortIsOpen(NSString *address, unsigned short port, int timeoutMs) {
+    struct addrinfo hints = {0}, *results = NULL;
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    char portString[8];
+    snprintf(portString, sizeof(portString), "%u", port);
+    if (getaddrinfo(address.UTF8String, portString, &hints, &results) != 0 || results == NULL) {
+        return NO;
+    }
+    BOOL open = NO;
+    for (struct addrinfo *ai = results; ai != NULL && !open; ai = ai->ai_next) {
+        int fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (fd < 0) {
+            continue;
+        }
+        int noSigPipe = 1;
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
+        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+        if (connect(fd, ai->ai_addr, ai->ai_addrlen) == 0) {
+            open = YES;
+        } else if (errno == EINPROGRESS) {
+            fd_set writeSet;
+            FD_ZERO(&writeSet);
+            FD_SET(fd, &writeSet);
+            struct timeval tv = { timeoutMs / 1000, (timeoutMs % 1000) * 1000 };
+            if (select(fd + 1, NULL, &writeSet, NULL, &tv) > 0) {
+                int error = 0;
+                socklen_t length = sizeof(error);
+                open = getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) == 0 && error == 0;
+            }
+        }
+        close(fd);
+    }
+    freeaddrinfo(results);
+    return open;
+}
+
+// VNC/RDP hosts have no pairing or app list: they are "paired" once added and
+// online when their port accepts a TCP connection.
+- (void) discoverRemoteDesktopHost {
+    unsigned short port = _host.remoteDesktopPort;
+    NSString *workingAddress = nil;
+    int attempts = _host.state == StateUnknown ? 1 : 2;
+    for (int attempt = 0; attempt < attempts && !workingAddress; attempt++) {
+        for (NSString *address in [self getHostAddressList]) {
+            if (self.cancelled) {
+                return;
+            }
+            NSString *bareAddress = [Utils addressPortStringToAddress:address];
+            if (tcpPortIsOpen(bareAddress, port, 1500)) {
+                workingAddress = bareAddress;
+                break;
+            }
+        }
+    }
+    if (self.cancelled) {
+        return;
+    }
+
+    BOOL cardContentsChanged = NO;
+    if (_host.pairState != PairStatePaired) {
+        _host.pairState = PairStatePaired;
+        cardContentsChanged = YES;
+    }
+    if (workingAddress && ![workingAddress isEqualToString:_host.activeAddress]) {
+        _host.activeAddress = workingAddress;
+        [[[DataManager alloc] init] updateHost:_host];
+    }
+    State state = workingAddress ? StateOnline : StateOffline;
+    if (_host.state != state) {
+        _host.state = state;
+        cardContentsChanged = YES;
+    }
+    if (cardContentsChanged && _onHostChanged) {
+        _onHostChanged(_host);
+    }
+}
+
 - (void) discoverHost {
+    if (!_host.isSunshineHost) {
+        [self discoverRemoteDesktopHost];
+        return;
+    }
     NSArray<NSString *> *addresses = [self getHostAddressList];
     NSData *cert = _host.serverCert;
     NSString *workingAddress = nil;

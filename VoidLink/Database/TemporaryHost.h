@@ -26,6 +26,13 @@
 @property (atomic, nullable, retain) NSString *mac;
 @property (atomic, nullable, retain) NSString *controllerNavigationHighlightedAppID;
 @property (atomic)                   int serverCodecModeSupport;
+@property (atomic)                   HostProtocol hostProtocol;
+// TCP port for VNC/RDP hosts (0 = protocol default). Unused for Sunshine hosts.
+@property (atomic)                   int port;
+// True for hosts that use the Sunshine protocol (pairing, app list, serverinfo polling).
+@property (atomic, readonly)         BOOL isSunshineHost;
+// Port to connect to for VNC/RDP hosts, falling back to 5900 / 3389.
+@property (atomic, readonly)         unsigned short remoteDesktopPort;
 
 NS_ASSUME_NONNULL_BEGIN
 
