@@ -76,7 +76,6 @@ class HostCardView: UIView {
     private var lockIconView: UIImageView!
     private var protocolBadge: UIView!
     private var protocolBadgeLabel: UILabel!
-    private var protocolBadgeIcon: UIImageView!
     private var computerIconMonitorCenterYOffset: CGFloat = 0
     private var buttonHeight: CGFloat = 0
     private var buttonLabelFontSize: CGFloat = 0
@@ -258,62 +257,54 @@ class HostCardView: UIView {
         }
     }
 
-    // Small badge in the corner of the icon square showing which protocol the
-    // host speaks: a sun for Sunshine, "VNC" or "RDP" text for the others.
+    // Pill in the top-right corner of the card naming the protocol the host
+    // speaks: "Sunshine", "VNC" or "RDP".
+    private var protocolBadgeFont: UIFont { .systemFont(ofSize: 13 * sizeFactor, weight: .bold) }
+    private var protocolBadgeHorizontalPadding: CGFloat { 9 * sizeFactor }
+
     private func setupProtocolBadge() {
-        let badgeHeight = 17 * sizeFactor
+        let badgeHeight = 24 * sizeFactor
         protocolBadge = UIView()
         protocolBadge.translatesAutoresizingMaskIntoConstraints = false
         protocolBadge.isUserInteractionEnabled = false
-        protocolBadge.backgroundColor = UIColor.black.withAlphaComponent(0.35)
         protocolBadge.layer.cornerRadius = badgeHeight / 2
-        iconBackgroundView.addSubview(protocolBadge)
+        addSubview(protocolBadge)
 
         protocolBadgeLabel = UILabel()
         protocolBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
-        protocolBadgeLabel.font = .systemFont(ofSize: 10 * sizeFactor, weight: .heavy)
-        protocolBadgeLabel.textColor = .white
+        protocolBadgeLabel.font = protocolBadgeFont
         protocolBadge.addSubview(protocolBadgeLabel)
 
-        protocolBadgeIcon = UIImageView()
-        protocolBadgeIcon.translatesAutoresizingMaskIntoConstraints = false
-        protocolBadgeIcon.contentMode = .scaleAspectFit
-        protocolBadgeIcon.tintColor = UIColor(red: 1, green: 0.8, blue: 0.2, alpha: 1)
-        if #available(iOS 13.0, *) {
-            protocolBadgeIcon.image = UIImage(systemName: "sun.max.fill")
-        }
-        protocolBadge.addSubview(protocolBadgeIcon)
-
-        let inset = 5 * sizeFactor
         NSLayoutConstraint.activate([
-            protocolBadge.trailingAnchor.constraint(equalTo: iconBackgroundView.trailingAnchor, constant: -inset),
-            protocolBadge.bottomAnchor.constraint(equalTo: iconBackgroundView.bottomAnchor, constant: -inset),
+            protocolBadge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -cardContentpadding),
+            protocolBadge.topAnchor.constraint(equalTo: topAnchor, constant: cardContentpadding),
             protocolBadge.heightAnchor.constraint(equalToConstant: badgeHeight),
-            protocolBadge.widthAnchor.constraint(greaterThanOrEqualToConstant: badgeHeight),
             protocolBadgeLabel.centerYAnchor.constraint(equalTo: protocolBadge.centerYAnchor),
-            protocolBadgeLabel.leadingAnchor.constraint(equalTo: protocolBadge.leadingAnchor, constant: 5 * sizeFactor),
-            protocolBadgeLabel.trailingAnchor.constraint(equalTo: protocolBadge.trailingAnchor, constant: -5 * sizeFactor),
-            protocolBadgeIcon.centerXAnchor.constraint(equalTo: protocolBadge.centerXAnchor),
-            protocolBadgeIcon.centerYAnchor.constraint(equalTo: protocolBadge.centerYAnchor),
-            protocolBadgeIcon.widthAnchor.constraint(equalToConstant: 12 * sizeFactor),
-            protocolBadgeIcon.heightAnchor.constraint(equalToConstant: 12 * sizeFactor),
+            protocolBadgeLabel.leadingAnchor.constraint(equalTo: protocolBadge.leadingAnchor, constant: protocolBadgeHorizontalPadding),
+            protocolBadgeLabel.trailingAnchor.constraint(equalTo: protocolBadge.trailingAnchor, constant: -protocolBadgeHorizontalPadding),
         ])
     }
 
     private func refreshProtocolBadge() {
         guard let host, let protocolBadge else { return }
+        let text: String
         switch host.hostProtocol {
-        case .VNC:
-            protocolBadgeLabel.text = "VNC"
-        case .RDP:
-            protocolBadgeLabel.text = "RDP"
-        default:
-            protocolBadgeLabel.text = nil
+        case .VNC: text = "VNC"
+        case .RDP: text = "RDP"
+        default: text = "Sunshine"
         }
-        let isSunshine = host.isSunshineHost
-        protocolBadgeLabel.isHidden = isSunshine
-        protocolBadgeIcon.isHidden = !isSunshine
-        protocolBadge.alpha = host.state == stateOffline ? 0.5 : 1
+        protocolBadgeLabel.text = text
+        let offline = host.state == stateOffline
+        let color = offline ? ThemeManager.textColorGray : defaultBlue
+        protocolBadgeLabel.textColor = color
+        protocolBadge.backgroundColor = color.withAlphaComponent(0.15)
+
+        // Keep the host name clear of the badge.
+        let badgeWidth = ceil((text as NSString).size(withAttributes: [.font: protocolBadgeFont]).width) + protocolBadgeHorizontalPadding * 2
+        let nameMaxX = bounds.width > 0 ? bounds.width : widthConstraint.constant
+        var frame = hostNameLabel.frame
+        frame.size.width = max(0, nameMaxX - cardContentpadding - badgeWidth - 8 * sizeFactor - frame.minX)
+        hostNameLabel.frame = frame
     }
 
     @objc(resizeBySizeFactor:)
@@ -411,8 +402,6 @@ class HostCardView: UIView {
         ])
         lockIconView.isHidden = true
 
-        setupProtocolBadge()
-
         let hostNameLabelCoordX = cardContentpadding + iconBackgroundView.frame.size.width + 16 * sizeFactor
         hostNameLabel = UILabel(frame: CGRect(x: hostNameLabelCoordX, y: cardContentpadding + iconBackgroundView.frame.size.height * 0.02, width: cardWidth - hostNameLabelCoordX - cardContentpadding, height: 30 * sizeFactor))
         hostNameLabel.numberOfLines = 1
@@ -423,6 +412,8 @@ class HostCardView: UIView {
         hostNameLabel.textColor = .white
         hostNameLabel.font = .boldSystemFont(ofSize: 18 * sizeFactor)
         addSubview(hostNameLabel)
+
+        setupProtocolBadge()
 
         statusLabel = UILabel(frame: CGRect(x: 205, y: 68, width: 100, height: 24))
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
