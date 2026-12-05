@@ -588,11 +588,10 @@ static NSMutableSet* hostList;
 // Opens a VNC session (iPhone/iPad). RDP, and VNC on Apple TV, aren't
 // available yet, so those only tell the user.
 - (void)connectToRemoteDesktopHost:(TemporaryHost *)host {
-    if (host.state != StateOnline) return;
 #if !TARGET_OS_TV
     if (host.hostProtocol == HostProtocolVNC) {
         VNCViewController* vncViewController = [[VNCViewController alloc] initWithHost:host];
-        // Stop polling the host's port while the session is open.
+        // Stop checking the host while the session is open.
         [_discMan pauseDiscoveryForHost:host];
         DiscoveryManager* discoveryManager = _discMan;
         vncViewController.onClose = ^{
@@ -833,10 +832,8 @@ static NSMutableSet* hostList;
     
     UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:host.name message:message preferredStyle:UIAlertControllerStyleActionSheet];
 
-    if (!host.isSunshineHost) {
-        // VNC/RDP hosts: no Wake-on-LAN (MAC unknown) and no app list.
-    }
-    else if (host.state != StateOnline) {
+    // VNC/RDP hosts get neither: they have no known MAC and no app list.
+    if (host.isSunshineHost && host.state != StateOnline) {
         [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Wake PC"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             UIAlertController* wolAlert = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Wake-On-LAN"] message:@"" preferredStyle:UIAlertControllerStyleAlert];
             [wolAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
@@ -851,7 +848,7 @@ static NSMutableSet* hostList;
             [[self activeViewController] presentViewController:wolAlert animated:YES completion:nil];
         }]];
     }
-    else if (host.pairState == PairStatePaired) {
+    else if (host.isSunshineHost && host.pairState == PairStatePaired) {
         [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"View All Apps"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             self->_showHiddenApps = YES;
             [self appButtonTappedForHost:host];
@@ -956,7 +953,7 @@ static NSMutableSet* hostList;
 
 // VNC and RDP hosts can't be discovered or queried, so the user gives a name and
 // an address (optionally host:port). They are saved straight away; discovery then
-// marks them online when their port answers.
+// checks whether they're reachable (see DiscoveryWorker).
 - (void) addRemoteDesktopHost:(HostProtocol)protocol {
     NSString* protocolName = protocol == HostProtocolRDP ? @"RDP" : @"VNC";
     unsigned short defaultPort = protocol == HostProtocolRDP ? 3389 : 5900;
@@ -976,27 +973,37 @@ static NSMutableSet* hostList;
         textField.spellCheckingType = UITextSpellCheckingTypeNo;
     }];
     [alertController addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    __weak UIAlertController* weakAlert = alertController;
     [alertController addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        UIAlertController* alert = weakAlert;
         NSCharacterSet* whitespace = [NSCharacterSet whitespaceAndNewlineCharacterSet];
-        NSString* name = [alertController.textFields[0].text stringByTrimmingCharactersInSet:whitespace];
-        NSString* input = [alertController.textFields[1].text stringByTrimmingCharactersInSet:whitespace];
+        NSString* name = [alert.textFields[0].text stringByTrimmingCharactersInSet:whitespace];
+        NSString* input = [alert.textFields[1].text stringByTrimmingCharactersInSet:whitespace];
         NSRange addressRange, portRange;
-        if (input.length == 0 || ![Utils parseAddressPortString:input address:&addressRange port:&portRange] || addressRange.length == 0) {
-            UIAlertController* error = [UIAlertController alertControllerWithTitle:alertController.title
-                                                                           message:[LocalizationHelper localizedStringForKey:@"Enter a valid address."]
+        BOOL valid = input.length > 0 && [Utils parseAddressPortString:input address:&addressRange port:&portRange] && addressRange.length > 0;
+        int port = 0;
+        if (valid && portRange.location != NSNotFound) {
+            NSString* portString = [input substringWithRange:portRange];
+            NSCharacterSet* nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
+            port = portString.intValue;
+            valid = portString.length > 0 && portString.length <= 5 && [portString rangeOfCharacterFromSet:nonDigits].location == NSNotFound
+                && port >= 1 && port <= 65535;
+        }
+        if (!valid) {
+            UIAlertController* error = [UIAlertController alertControllerWithTitle:alert.title
+                                                                           message:[LocalizationHelper localizedStringForKey:@"Enter a valid address, with a port from 1 to 65535 if you add one."]
                                                                     preferredStyle:UIAlertControllerStyleAlert];
             [error addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
             [[self activeViewController] presentViewController:error animated:YES completion:nil];
             return;
         }
         NSString* address = [input substringWithRange:addressRange];
-        int port = portRange.location == NSNotFound ? 0 : [[input substringWithRange:portRange] intValue];
 
         TemporaryHost* host = [[TemporaryHost alloc] init];
         host.uuid = [NSUUID UUID].UUIDString;
         host.name = name.length > 0 ? name : address;
         host.hostProtocol = protocol;
-        host.port = port > 0 && port <= 65535 ? port : 0;
+        host.port = port;
         host.address = host.activeAddress = address;
         [host rememberAddress:address];
         host.pairState = PairStatePaired;

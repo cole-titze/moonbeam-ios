@@ -10,7 +10,7 @@
 import UIKit
 
 @objcMembers
-final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput, UIGestureRecognizerDelegate {
+final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput {
     /// Called after the session ends and the view is dismissed.
     var onClose: (() -> Void)?
 
@@ -22,7 +22,6 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput, 
     private let controls = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
     private var framebufferSize = CGSize.zero
     private var lastPointer = CGPoint.zero
-    private var buttons: UInt8 = 0
     private var scrollRemainder: CGFloat = 0
     private var pressedKeys: [UIKeyboardHIDUsage: UInt32] = [:]
     private var closing = false
@@ -260,7 +259,6 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput, 
 
         let drag = UIPanGestureRecognizer(target: self, action: #selector(handleDrag(_:)))
         drag.maximumNumberOfTouches = 1
-        drag.delegate = self
         screenView.addGestureRecognizer(drag)
 
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(handleScroll(_:)))
@@ -288,12 +286,13 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput, 
     }
 
     @objc private func handleDrag(_ gesture: UIPanGestureRecognizer) {
-        let point = remotePoint(for: gesture.location(in: screenView))
+        let location = gesture.location(in: screenView)
+        let point = remotePoint(for: location)
         switch gesture.state {
         case .began:
             // Start at the finger's first position, not where the pan was recognized.
-            let start = remotePoint(for: CGPoint(x: gesture.location(in: screenView).x - gesture.translation(in: screenView).x,
-                                                 y: gesture.location(in: screenView).y - gesture.translation(in: screenView).y))
+            let translation = gesture.translation(in: screenView)
+            let start = remotePoint(for: CGPoint(x: location.x - translation.x, y: location.y - translation.y))
             sendPointer(at: start, buttons: 0)
             sendPointer(at: start, buttons: 1)
             sendPointer(at: point, buttons: 1)
@@ -423,12 +422,5 @@ final class VNCViewController: UIViewController, VNCClientDelegate, UIKeyInput, 
             return nil
         }
         return keysym(for: scalar)
-    }
-
-    // MARK: - UIGestureRecognizerDelegate
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        false
     }
 }

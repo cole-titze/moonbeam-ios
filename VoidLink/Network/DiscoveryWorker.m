@@ -243,7 +243,7 @@ static BOOL hostAnswersPing(NSString *address, int timeoutMs) {
                 }
                 // IPv4 replies include the IP header; skip it.
                 size_t offset = 0;
-                if (!v6 && length > 0 && (reply[0] >> 4) == 4) {
+                if (!v6 && (reply[0] >> 4) == 4) {
                     offset = (size_t)(reply[0] & 0x0F) * 4;
                 }
                 if ((size_t)length >= offset + 8) {

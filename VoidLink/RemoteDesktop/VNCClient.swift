@@ -49,6 +49,11 @@ protocol VNCClientDelegate: AnyObject {
 final class VNCClient {
     weak var delegate: VNCClientDelegate?
 
+    /// Largest desktop we accept (the server picks the size). Keeps a hostile
+    /// or broken server from making us allocate gigabytes.
+    private static let maxDimension = 8192
+    private static let maxPixels = 8192 * 4608
+
     private let host: String
     private let port: UInt16
     /// Credentials to try first (e.g. from the Keychain).
@@ -59,6 +64,8 @@ final class VNCClient {
     private var socketFD: Int32 = -1
     private let socketLock = NSLock()
     private var cancelled = false
+    /// Set while waiting for the user to type a password; disconnect() signals it.
+    private var credentialSemaphore: DispatchSemaphore?
     private var thread: Thread?
     private let sendQueue = DispatchQueue(label: "moonbeam.vnc.send")
 
@@ -72,7 +79,6 @@ final class VNCClient {
     private var framebuffer: [UInt32] = []
     private var zStream = z_stream()
     private var zStreamReady = false
-    private var buttonMask: UInt8 = 0
 
     init(host: String, port: UInt16, credentials: VNCCredentials?) {
         self.host = host
@@ -104,7 +110,9 @@ final class VNCClient {
         if socketFD >= 0 {
             shutdown(socketFD, SHUT_RDWR)
         }
+        let waitingForCredentials = credentialSemaphore
         socketLock.unlock()
+        waitingForCredentials?.signal()
     }
 
     private func run() {
@@ -153,7 +161,7 @@ final class VNCClient {
             setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, socklen_t(MemoryLayout<Int32>.size))
             var timeout = timeval(tv_sec: 10, tv_usec: 0)
             setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-            if Darwin.connect(fd, ai.pointee.ai_addr, ai.pointee.ai_addrlen) == 0 {
+            if connectWithTimeout(fd, ai.pointee.ai_addr, ai.pointee.ai_addrlen, seconds: 10) {
                 socketLock.lock()
                 if cancelled {
                     socketLock.unlock()
@@ -168,6 +176,29 @@ final class VNCClient {
             close(fd)
         }
         throw VNCError.connectionFailed(lastError)
+    }
+
+    /// connect() with a timeout; a plain blocking connect can hang for over a minute.
+    private func connectWithTimeout(_ fd: Int32, _ address: UnsafePointer<sockaddr>, _ length: socklen_t, seconds: Int) -> Bool {
+        let flags = fcntl(fd, F_GETFL, 0)
+        _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+        defer { _ = fcntl(fd, F_SETFL, flags) }
+        if Darwin.connect(fd, address, length) == 0 {
+            return true
+        }
+        guard errno == EINPROGRESS else { return false }
+        var pollFD = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+        guard poll(&pollFD, 1, Int32(seconds * 1000)) == 1 else {
+            errno = ETIMEDOUT
+            return false
+        }
+        var error: Int32 = 0
+        var errorLength = socklen_t(MemoryLayout<Int32>.size)
+        guard getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &errorLength) == 0, error == 0 else {
+            errno = error
+            return false
+        }
+        return true
     }
 
     private func fillBuffer() throws {
@@ -377,7 +408,7 @@ final class VNCClient {
         let nameLength = Int(try readU32())
         guard nameLength < 64 * 1024 else { throw VNCError.protocolError("desktop name too long") }
         let name = String(decoding: try readBytes(nameLength), as: UTF8.self)
-        resizeFramebuffer(width: width, height: height)
+        try resizeFramebuffer(width: width, height: height)
 
         // SetPixelFormat: 32bpp, depth 24, little-endian true colour, R<<16 G<<8 B.
         try sendNow([0, 0, 0, 0,
@@ -415,6 +446,13 @@ final class VNCClient {
             return saved
         }
         let semaphore = DispatchSemaphore(value: 0)
+        socketLock.lock()
+        if cancelled {
+            socketLock.unlock()
+            throw VNCError.cancelled
+        }
+        credentialSemaphore = semaphore
+        socketLock.unlock()
         var answer: VNCCredentials?
         DispatchQueue.main.async { [weak self] in
             guard let self, let delegate = self.delegate else {
@@ -427,7 +465,11 @@ final class VNCClient {
             }
         }
         semaphore.wait()
-        guard let answer else { throw VNCError.cancelled }
+        socketLock.lock()
+        credentialSemaphore = nil
+        let wasCancelled = cancelled
+        socketLock.unlock()
+        guard !wasCancelled, let answer else { throw VNCError.cancelled }
         return answer
     }
 
@@ -477,7 +519,7 @@ final class VNCClient {
                 try readZRLE(x: x, y: y, w: w, h: h)
                 changed = true
             case -223: // DesktopSize
-                resizeFramebuffer(width: w, height: h)
+                try resizeFramebuffer(width: w, height: h)
                 changed = true
             case -224: // LastRect
                 break
@@ -546,7 +588,7 @@ final class VNCClient {
 
     // MARK: - ZRLE
 
-    private func inflateZRLE(_ input: [UInt8]) throws -> [UInt8] {
+    private func inflateZRLE(_ input: [UInt8], maxOutput: Int) throws -> [UInt8] {
         if !zStreamReady {
             zStream = z_stream()
             guard inflateInit_(&zStream, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
@@ -571,6 +613,9 @@ final class VNCClient {
                     return outBuffer.count - Int(zStream.avail_out)
                 }
                 output.append(contentsOf: chunk[0..<produced])
+                if output.count > maxOutput {
+                    throw VNCError.protocolError("ZRLE rectangle decompresses to too much data")
+                }
                 if produced == 0 && zStream.avail_in == 0 { break }
                 if produced < chunk.count && zStream.avail_in == 0 { break }
             } while true
@@ -583,7 +628,10 @@ final class VNCClient {
         try checkBounds(x: x, y: y, w: w, h: h)
         let length = Int(try readU32())
         guard length <= 64 * 1024 * 1024 else { throw VNCError.protocolError("ZRLE rectangle too large") }
-        let data = try inflateZRLE(try readBytes(length))
+        // Worst case per pixel is plain RLE (3-byte pixel + 1 run byte), plus a
+        // subencoding byte and up to a 127-colour palette per 64x64 tile.
+        let tiles = ((w + 63) / 64) * ((h + 63) / 64)
+        let data = try inflateZRLE(try readBytes(length), maxOutput: w * h * 4 + tiles * (1 + 127 * 3) + 1024)
         var reader = ZRLEReader(data: data)
         let fbWidth = framebufferWidth
 
@@ -660,7 +708,10 @@ final class VNCClient {
 
     // MARK: - Framebuffer
 
-    private func resizeFramebuffer(width: Int, height: Int) {
+    private func resizeFramebuffer(width: Int, height: Int) throws {
+        guard width <= Self.maxDimension, height <= Self.maxDimension, width * height <= Self.maxPixels else {
+            throw VNCError.protocolError("desktop size \(width)x\(height) is too large")
+        }
         framebufferWidth = max(0, width)
         framebufferHeight = max(0, height)
         framebuffer = [UInt32](repeating: 0xFF00_0000, count: framebufferWidth * framebufferHeight)

@@ -147,14 +147,20 @@ class HostCardView: UIView {
             actions.append(.applications)
         }
 #if os(tvOS)
-        if !host.isSunshineHost {
-            // Top Shelf launches Sunshine apps only.
-        } else if DeeplinkCoordinator.isOnTopShelf(host: host, app: nil) {
-            actions.append(.removeFromTopShelf)
-        } else if isPaired, host.uuid.count >= 8 {
-            actions.append(.addToTopShelf)
+        // Top Shelf launches Sunshine apps only.
+        if host.isSunshineHost {
+            if DeeplinkCoordinator.isOnTopShelf(host: host, app: nil) {
+                actions.append(.removeFromTopShelf)
+            } else if isPaired, host.uuid.count >= 8 {
+                actions.append(.addToTopShelf)
+            }
         }
 #endif
+        // VNC/RDP hosts can be launched in any state: many don't answer ping.
+        if !host.isSunshineHost {
+            actions.append(.launch)
+            return actions.map(\.element)
+        }
         switch host.state {
         case .online:
             actions.append(isPaired ? .launch : .pair)
@@ -206,7 +212,10 @@ class HostCardView: UIView {
     }
 
     @objc func launchButtonTapped() {
-        guard host?.pairState == pairStatePaired, host?.state == .online, self.parentViewController?.hasNoPresentedVC == true else { return }
+        // VNC/RDP hosts can be launched while Offline: the status comes from a
+        // ping, which many hosts (e.g. Windows) don't answer.
+        let canLaunch = host?.isSunshineHost == false || (host?.pairState == pairStatePaired && host?.state == .online)
+        guard canLaunch, self.parentViewController?.hasNoPresentedVC == true else { return }
         if longPressFired {
             longPressFired = false
             return
@@ -265,11 +274,10 @@ class HostCardView: UIView {
     private var protocolBadgeTopSpacing: CGFloat { 6 * sizeFactor }
 
     private func setupProtocolBadge() {
-        let badgeHeight = protocolBadgeHeight
         protocolBadge = UIView()
         protocolBadge.translatesAutoresizingMaskIntoConstraints = false
         protocolBadge.isUserInteractionEnabled = false
-        protocolBadge.layer.cornerRadius = badgeHeight / 2
+        protocolBadge.layer.cornerRadius = protocolBadgeHeight / 2
         addSubview(protocolBadge)
 
         protocolBadgeLabel = UILabel()
@@ -280,7 +288,7 @@ class HostCardView: UIView {
         NSLayoutConstraint.activate([
             protocolBadge.leadingAnchor.constraint(equalTo: hostNameLabel.leadingAnchor),
             protocolBadge.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: protocolBadgeTopSpacing),
-            protocolBadge.heightAnchor.constraint(equalToConstant: badgeHeight),
+            protocolBadge.heightAnchor.constraint(equalToConstant: protocolBadgeHeight),
             protocolBadgeLabel.centerYAnchor.constraint(equalTo: protocolBadge.centerYAnchor),
             protocolBadgeLabel.leadingAnchor.constraint(equalTo: protocolBadge.leadingAnchor, constant: protocolBadgeHorizontalPadding),
             protocolBadgeLabel.trailingAnchor.constraint(equalTo: protocolBadge.trailingAnchor, constant: -protocolBadgeHorizontalPadding),
@@ -746,6 +754,15 @@ class HostCardView: UIView {
 
         default:
             break
+        }
+
+        // VNC/RDP hosts have no MAC for Wake-on-LAN, and Offline only means
+        // the host didn't answer a ping, so keep Launch available.
+        if !host.isSunshineHost && host.state != stateOnline {
+            appButton.isHidden = true
+            wakeupButton.isHidden = true
+            launchButton.isHidden = false
+            launchButton.isEnabled = true
         }
     }
 }
