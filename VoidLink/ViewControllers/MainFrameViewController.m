@@ -114,6 +114,9 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
     BOOL _openingDeeplinkHost;
     id _controllerDisconnectObserver;
     UIView* _debugGamepadOverlay;
+    // Unlock Mac: a stream started after unlocking; when it ends, the VNC
+    // connection kept open for it is dropped and the Mac locks again.
+    BOOL _macUnlockStreaming;
 
 }
 static NSMutableSet* hostList;
@@ -607,6 +610,33 @@ static NSMutableSet* hostList;
 #endif
 }
 
+#if !TARGET_OS_TV
+// Unlock Mac: opens the Mac's Screen Sharing (VNC) for a Sunshine host so the
+// user can unlock it, then streams with Sunshine while that connection stays
+// open (macOS locks again when it closes).
+- (void)unlockMacForHost:(TemporaryHost *)host {
+    if (self.revealViewController.isStreaming) return;
+    _selectedHost = host;
+    RemoteDesktopViewController* unlockViewController = [[RemoteDesktopViewController alloc] initForUnlockingMac:host];
+    __weak typeof(self) weakSelf = self;
+    unlockViewController.onStartStream = ^{
+        typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) {
+            [MacUnlockSession end];
+            return;
+        }
+        strongSelf->_macUnlockStreaming = YES;
+        [strongSelf launchButtonTappedForHost:host];
+        if (!strongSelf.revealViewController.isStreaming) {
+            // Not paired or no apps: nothing to stream, so let the Mac lock again.
+            strongSelf->_macUnlockStreaming = NO;
+            [MacUnlockSession end];
+        }
+    };
+    [[self activeViewController] presentViewController:unlockViewController animated:YES completion:nil];
+}
+#endif
+
 - (void)wakeupButtonTappedForHost:(TemporaryHost *)host{
     _selectedHost = host;
     bool hasValidMac = host.mac != nil && ![host.mac isEqualToString:@"00:00:00:00:00:00"];
@@ -901,6 +931,13 @@ static NSMutableSet* hostList;
     if (host.pairState == PairStatePaired && host.isSunshineHost) {
         [DeeplinkCoordinator addLinkActionTo:longClickAlert presenter:self host:host appID:nil];
     }
+#if !TARGET_OS_TV
+    if (host.isSunshineHost && host.hostOS == HostOSMac) {
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Unlock Mac"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self unlockMacForHost:host];
+        }]];
+    }
+#endif
     if (host.isSunshineHost) {
         [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Set OS"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
             [self showOSPickerForHost:host view:view];
@@ -912,9 +949,8 @@ static NSMutableSet* hostList;
         DataManager* dataMan = [[DataManager alloc] init];
         [dataMan removeHost:host];
 #if !TARGET_OS_TV
-        if (!host.isSunshineHost) {
-            [RemoteDesktopCredentialStore deleteAllForHostUUID:host.uuid];
-        }
+        // VNC/RDP logins, and a Sunshine host's Unlock Mac login
+        [RemoteDesktopCredentialStore deleteAllForHostUUID:host.uuid];
         [DeeplinkCoordinator removeShortcutTargetsForHost:host];
 #endif
         @synchronized(hostList) {
@@ -2749,6 +2785,12 @@ static ThemeEffectsView* themeEffectsView;
     
     [[self revealViewController] setPrimaryViewController:self];
     self.revealViewController.isStreaming = false; // tell the revealViewController streaming is finished
+#if !TARGET_OS_TV
+    if (_macUnlockStreaming) {
+        _macUnlockStreaming = NO;
+        [MacUnlockSession end];
+    }
+#endif
     [self.hostCollectionVC refreshVisibleHostCards];
     if (@available(iOS 13.0, *)) {
         if (ControllerNavigator.uiNavigationDelegate == self ||

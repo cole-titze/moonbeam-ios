@@ -6,13 +6,45 @@
 //  click, drag to drag, two-finger tap to right-click, two-finger drag to
 //  scroll. Hardware keyboards and the on-screen keyboard send keys to the host.
 //
+//  Also opens a Sunshine host's Mac over Screen Sharing to unlock it (Unlock
+//  Mac), then hands the connection to MacUnlockSession while Sunshine streams.
+//
 
+import LocalAuthentication
 import UIKit
+
+/// Holds the VNC connection that unlocked a Mac while Sunshine streams from it.
+/// macOS locks the screen again when that connection ends, so it stays open
+/// (idle, with no screen updates) until the stream ends.
+@objcMembers
+final class MacUnlockSession: NSObject {
+    private static var client: VNCClient?
+
+    static func keep(_ newClient: VNCClient) {
+        end()
+        newClient.pauseUpdates()
+        client = newClient
+    }
+
+    /// Drops the connection; the Mac locks itself again.
+    static func end() {
+        client?.disconnect()
+        client = nil
+    }
+}
 
 @objcMembers
 final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RDPClientDelegate, UIKeyInput {
     /// Called after the session ends and the view is dismissed.
     var onClose: (() -> Void)?
+    /// Unlock Mac: called after Start Stream, once the view is dismissed and
+    /// the VNC connection has moved to MacUnlockSession.
+    var onStartStream: (() -> Void)?
+
+    /// Unlock Mac mode: a Sunshine host's Screen Sharing (VNC, port 5900),
+    /// with Type Password and Start Stream buttons.
+    private let unlockingMac: Bool
+    private var connectStarted = false
 
     private let host: TemporaryHost
     private var session: RemoteDesktopInput?
@@ -34,6 +66,17 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     @objc(initWithHost:)
     init(host: TemporaryHost) {
         self.host = host
+        unlockingMac = false
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .fullScreen
+    }
+
+    /// Opens a Sunshine host's Mac over Screen Sharing. The login is saved
+    /// under the Sunshine host, and Remove Host deletes it.
+    @objc(initForUnlockingMac:)
+    init(unlockingMac host: TemporaryHost) {
+        self.host = host
+        unlockingMac = true
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
     }
@@ -85,19 +128,18 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard session == nil, !closing else { return }
-        if host.hostProtocol == .RDP {
+        guard session == nil, !closing, !connectStarted else { return }
+        connectStarted = true
+        if unlockingMac {
+            connectToMac()
+        } else if host.hostProtocol == .RDP {
             if let saved = RemoteDesktopCredentialStore.load(hostUUID: host.uuid) {
                 connectRDP(with: saved)
             } else {
                 askForRDPLogin(message: nil)
             }
         } else {
-            let client = VNCClient(host: hostAddress, port: host.remoteDesktopPort,
-                                   credentials: RemoteDesktopCredentialStore.load(hostUUID: host.uuid))
-            client.delegate = self
-            session = client
-            client.connect()
+            startVNC(credentials: RemoteDesktopCredentialStore.load(hostUUID: host.uuid))
         }
         becomeFirstResponder()
     }
@@ -105,6 +147,36 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         updateCursorLayer()
+    }
+
+    /// Unlock Mac: a saved login is the Mac's password, so ask for Face ID
+    /// (or the passcode) before using it. Without a saved login, the VNC
+    /// login prompt asks for it.
+    private func connectToMac() {
+        let saved = RemoteDesktopCredentialStore.load(hostUUID: host.uuid)
+        let context = LAContext()
+        guard saved != nil, context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            startVNC(credentials: saved)
+            return
+        }
+        context.evaluatePolicy(.deviceOwnerAuthentication,
+                               localizedReason: LocalizationHelper.localizedString(forKey: "Use your saved Mac password")) { [weak self] ok, _ in
+            DispatchQueue.main.async {
+                guard let self, !self.closing else { return }
+                if ok {
+                    self.startVNC(credentials: saved)
+                } else {
+                    self.close()
+                }
+            }
+        }
+    }
+
+    private func startVNC(credentials: VNCCredentials?) {
+        let client = VNCClient(host: hostAddress, port: host.remoteDesktopPort, credentials: credentials)
+        client.delegate = self
+        session = client
+        client.connect()
     }
 
     private var hostAddress: String {
@@ -126,10 +198,13 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
             button.widthAnchor.constraint(equalToConstant: 44).isActive = true
             return button
         }
-        let stack = UIStackView(arrangedSubviews: [
-            makeButton("keyboard", "Keyboard", #selector(toggleKeyboard)),
-            makeButton("xmark", "Disconnect", #selector(disconnectTapped)),
-        ])
+        var buttons = [makeButton("keyboard", "Keyboard", #selector(toggleKeyboard))]
+        if unlockingMac {
+            buttons.append(makeButton("key.fill", "Type Mac Password", #selector(typeMacPasswordTapped)))
+            buttons.append(makeButton("play.fill", "Start Stream", #selector(startStreamTapped)))
+        }
+        buttons.append(makeButton("xmark", "Disconnect", #selector(disconnectTapped)))
+        let stack = UIStackView(arrangedSubviews: buttons)
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .horizontal
         stack.spacing = 4
@@ -159,6 +234,36 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     @objc private func disconnectTapped() {
         close()
+    }
+
+    /// Types the saved Mac password and Return. Only on the user's tap, once
+    /// they can see the lock screen: Moonbeam can't tell whether the Mac is
+    /// locked, and otherwise the password would go to whatever app is open.
+    @objc private func typeMacPasswordTapped() {
+        guard let client = session as? VNCClient,
+              let password = client.usedCredentials?.password, !password.isEmpty else { return }
+        // Move the pointer first: the first key press can be eaten waking the display.
+        let center = CGPoint(x: framebufferSize.width / 2, y: framebufferSize.height / 2)
+        client.sendPointer(x: Int(center.x) + 1, y: Int(center.y), buttons: 0)
+        client.sendPointer(x: Int(center.x), y: Int(center.y), buttons: 0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self, weak client] in
+            guard let self, !self.closing, let client, self.session === client else { return }
+            client.typeText(password + "\r")
+        }
+    }
+
+    /// Hands the VNC connection to MacUnlockSession (macOS would lock again if
+    /// it closed) and starts the Sunshine stream.
+    @objc private func startStreamTapped() {
+        guard !closing, let client = session as? VNCClient else { return }
+        closing = true
+        client.delegate = nil
+        MacUnlockSession.keep(client)
+        session = nil
+        dismiss(animated: true) { [onClose, onStartStream] in
+            onClose?()
+            onStartStream?()
+        }
     }
 
     private func close() {
