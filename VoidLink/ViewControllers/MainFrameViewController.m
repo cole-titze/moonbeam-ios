@@ -578,6 +578,19 @@ static NSMutableSet* hostList;
         [self connectToRemoteDesktopHost:host];
         return;
     }
+#if !TARGET_OS_TV
+    // A Mac may be on its lock screen, which Sunshine can't get past: go
+    // through Unlock Mac, which streams from there.
+    if (host.hostOS == HostOSMac && host.state == StateOnline && host.pairState == PairStatePaired) {
+        [self unlockMacForHost:host];
+        return;
+    }
+#endif
+    [self launchSunshineStreamForHost:host];
+}
+
+// Streams the host's first app (Launch on a Sunshine host card).
+- (void)launchSunshineStreamForHost:(TemporaryHost *)host {
     if (host.state == StateOnline && host.pairState == PairStatePaired && host.appList.count > 0) {
         [self closeSettingViewAnimated:NO];
         // [self switchToAppView];
@@ -626,7 +639,7 @@ static NSMutableSet* hostList;
             return;
         }
         strongSelf->_macUnlockStreaming = YES;
-        [strongSelf launchButtonTappedForHost:host];
+        [strongSelf launchSunshineStreamForHost:host];
         if (!strongSelf.revealViewController.isStreaming) {
             // Not paired or no apps: nothing to stream, so let the Mac lock again.
             strongSelf->_macUnlockStreaming = NO;
