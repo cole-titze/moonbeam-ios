@@ -1,6 +1,6 @@
 name: CodeQL
 
-# Static analysis of the app's Swift and Objective-C/C code (the network
+# Static analysis of the app's Swift and C code (the network
 # parsers in the VNC/RDP clients, pairing, deep links). Weekly, and on PRs that
 # change this file; a traced build takes a while, so not on every PR.
 on:
@@ -26,13 +26,28 @@ permissions:
 
 jobs:
   analyze:
-    name: Analyze (Swift, C/Objective-C)
-    # CodeQL can't trace builds on macOS 27 / Xcode 27 (the CI runner), so
-    # this uses GitHub's macOS 26 runner with its newest Xcode 26.
-    runs-on: macos-26
+    name: Analyze (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Swift needs a traced build. CodeQL can't trace on macOS 27 / Xcode 27
+          # (the CI runner), so this uses the macOS 26 runner's newest Xcode 26.
+          - name: Swift
+            language: swift
+            build-mode: manual
+            runner: macos-26
+          # C/C++ is read straight from source, with no build, so it runs on
+          # Linux in a couple of minutes. CodeQL doesn't analyze Objective-C.
+          - name: C/C++
+            language: c-cpp
+            build-mode: none
+            runner: ubuntu-latest
     steps:
       - name: Select Xcode 26
+        if: matrix.language == 'swift'
         run: |
           xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           echo "Using $xcode"
@@ -45,6 +60,7 @@ jobs:
           submodules: recursive
 
       - name: Download iOS platform
+        if: matrix.language == 'swift'
         run: |
           for i in 1 2 3; do
             if xcrun simctl list runtimes | grep -q "^iOS "; then echo "already installed"; exit 0; fi
@@ -56,14 +72,15 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          languages: swift, c-cpp
-          build-mode: manual
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
           queries: security-extended
 
       # The iOS app target covers nearly all first-party code (tvOS shares it).
       # CodeQL must see real compiler runs, so no index store and no caching.
       # Shaders are skipped: CodeQL doesn't read them, and `metal` fails under its tracer.
       - name: Build
+        if: matrix.language == 'swift'
         run: >
           xcodebuild -project VoidLink.xcodeproj -scheme VoidLink -configuration Debug
           -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO EXCLUDED_SOURCE_FILE_NAMES="*.metal"
@@ -71,3 +88,5 @@ jobs:
 
       - name: Analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
