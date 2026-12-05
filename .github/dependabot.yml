@@ -1,0 +1,14 @@
+# Weekly PR bumping the GitHub Actions used in the workflows (actions are pinned
+# to commit SHAs; Dependabot updates the SHA and the version comment together).
+# Swift packages aren't covered: Dependabot only reads Package.swift, and this
+# app adds its packages through the Xcode project. The moonbeam-upstream-sync
+# and security-check skills cover those and the prebuilt libraries.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

@@ -12,6 +12,5 @@ SourcePackages/
 .build-cache/
 build-home/
 *.xccheckout
-.github
 README.md
 Config/Local.xcconfig
