@@ -289,8 +289,9 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         MacUnlockSession.keep(client)
         session = nil
         dismiss(animated: true) { [onClose, onStartStream] in
-            onClose?()
+            // Start the stream first: onClose then sees it running.
             onStartStream?()
+            onClose?()
         }
     }
 
