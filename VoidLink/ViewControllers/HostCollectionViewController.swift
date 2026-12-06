@@ -82,6 +82,9 @@ class HostCollectionViewController: UICollectionViewController, UICollectionView
         didSet { emptyLabel.text = emptyMessage; updateEmptyState() }
     }
     private let emptyLabel = UILabel()
+    /// Room for a bar floating over the bottom (the mode tab bar), used once
+    /// the hosts fill the screen and scroll.
+    var overlayBottomInset: CGFloat = 0
     private let emptyStateHeight: CGFloat = 160
     weak var deeplinkCoordinator: DeeplinkCoordinator?
 
@@ -269,6 +272,10 @@ class HostCollectionViewController: UICollectionViewController, UICollectionView
         let contentHeight = collectionView.collectionViewLayout.collectionViewContentSize.height
         if let superview = view.superview {
             let contentExceedsView = contentHeight > superview.bounds.size.height - view.frame.origin.y
+            let bottomInset = contentExceedsView ? overlayBottomInset : 0
+            if collectionView.contentInset.bottom != bottomInset {
+                collectionView.contentInset.bottom = bottomInset
+            }
             if contentExceedsView {
                 if superViewBottomConstraint == nil {
                     superViewBottomConstraint = view.bottomAnchor.constraint(equalTo: superview.safeAreaLayoutGuide.bottomAnchor)

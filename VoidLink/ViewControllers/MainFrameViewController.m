@@ -43,7 +43,11 @@
 #include <Limelight.h>
 
 
-@interface MainFrameViewController() <AppCallback, HostCardActionDelegate, AppViewUpdateLoopDelegate, ControllerNavigatorRadialMenuDelegate, ControllerUtilDelegate>
+@interface MainFrameViewController() <AppCallback, HostCardActionDelegate, AppViewUpdateLoopDelegate, ControllerNavigatorRadialMenuDelegate, ControllerUtilDelegate
+#if !TARGET_OS_TV
+, UITabBarDelegate
+#endif
+>
 #if TARGET_OS_TV
 @property (weak, nonatomic) ProfileSelectorViewController* gameProfileSelectorVC;
 #else
@@ -72,7 +76,7 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
     UILabel* waterMark;
     UIBarButtonItem* _addHostButton;
 #if !TARGET_OS_TV
-    UISegmentedControl* _modeSwitcher;
+    UITabBar* _modeTabBar;
 #endif
     UIBarButtonItem* _helpButton;
 #if !TARGET_OS_TV
@@ -280,8 +284,8 @@ static NSMutableSet* hostList;
 #endif
 
 #if !TARGET_OS_TV
-    // The mode switcher takes the title's place on the Hosts screen.
-    self.navigationItem.titleView = _selectedHost == nil ? _modeSwitcher : nil;
+    // The mode tab bar belongs to the Hosts screen, not a host's apps.
+    _modeTabBar.hidden = _selectedHost != nil;
 #endif
     if (_selectedHost != nil) {
         self.title = _selectedHost.name;
@@ -1048,7 +1052,7 @@ static NSMutableSet* hostList;
 }
 
 #if !TARGET_OS_TV
-// Mode switcher: Sunshine | VNC | RDP at the top of the Hosts screen. Each
+// Mode switcher: a Sunshine | VNC | RDP tab bar at the bottom of the Hosts screen. Each
 // mode shows only its own hosts; the last mode is remembered. tvOS has no
 // VNC/RDP viewer, so it has no switcher and shows every host.
 static NSString* const HostModeKey = @"MBHostMode";
@@ -1059,18 +1063,33 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 
 - (void)setUpModeSwitcher {
-    _modeSwitcher = [[UISegmentedControl alloc] initWithItems:@[@"Sunshine", @"VNC", @"RDP"]];
-    [_modeSwitcher addTarget:self action:@selector(modeSwitcherChanged:) forControlEvents:UIControlEventValueChanged];
+    NSArray<NSArray*>* modes = @[@[@"Sunshine", @"sun.max"], @[@"VNC", @"display"], @[@"RDP", @"pc"]];
+    NSMutableArray<UITabBarItem*>* items = [NSMutableArray array];
+    for (NSUInteger i = 0; i < modes.count; i++) {
+        [items addObject:[[UITabBarItem alloc] initWithTitle:modes[i][0] image:[UIImage systemImageNamed:modes[i][1]] tag:i]];
+    }
+    _modeTabBar = [[UITabBar alloc] init];
+    _modeTabBar.items = items;
+    _modeTabBar.delegate = self;
+    _modeTabBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_modeTabBar];
+    [NSLayoutConstraint activateConstraints:@[
+        [_modeTabBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_modeTabBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_modeTabBar.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+    ]];
+    // Let the last row of hosts scroll clear of the bar.
+    self.hostCollectionVC.overlayBottomInset = 100;
     [self setHostMode:[self hostMode]];
 }
 
-- (void)modeSwitcherChanged:(UISegmentedControl*)switcher {
-    [self setHostMode:(HostProtocol)switcher.selectedSegmentIndex];
+- (void)tabBar:(UITabBar*)tabBar didSelectItem:(UITabBarItem*)item {
+    [self setHostMode:(HostProtocol)item.tag];
 }
 
 - (void)setHostMode:(HostProtocol)mode {
     [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:HostModeKey];
-    _modeSwitcher.selectedSegmentIndex = mode;
+    _modeTabBar.selectedItem = _modeTabBar.items[mode];
     NSString* message;
     switch (mode) {
         case HostProtocolVNC: message = @"No VNC hosts yet.\nTap Add Host to add one."; break;
