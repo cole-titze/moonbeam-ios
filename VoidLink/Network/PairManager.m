@@ -66,6 +66,11 @@
     if (![resp isStatusOk]) {
         // Use the response error if the request failed
         errorMsg = resp.statusMessage;
+        // Sunshine still has an earlier PIN request open for this device
+        // (it keeps one for 5 minutes, e.g. after Cancel).
+        if (resp.statusCode == 409) {
+            errorMsg = @"Sunshine is still waiting for an earlier PIN from this device. Cancel that request on Sunshine's PIN page, or wait up to 5 minutes, then try again.";
+        }
     }
     
     [_callback pairFailed:errorMsg];
