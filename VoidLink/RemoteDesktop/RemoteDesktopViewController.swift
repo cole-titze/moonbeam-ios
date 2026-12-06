@@ -166,7 +166,10 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     /// login prompt asks for it.
     private func connectToMac() {
         var saved = RemoteDesktopCredentialStore.load(hostUUID: host.uuid)
-        if saved == nil, let linked = linkedVNCHost.flatMap({ RemoteDesktopCredentialStore.load(hostUUID: $0.uuid) }) {
+        // Only a Mac account login (it has a user name); a password-only VNC
+        // login isn't the Mac's password.
+        if saved == nil, let linked = linkedVNCHost.flatMap({ RemoteDesktopCredentialStore.load(hostUUID: $0.uuid) }),
+           !linked.username.isEmpty {
             saved = linked
             borrowedCredentials = linked
         }
@@ -258,8 +261,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     /// see the lock screen: Moonbeam can't tell whether the Mac is locked, and
     /// otherwise the password would go to whatever app is open.
     @objc private func typeMacPasswordTapped() {
-        guard let client = session as? VNCClient,
-              let password = client.usedCredentials?.password, !password.isEmpty else { return }
+        // A Mac account login has a user name; without one the password is a
+        // VNC-only password, and typing it at the lock screen counts as a
+        // failed login.
+        guard let client = session as? VNCClient, let credentials = client.usedCredentials,
+              !credentials.username.isEmpty, !credentials.password.isEmpty else { return }
+        let password = credentials.password
         // Move the pointer first: the first key press can be eaten waking the display.
         let center = CGPoint(x: framebufferSize.width / 2, y: framebufferSize.height / 2)
         client.sendPointer(x: Int(center.x) + 1, y: Int(center.y), buttons: 0)

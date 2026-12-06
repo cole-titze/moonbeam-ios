@@ -808,9 +808,10 @@ final class ControllerNavigator: NSObject {
             ControllerUtil.listenPrimaryControllerButton(button) { pressed in
                 if ControllerNavigator.shouldBlockAppControllerNavigator { return }
                 GamepadNavigationIllustrationHud.updateActionState(for: button, isInAction: pressed)
+                // Not behind a sheet (the VNC/RDP settings page) or the sidebar.
                 guard pressed, radialMenuView == nil,
                       let hostCollection = uiNavigationDelegate as? HostCollectionViewController,
-                      !mainFrameVC.isStreaming() else { return }
+                      !mainFrameVC.isStreaming(), mainFrameVC.presentedViewController == nil else { return }
                 PublicUtils.runOnMain {
                     mainFrameVC.cycleHostModeForward(forward)
                     hostCollection.restoreControllerNavigationHighlight()

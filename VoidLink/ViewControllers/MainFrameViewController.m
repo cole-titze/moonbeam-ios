@@ -1083,7 +1083,15 @@ static NSString* const HostModeKey = @"MBHostMode";
     return (mode == HostProtocolVNC || mode == HostProtocolRDP) ? (HostProtocol)mode : HostProtocolSunshine;
 }
 
+// Called from initHostCollection, which runs on every viewWillAppear with a
+// new host grid: the bar and observer are made once, the grid set up each time.
 - (void)setUpModeSwitcher {
+    if (_modeTabBar) {
+        [self.view bringSubviewToFront:_modeTabBar];
+        self.hostCollectionVC.overlayBottomInset = 100;
+        [self setHostMode:[self hostMode]];
+        return;
+    }
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(remoteDesktopSettingsRequested:)
                                                  name:RemoteDesktopSettings.showSettingsNotification object:nil];
     NSArray<NSArray*>* modes = @[@[@"Sunshine", @"sun.max"], @[@"VNC", @"display"], @[@"RDP", @"pc"]];
@@ -1127,6 +1135,9 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 
 - (void)setHostMode:(HostProtocol)mode {
+    if (mode != HostProtocolSunshine && self.revealViewController.frontViewPosition != FrontViewPositionLeft) {
+        [self.revealViewController revealToggleAnimated:YES]; // the sidebar holds the Sunshine settings
+    }
     [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:HostModeKey];
     _modeTabBar.selectedItem = _modeTabBar.items[mode];
     NSString* message;
@@ -1174,7 +1185,8 @@ static NSString* const HostModeKey = @"MBHostMode";
 - (void)settingsButtonTapped:(id)sender {
 #if !TARGET_OS_TV
     HostProtocol mode = [self hostMode];
-    if (_selectedHost == nil && mode != HostProtocolSunshine && ![self isStreaming]) {
+    if (_selectedHost == nil && mode != HostProtocolSunshine && ![self isStreaming]
+        && self.revealViewController.frontViewPosition == FrontViewPositionLeft) {
         [self showRemoteDesktopSettings:mode];
         return;
     }
