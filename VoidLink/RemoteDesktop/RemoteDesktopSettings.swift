@@ -49,6 +49,57 @@ import UIKit
         DesktopSize(rawValue: UserDefaults.standard.integer(forKey: key("desktopSize", .RDP))) ?? .fitScreen
     }
 
+    enum DisplayScale: Int {
+        /// The screen's own scale at Fit Screen (200% on Retina), else 100%.
+        case auto = 0
+        case percent100 = 1
+        case percent150 = 2
+        case percent200 = 3
+    }
+
+    enum Sound: Int {
+        case off = 0
+        /// Sound keeps playing on the PC's own speakers.
+        case onPC = 1
+    }
+
+    enum Network: Int {
+        case bestQuality = 0
+        /// No wallpaper, themes, font smoothing or animations.
+        case lowBandwidth = 1
+    }
+
+    private static func flag(_ name: String, _ hostProtocol: HostProtocol, default defaultValue: Bool) -> Bool {
+        let flagKey = key(name, hostProtocol)
+        return UserDefaults.standard.object(forKey: flagKey) == nil ? defaultValue : UserDefaults.standard.bool(forKey: flagKey)
+    }
+
+    static func keepsScreenOn(for hostProtocol: HostProtocol) -> Bool {
+        flag("keepScreenOn", hostProtocol, default: true)
+    }
+
+    /// Reconnect after the connection drops (not after a failed login).
+    static func reconnects(for hostProtocol: HostProtocol) -> Bool {
+        flag("reconnect", hostProtocol, default: true)
+    }
+
+    static var vncViewOnly: Bool { flag("viewOnly", .VNC, default: false) }
+    static var vncSyncsClipboard: Bool { flag("clipboard", .VNC, default: true) }
+    /// 16-bit colour: about a third less data.
+    static var vncFewerColors: Bool { UserDefaults.standard.integer(forKey: key("pictureQuality", .VNC)) == 1 }
+
+    static var rdpDisplayScale: DisplayScale {
+        DisplayScale(rawValue: UserDefaults.standard.integer(forKey: key("displayScale", .RDP))) ?? .auto
+    }
+
+    static var rdpSound: Sound {
+        Sound(rawValue: UserDefaults.standard.integer(forKey: key("sound", .RDP))) ?? .off
+    }
+
+    static var rdpNetwork: Network {
+        Network(rawValue: UserDefaults.standard.integer(forKey: key("network", .RDP))) ?? .bestQuality
+    }
+
     /// Trackpad mode: how far the pointer moves for the finger's movement,
     /// relative to the desktop as drawn.
     static let pointerSpeedRange: ClosedRange<Double> = 0.5...4

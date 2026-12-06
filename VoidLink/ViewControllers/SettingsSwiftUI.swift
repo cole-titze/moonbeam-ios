@@ -36,6 +36,11 @@ private let hostModeDidChangeNotification = Notification.Name("MBHostModeDidChan
 private func remoteDesktopDefaultsKey(_ name: String, _ hostProtocol: HostProtocol) -> String {
     "MBRemoteDesktop.\(hostProtocol == .RDP ? "RDP" : "VNC").\(name)"
 }
+/// A VNC/RDP on/off setting with its default when never set.
+private func remoteDesktopFlag(_ name: String, _ hostProtocol: HostProtocol, default defaultValue: Bool) -> Bool {
+    let key = remoteDesktopDefaultsKey(name, hostProtocol)
+    return UserDefaults.standard.object(forKey: key) == nil ? defaultValue : UserDefaults.standard.bool(forKey: key)
+}
 // Pointer Speed, matching RemoteDesktopSettings (which tvOS doesn't build).
 private let pointerSpeedDidChangeNotification = Notification.Name("MBRemoteDesktopPointerSpeedDidChange")
 private let pointerSpeedRange: ClosedRange<Double> = 0.5...4
@@ -275,6 +280,16 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "rdpReverseScrollingStack": .init(messageKey: "Off: the content follows your fingers, as on iPhone and iPad.", learnMoreURLKey: nil),
     "vncPointerSpeedStack": .init(messageKey: "Trackpad mode only: how far the pointer moves for your finger's movement. You can also change it while connected with the speedometer button.", learnMoreURLKey: nil),
     "rdpPointerSpeedStack": .init(messageKey: "Trackpad mode only: how far the pointer moves for your finger's movement. You can also change it while connected with the speedometer button.", learnMoreURLKey: nil),
+    "vncPictureQualityStack": .init(messageKey: "Fewer Colors uses 16-bit color: about a third less data, for slow networks. Used the next time you connect.", learnMoreURLKey: nil),
+    "vncClipboardStack": .init(messageKey: "Text the computer copies is copied on this device too. To send this device's clipboard, press ⌘V on a hardware keyboard. Text only; characters outside Western European languages become \"?\".", learnMoreURLKey: nil),
+    "vncViewOnlyStack": .init(messageKey: "See the screen without sending taps, typing or scrolling. Unlock Mac still types your password.", learnMoreURLKey: nil),
+    "vncKeepScreenOnStack": .init(messageKey: "This device doesn't dim or lock while connected.", learnMoreURLKey: nil),
+    "rdpKeepScreenOnStack": .init(messageKey: "This device doesn't dim or lock while connected.", learnMoreURLKey: nil),
+    "vncReconnectStack": .init(messageKey: "If the connection drops, for example after this device sleeps, connect again with the same login (up to 3 tries).", learnMoreURLKey: nil),
+    "rdpReconnectStack": .init(messageKey: "If the connection drops, for example after this device sleeps, connect again with the same login (up to 3 tries). Not after signing out or disconnecting on the PC.", learnMoreURLKey: nil),
+    "rdpDisplayScaleStack": .init(messageKey: "How large Windows draws text and apps. Auto matches this device's screen at Fit Screen, like the Windows App, and leaves it to Windows at other sizes. Used the next time you connect.", learnMoreURLKey: nil),
+    "rdpNetworkStack": .init(messageKey: "Low Bandwidth turns off the wallpaper, font smoothing and animations and uses fewer colors, for slow connections. Used the next time you connect.", learnMoreURLKey: nil),
+    "rdpSoundStack": .init(messageKey: "Off: no sound. On PC: sound plays on the PC's own speakers. Used the next time you connect.", learnMoreURLKey: nil),
     "rdpDesktopSizeStack": .init(messageKey: "The Windows desktop size. Used the next time you connect.", learnMoreURLKey: nil),
     "bitrateStack": .init(messageKey: "bitrateStackTip", learnMoreURLKey: nil),
     "hdrStack": .init(messageKey: "hdrStackTip", learnMoreURLKey: nil),
@@ -495,12 +510,24 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case rdpDesktopSize = "rdpDesktopSizeStack"
     case vncPointerSpeed = "vncPointerSpeedStack"
     case rdpPointerSpeed = "rdpPointerSpeedStack"
+    case vncPictureQuality = "vncPictureQualityStack"
+    case vncClipboard = "vncClipboardStack"
+    case vncViewOnly = "vncViewOnlyStack"
+    case vncKeepScreenOn = "vncKeepScreenOnStack"
+    case rdpKeepScreenOn = "rdpKeepScreenOnStack"
+    case vncReconnect = "vncReconnectStack"
+    case rdpReconnect = "rdpReconnectStack"
+    case rdpDisplayScale = "rdpDisplayScaleStack"
+    case rdpNetwork = "rdpNetworkStack"
+    case rdpSound = "rdpSoundStack"
 
     /// Mode/VNC/RDP rows aren't Sunshine stream settings: no favorites.
     var isHostModeSetting: Bool {
         switch self {
         case .hostMode, .vncTouchMode, .vncReverseScrolling, .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize,
-             .vncPointerSpeed, .rdpPointerSpeed: return true
+             .vncPointerSpeed, .rdpPointerSpeed, .vncPictureQuality, .vncClipboard, .vncViewOnly,
+             .vncKeepScreenOn, .rdpKeepScreenOn, .vncReconnect, .rdpReconnect, .rdpDisplayScale,
+             .rdpNetwork, .rdpSound: return true
         default: return false
         }
     }
@@ -618,6 +645,14 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .vncReverseScrolling, .rdpReverseScrolling: return "Reverse Scrolling"
         case .rdpDesktopSize: return "Desktop Size"
         case .vncPointerSpeed, .rdpPointerSpeed: return "Pointer Speed"
+        case .vncPictureQuality: return "Picture Quality"
+        case .vncClipboard: return "Clipboard"
+        case .vncViewOnly: return "View Only"
+        case .vncKeepScreenOn, .rdpKeepScreenOn: return "Keep Screen On"
+        case .vncReconnect, .rdpReconnect: return "Reconnect Automatically"
+        case .rdpDisplayScale: return "Display Scale"
+        case .rdpNetwork: return "Network"
+        case .rdpSound: return "Sound"
         }
     }
 }
@@ -1318,6 +1353,16 @@ final class SettingsItemRegistry: ObservableObject {
     let rdpDesktopSize = SettingsItemModel<Int>(id: .rdpDesktopSize, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("desktopSize", .RDP)))
     let vncPointerSpeed = SettingsItemModel<Double>(id: .vncPointerSpeed, value: savedPointerSpeed(.VNC))
     let rdpPointerSpeed = SettingsItemModel<Double>(id: .rdpPointerSpeed, value: savedPointerSpeed(.RDP))
+    let vncPictureQuality = SettingsItemModel<Int>(id: .vncPictureQuality, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("pictureQuality", .VNC)))
+    let vncClipboard = SettingsItemModel<Bool>(id: .vncClipboard, value: remoteDesktopFlag("clipboard", .VNC, default: true))
+    let vncViewOnly = SettingsItemModel<Bool>(id: .vncViewOnly, value: remoteDesktopFlag("viewOnly", .VNC, default: false))
+    let vncKeepScreenOn = SettingsItemModel<Bool>(id: .vncKeepScreenOn, value: remoteDesktopFlag("keepScreenOn", .VNC, default: true))
+    let rdpKeepScreenOn = SettingsItemModel<Bool>(id: .rdpKeepScreenOn, value: remoteDesktopFlag("keepScreenOn", .RDP, default: true))
+    let vncReconnect = SettingsItemModel<Bool>(id: .vncReconnect, value: remoteDesktopFlag("reconnect", .VNC, default: true))
+    let rdpReconnect = SettingsItemModel<Bool>(id: .rdpReconnect, value: remoteDesktopFlag("reconnect", .RDP, default: true))
+    let rdpDisplayScale = SettingsItemModel<Int>(id: .rdpDisplayScale, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("displayScale", .RDP)))
+    let rdpNetwork = SettingsItemModel<Int>(id: .rdpNetwork, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("network", .RDP)))
+    let rdpSound = SettingsItemModel<Int>(id: .rdpSound, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("sound", .RDP)))
 
     // MARK: Video
 
@@ -4334,7 +4379,17 @@ final class SettingsSession: NSObject, ObservableObject {
                                options: touchModeOptions, distribution: .equal, hasInfo: true),
                     toggleItem(\.vncReverseScrolling, setValue: saving(remoteDesktopDefaultsKey("reverseScrolling", .VNC)),
                                hasInfo: true),
-                    pointerSpeedItem(\.vncPointerSpeed, .VNC)
+                    pointerSpeedItem(\.vncPointerSpeed, .VNC),
+                    pickerItem(\.vncPictureQuality, setValue: saving(remoteDesktopDefaultsKey("pictureQuality", .VNC)),
+                               options: { _ in
+                                   [.init(value: 0, title: "Full Color".localized),
+                                    .init(value: 1, title: "Fewer Colors".localized)]
+                               },
+                               distribution: .equal, hasInfo: true),
+                    toggleItem(\.vncClipboard, setValue: saving(remoteDesktopDefaultsKey("clipboard", .VNC)), hasInfo: true),
+                    toggleItem(\.vncViewOnly, setValue: saving(remoteDesktopDefaultsKey("viewOnly", .VNC)), hasInfo: true),
+                    toggleItem(\.vncKeepScreenOn, setValue: saving(remoteDesktopDefaultsKey("keepScreenOn", .VNC)), hasInfo: true),
+                    toggleItem(\.vncReconnect, setValue: saving(remoteDesktopDefaultsKey("reconnect", .VNC)), hasInfo: true)
                 ]
             ),
             SettingsSectionDescriptor(
@@ -4356,7 +4411,29 @@ final class SettingsSession: NSObject, ObservableObject {
                                     .init(value: 1, title: "1920 × 1080"),
                                     .init(value: 2, title: "2560 × 1440")]
                                },
-                               distribution: .proportionalToContent, hasInfo: true)
+                               distribution: .proportionalToContent, hasInfo: true),
+                    pickerItem(\.rdpDisplayScale, setValue: saving(remoteDesktopDefaultsKey("displayScale", .RDP)),
+                               options: { _ in
+                                   [.init(value: 0, title: "Auto".localized),
+                                    .init(value: 1, title: "100%"),
+                                    .init(value: 2, title: "150%"),
+                                    .init(value: 3, title: "200%")]
+                               },
+                               distribution: .equal, hasInfo: true),
+                    pickerItem(\.rdpNetwork, setValue: saving(remoteDesktopDefaultsKey("network", .RDP)),
+                               options: { _ in
+                                   [.init(value: 0, title: "Best Quality".localized),
+                                    .init(value: 1, title: "Low Bandwidth".localized)]
+                               },
+                               distribution: .equal, hasInfo: true),
+                    pickerItem(\.rdpSound, setValue: saving(remoteDesktopDefaultsKey("sound", .RDP)),
+                               options: { _ in
+                                   [.init(value: 0, title: "Off".localized),
+                                    .init(value: 1, title: "On PC".localized)]
+                               },
+                               distribution: .equal, hasInfo: true),
+                    toggleItem(\.rdpKeepScreenOn, setValue: saving(remoteDesktopDefaultsKey("keepScreenOn", .RDP)), hasInfo: true),
+                    toggleItem(\.rdpReconnect, setValue: saving(remoteDesktopDefaultsKey("reconnect", .RDP)), hasInfo: true)
                 ]
             )
         ]
@@ -5925,8 +6002,11 @@ final class SettingsSession: NSObject, ObservableObject {
     private func hostModeShows(_ id: SettingsItemID) -> Bool {
         switch id {
         case .hostMode: return !PublicUtils.isTVOS && !isStreaming
-        case .vncTouchMode, .vncReverseScrolling, .vncPointerSpeed: return remoteDesktopSettingsProtocol == .VNC
-        case .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize, .rdpPointerSpeed: return remoteDesktopSettingsProtocol == .RDP
+        case .vncTouchMode, .vncReverseScrolling, .vncPointerSpeed, .vncPictureQuality, .vncClipboard,
+             .vncViewOnly, .vncKeepScreenOn, .vncReconnect:
+            return remoteDesktopSettingsProtocol == .VNC
+        case .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize, .rdpPointerSpeed, .rdpDisplayScale,
+             .rdpNetwork, .rdpSound, .rdpKeepScreenOn, .rdpReconnect: return remoteDesktopSettingsProtocol == .RDP
         default: return remoteDesktopSettingsProtocol == nil
         }
     }

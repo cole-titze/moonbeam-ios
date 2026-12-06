@@ -19,6 +19,8 @@ typedef NS_ERROR_ENUM(RDPClientErrorDomain, RDPClientError) {
     RDPClientErrorAuthenticationFailed = 2,
     RDPClientErrorCertificateRejected = 3,
     RDPClientErrorCancelled = 4,
+    /// The network dropped after connecting (not a sign-out or a disconnect from the PC).
+    RDPClientErrorConnectionLost = 5,
 };
 
 @class RDPClient;
@@ -42,6 +44,12 @@ typedef NS_ERROR_ENUM(RDPClientErrorDomain, RDPClientError) {
 @interface RDPClient : NSObject
 
 @property (nonatomic, weak, nullable) id<RDPClientDelegate> delegate;
+/// Windows' display scale in percent (100–500); 0 leaves it to Windows. Set before -connect.
+@property (nonatomic) NSInteger desktopScale;
+/// Sound plays on the PC's own speakers instead of not at all.
+@property (nonatomic) BOOL playsSoundOnPC;
+/// No wallpaper, font smoothing or animations, and 16-bit colour.
+@property (nonatomic) BOOL lowBandwidth;
 
 /// `username` may be "DOMAIN\\user" or "user@domain"; `domain` overrides the parsed one when non-empty.
 /// `width`/`height` are the requested desktop size and get clamped to a supported range.

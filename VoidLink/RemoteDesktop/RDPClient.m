@@ -7,6 +7,7 @@
 
 #include <stdatomic.h>
 #include <freerdp/freerdp.h>
+#include <freerdp/client/cmdline.h>
 #include <freerdp/codec/color.h>
 #include <freerdp/error.h>
 #include <freerdp/gdi/gdi.h>
@@ -445,7 +446,19 @@ static BOOL Authenticate(freerdp *instance, char **username, char **password, ch
     (void)freerdp_settings_set_string(settings, FreeRDP_ConfigPath, configPath.UTF8String);
     (void)freerdp_settings_set_uint32(settings, FreeRDP_DesktopWidth, _width);
     (void)freerdp_settings_set_uint32(settings, FreeRDP_DesktopHeight, _height);
-    (void)freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, 32);
+    (void)freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, _lowBandwidth ? 16 : 32);
+    if (_lowBandwidth) {
+        (void)freerdp_set_connection_type(settings, CONNECTION_TYPE_BROADBAND_LOW);
+    }
+    if (_desktopScale >= 100 && _desktopScale <= 500) {
+        // Windows takes a device scale of 100, 140 or 180 only.
+        UINT32 device = _desktopScale < 125 ? 100 : (_desktopScale < 175 ? 140 : 180);
+        (void)freerdp_settings_set_uint32(settings, FreeRDP_DesktopScaleFactor, (UINT32)_desktopScale);
+        (void)freerdp_settings_set_uint32(settings, FreeRDP_DeviceScaleFactor, device);
+    }
+    // No sound channel in this build: sound plays on the PC or not at all.
+    (void)freerdp_settings_set_bool(settings, FreeRDP_AudioPlayback, FALSE);
+    (void)freerdp_settings_set_bool(settings, FreeRDP_RemoteConsoleAudio, _playsSoundOnPC);
     (void)freerdp_settings_set_uint32(settings, FreeRDP_KeyboardLayout, 0x0409); // US
     (void)freerdp_settings_set_bool(settings, FreeRDP_SoftwareGdi, TRUE);
     (void)freerdp_settings_set_bool(settings, FreeRDP_SupportGraphicsPipeline, FALSE); // No GFX channel in this build.
@@ -564,9 +577,13 @@ static BOOL Authenticate(freerdp *instance, char **username, char **password, ch
         case FREERDP_ERROR_CONNECT_ACCOUNT_RESTRICTION:
         case FREERDP_ERROR_CONNECT_LOGON_TYPE_NOT_GRANTED:
             return [self errorWithCode:RDPClientErrorAuthenticationFailed message:@"This account isn't allowed to sign in remotely."];
+        case FREERDP_ERROR_CONNECT_TRANSPORT_FAILED:
+            if (connected) {
+                return [self errorWithCode:RDPClientErrorConnectionLost message:[NSString stringWithFormat:@"The connection to %@ was lost.", _host]];
+            }
+            __attribute__((fallthrough)); // It never connected.
         case FREERDP_ERROR_DNS_NAME_NOT_FOUND:
         case FREERDP_ERROR_CONNECT_FAILED:
-        case FREERDP_ERROR_CONNECT_TRANSPORT_FAILED:
             return [self errorWithCode:RDPClientErrorConnectionFailed message:[NSString stringWithFormat:@"Couldn't reach %@. Check that Remote Desktop is turned on.", _host]];
         default: {
             const char *description = freerdp_get_last_error_string(code);
