@@ -44,6 +44,8 @@ protocol VNCClientDelegate: AnyObject {
     func vncClient(_ client: VNCClient, didConnectWithName name: String, width: Int, height: Int)
     func vncClient(_ client: VNCClient, didUpdateFramebuffer image: CGImage)
     func vncClient(_ client: VNCClient, didDisconnectWithError error: Error?)
+    /// Text the computer copied (ServerCutText).
+    func vncClient(_ client: VNCClient, didReceiveClipboard text: String)
 }
 
 final class VNCClient {
@@ -88,10 +90,14 @@ final class VNCClient {
     private var zStream = z_stream()
     private var zStreamReady = false
 
-    init(host: String, port: UInt16, credentials: VNCCredentials?) {
+    /// 16-bit colour (RGB565): 2 bytes a pixel instead of 3 or 4.
+    private let fewerColors: Bool
+
+    init(host: String, port: UInt16, credentials: VNCCredentials?, fewerColors: Bool = false) {
         self.host = host
         self.port = port
         self.savedCredentials = credentials
+        self.fewerColors = fewerColors
     }
 
     deinit {
@@ -437,12 +443,21 @@ final class VNCClient {
         let name = String(decoding: try readBytes(nameLength), as: UTF8.self)
         try resizeFramebuffer(width: width, height: height)
 
-        // SetPixelFormat: 32bpp, depth 24, little-endian true colour, R<<16 G<<8 B.
-        try sendNow([0, 0, 0, 0,
-                     32, 24, 0, 1,
-                     0, 255, 0, 255, 0, 255,
-                     16, 8, 0,
-                     0, 0, 0])
+        if fewerColors {
+            // SetPixelFormat: 16bpp, depth 16, little-endian true colour, RGB565.
+            try sendNow([0, 0, 0, 0,
+                         16, 16, 0, 1,
+                         0, 31, 0, 63, 0, 31,
+                         11, 5, 0,
+                         0, 0, 0])
+        } else {
+            // SetPixelFormat: 32bpp, depth 24, little-endian true colour, R<<16 G<<8 B.
+            try sendNow([0, 0, 0, 0,
+                         32, 24, 0, 1,
+                         0, 255, 0, 255, 0, 255,
+                         16, 8, 0,
+                         0, 0, 0])
+        }
 
         // SetEncodings: ZRLE, CopyRect, Raw, DesktopSize, LastRect.
         let encodings: [Int32] = [16, 1, 0, -223, -224]
@@ -515,10 +530,21 @@ final class VNCClient {
                 try skip(count * 6)
             case 2: // Bell
                 break
-            case 3: // ServerCutText
+            case 3: // ServerCutText (Latin-1)
                 try skip(3)
                 let length = Int32(bitPattern: try readU32())
-                try skip(Int(length.magnitude))
+                // A negative length is the Extended Clipboard format, which we don't ask for.
+                guard length >= 0, length <= 1024 * 1024 else {
+                    try skip(Int(length.magnitude))
+                    break
+                }
+                let bytes = try readBytes(Int(length))
+                if let text = String(bytes: bytes, encoding: .isoLatin1), !text.isEmpty {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.delegate?.vncClient(self, didReceiveClipboard: text)
+                    }
+                }
             default:
                 throw VNCError.protocolError("unknown message \(type)")
             }
@@ -581,6 +607,16 @@ final class VNCClient {
         try checkBounds(x: x, y: y, w: w, h: h)
         guard w > 0, h > 0 else { return }
         let fbWidth = framebufferWidth
+        if fewerColors {
+            for row in 0..<h {
+                let bytes = try readBytes(w * 2)
+                let start = (y + row) * fbWidth + x
+                for i in 0..<w {
+                    framebuffer[start + i] = Self.rgb565(UInt16(bytes[i * 2]) | UInt16(bytes[i * 2 + 1]) << 8)
+                }
+            }
+            return
+        }
         if x == 0 && w == fbWidth {
             try framebuffer.withUnsafeMutableBytes { buffer in
                 try read(into: buffer.baseAddress! + y * fbWidth * 4, count: w * h * 4)
@@ -664,7 +700,7 @@ final class VNCClient {
         // subencoding byte and up to a 127-colour palette per 64x64 tile.
         let tiles = ((w + 63) / 64) * ((h + 63) / 64)
         let data = try inflateZRLE(try readBytes(length), maxOutput: w * h * 4 + tiles * (1 + 127 * 3) + 1024)
-        var reader = ZRLEReader(data: data)
+        var reader = ZRLEReader(data: data, fewerColors: fewerColors)
         let fbWidth = framebufferWidth
 
         try framebuffer.withUnsafeMutableBufferPointer { fb in
@@ -749,6 +785,12 @@ final class VNCClient {
         framebuffer = [UInt32](repeating: 0xFF00_0000, count: framebufferWidth * framebufferHeight)
     }
 
+    /// RGB565 to the framebuffer's 0xFFRRGGBB, scaling each channel to 8 bits.
+    static func rgb565(_ value: UInt16) -> UInt32 {
+        let r = UInt32(value >> 11) & 0x1F, g = UInt32(value >> 5) & 0x3F, b = UInt32(value) & 0x1F
+        return 0xFF00_0000 | ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2)
+    }
+
     private func makeImage() -> CGImage? {
         guard framebufferWidth > 0, framebufferHeight > 0 else { return nil }
         let data = framebuffer.withUnsafeBytes { Data($0) } as CFData
@@ -782,19 +824,30 @@ final class VNCClient {
         sendKey(keysym, down: false)
     }
 
+    /// ClientCutText: the protocol only carries Latin-1, so other characters become "?".
+    func sendClipboard(_ text: String) {
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+        let bytes = normalized.unicodeScalars.map { $0.value <= 0xFF ? UInt8($0.value) : UInt8(ascii: "?") }
+        guard bytes.count <= 1024 * 1024 else { return }
+        enqueueSend([6, 0, 0, 0] + be32(UInt32(bytes.count)) + bytes)
+    }
+
     private func be16(_ value: UInt16) -> [UInt8] { [UInt8(value >> 8), UInt8(value & 0xFF)] }
     private func be32(_ value: UInt32) -> [UInt8] {
         [UInt8(value >> 24), UInt8((value >> 16) & 0xFF), UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF)]
     }
 }
 
-/// Reads ZRLE tile data. CPIXELs are 3 bytes (B, G, R) with our pixel format.
+/// Reads ZRLE tile data. CPIXELs are 3 bytes (B, G, R) at 32bpp, or one
+/// little-endian RGB565 value at 16bpp.
 private struct ZRLEReader {
     let data: [UInt8]
+    let fewerColors: Bool
     var offset = 0
 
-    init(data: [UInt8]) {
+    init(data: [UInt8], fewerColors: Bool) {
         self.data = data
+        self.fewerColors = fewerColors
     }
 
     mutating func u8() throws -> UInt8 {
@@ -804,6 +857,11 @@ private struct ZRLEReader {
     }
 
     mutating func cpixel() throws -> UInt32 {
+        if fewerColors {
+            guard offset + 2 <= data.count else { throw VNCError.protocolError("ZRLE data ended early") }
+            defer { offset += 2 }
+            return VNCClient.rgb565(UInt16(data[offset]) | UInt16(data[offset + 1]) << 8)
+        }
         guard offset + 3 <= data.count else { throw VNCError.protocolError("ZRLE data ended early") }
         defer { offset += 3 }
         return 0xFF00_0000 | UInt32(data[offset]) | UInt32(data[offset + 1]) << 8 | UInt32(data[offset + 2]) << 16

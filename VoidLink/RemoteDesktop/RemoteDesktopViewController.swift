@@ -10,6 +10,7 @@
 //  Mac), then hands the connection to MacUnlockSession while Sunshine streams.
 //
 
+import AVFoundation
 import LocalAuthentication
 import UIKit
 
@@ -74,6 +75,20 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     private lazy var reversesScrolling = RemoteDesktopSettings.reversesScrolling(for: settingsProtocol)
     /// Changed live from the speedometer button.
     private lazy var pointerSpeed = RemoteDesktopSettings.pointerSpeed(for: settingsProtocol)
+    /// VNC View Only: nothing is sent. Not for Unlock Mac, which types the password.
+    private lazy var viewOnly = settingsProtocol == .VNC && !unlockingMac && RemoteDesktopSettings.vncViewOnly
+    private lazy var syncsClipboard = RemoteDesktopSettings.syncsClipboard(for: settingsProtocol)
+    /// The idle timer setting before the viewer opened, restored when it closes.
+    private var previousIdleTimerDisabled: Bool?
+    /// Set when RDP sound plays here; the audio session is let go on close.
+    private var activatedAudioSession = false
+    /// Set once a connection succeeds, so a later drop can reconnect.
+    private var hasConnected = false
+    private var reconnectAttempts = 0
+    /// Clears reconnectAttempts once a connection has stayed up a while, so a
+    /// connection that fails right after connecting doesn't retry forever.
+    private var reconnectResetWork: DispatchWorkItem?
+    private static let maxReconnectAttempts = 3
     private var trackpadDragging = false
     private var trackpadLastLocation = CGPoint.zero
 
@@ -144,6 +159,10 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         super.viewDidAppear(animated)
         guard session == nil, !closing, !connectStarted else { return }
         connectStarted = true
+        if RemoteDesktopSettings.keepsScreenOn(for: settingsProtocol) {
+            previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
+            UIApplication.shared.isIdleTimerDisabled = true
+        }
         if unlockingMac {
             connectToMac()
         } else if host.hostProtocol == .RDP {
@@ -195,7 +214,8 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     private func startVNC(credentials: VNCCredentials?) {
         let port = unlockingMac ? (linkedVNCHost?.remoteDesktopPort ?? host.remoteDesktopPort) : host.remoteDesktopPort
-        let client = VNCClient(host: hostAddress, port: port, credentials: credentials)
+        let client = VNCClient(host: hostAddress, port: port, credentials: credentials,
+                               fewerColors: RemoteDesktopSettings.vncFewerColors)
         client.delegate = self
         session = client
         client.connect()
@@ -326,6 +346,13 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         guard !closing else { return }
         closing = true
         endSession()
+        // Not on Start Stream: the stream manages the idle timer from there.
+        if let previousIdleTimerDisabled {
+            UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
+        }
+        if activatedAudioSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         dismiss(animated: true) { [onClose] in
             onClose?()
         }
@@ -339,6 +366,11 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     }
 
     private func showConnected(width: Int, height: Int) {
+        hasConnected = true
+        reconnectResetWork?.cancel()
+        let reset = DispatchWorkItem { [weak self] in self?.reconnectAttempts = 0 }
+        reconnectResetWork = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: reset)
         framebufferSize = CGSize(width: width, height: height)
         if touchMode == .trackpad {
             // Trackpad mode moves the pointer from where it is; start it mid-screen.
@@ -355,6 +387,56 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         screenView.layer.contents = image
         CATransaction.commit()
         updateCursorLayer()
+    }
+
+    /// After a dropped connection: try again with the same login, waiting
+    /// until the app is in front (a drop often comes from the device sleeping).
+    /// Returns false when it won't (setting off, never connected, or tried enough).
+    private func reconnectAfterDrop() -> Bool {
+        guard !closing, hasConnected, reconnectAttempts < Self.maxReconnectAttempts,
+              RemoteDesktopSettings.reconnects(for: settingsProtocol) else { return false }
+        reconnectAttempts += 1
+        reconnectResetWork?.cancel()
+        let vncCredentials = (session as? VNCClient)?.usedCredentials
+        let rdpLogin = rdpCredentials
+        endSession()
+        if presentedViewController != nil {
+            dismiss(animated: false)
+        }
+        spinner.startAnimating()
+        statusLabel.text = LocalizationHelper.localizedString(forKey: "Reconnecting to %@…", host.name)
+        statusLabel.isHidden = false
+        let delay = TimeInterval(1 << (reconnectAttempts - 1))
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.whenActive {
+                guard let self, !self.closing, self.session == nil else { return }
+                if self.settingsProtocol == .RDP {
+                    if let rdpLogin {
+                        self.connectRDP(with: rdpLogin)
+                    } else {
+                        self.askForRDPLogin(message: nil)
+                    }
+                } else {
+                    self.startVNC(credentials: vncCredentials)
+                }
+            }
+        }
+        return true
+    }
+
+    private func whenActive(_ work: @escaping () -> Void) {
+        guard UIApplication.shared.applicationState != .active else {
+            work()
+            return
+        }
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                                                       object: nil, queue: .main) { _ in
+            if let token {
+                NotificationCenter.default.removeObserver(token)
+            }
+            work()
+        }
     }
 
     private func showDisconnected(message: String) {
@@ -428,6 +510,14 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         showFramebuffer(image)
     }
 
+    func vncClient(_ client: VNCClient, didReceiveClipboard text: String) {
+        #if !os(tvOS)
+        if syncsClipboard {
+            UIPasteboard.general.string = text
+        }
+        #endif
+    }
+
     func vncClient(_ client: VNCClient, didDisconnectWithError error: Error?) {
         guard !closing else { return }
         guard let error else {
@@ -441,6 +531,9 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         if case VNCError.authenticationFailed = error {
             // Don't keep retrying a saved password that no longer works.
             RemoteDesktopCredentialStore.delete(hostUUID: host.uuid)
+        } else if case VNCError.connectionFailed = error, reconnectAfterDrop() {
+            // Only a dropped connection; a protocol error would just repeat.
+            return
         }
         showDisconnected(message: error.localizedDescription)
     }
@@ -488,6 +581,25 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         let client = RDPClient(host: hostAddress, port: host.remoteDesktopPort,
                                username: credentials.username, password: credentials.password, domain: "",
                                width: pixels.width, height: pixels.height)
+        switch RemoteDesktopSettings.rdpDisplayScale {
+        // Fit Screen's desktop has the screen's pixels: scale like the screen
+        // does, or everything is drawn at half size on Retina.
+        case .auto: client.desktopScale = RemoteDesktopSettings.rdpDesktopSize == .fitScreen ? Int(scale * 100) : 0
+        case .percent100: client.desktopScale = 100
+        case .percent150: client.desktopScale = 150
+        case .percent200: client.desktopScale = 200
+        }
+        let sound = RemoteDesktopSettings.rdpSound
+        client.playsSoundOnPC = sound == .onPC
+        client.playsSoundHere = sound == .onDevice
+        client.syncsClipboard = syncsClipboard
+        if sound == .onDevice {
+            // Play with the ring/silent switch on silent, like other media.
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try? AVAudioSession.sharedInstance().setActive(true)
+            activatedAudioSession = true
+        }
+        client.lowBandwidth = RemoteDesktopSettings.rdpNetwork == .lowBandwidth
         client.delegate = self
         session = client
         client.connect()
@@ -553,9 +665,19 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
             RemoteDesktopCredentialStore.delete(hostUUID: host.uuid)
             endSession()
             askForRDPLogin(message: error.localizedDescription)
+        case .connectionLost where reconnectAfterDrop():
+            break
         default:
             showDisconnected(message: error.localizedDescription)
         }
+    }
+
+    func rdpClient(_ client: RDPClient, didReceiveClipboard text: String) {
+        #if !os(tvOS)
+        if syncsClipboard, client === session {
+            UIPasteboard.general.string = text
+        }
+        #endif
     }
 
     // MARK: - Cursor (RDP; VNC servers draw the cursor into the desktop)
@@ -619,7 +741,9 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     private func sendPointer(at point: CGPoint, buttons: UInt8) {
         lastPointer = point
-        session?.sendPointer(x: Int(point.x), y: Int(point.y), buttons: buttons)
+        if !viewOnly {
+            session?.sendPointer(x: Int(point.x), y: Int(point.y), buttons: buttons)
+        }
         updateCursorLayer()
     }
 
@@ -749,12 +873,60 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     var hasText: Bool { true }
 
     func insertText(_ text: String) {
-        session?.typeText(text)
+        if !viewOnly {
+            session?.typeText(text)
+        }
     }
 
     func deleteBackward() {
-        session?.typeBackspace()
+        if !viewOnly {
+            session?.typeBackspace()
+        }
     }
+
+    private var pasteSendsClipboard: Bool {
+        #if os(tvOS)
+        false
+        #else
+        syncsClipboard && !viewOnly && session != nil
+        #endif
+    }
+
+    #if !os(tvOS)
+    /// Clipboard: ⌘V on a hardware keyboard sends this device's clipboard and
+    /// pastes it on the computer (⌘V on a Mac, Ctrl+V on Windows). As a paste
+    /// command, it reads the clipboard without iOS's Allow Paste prompt.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)) {
+            return pasteSendsClipboard
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        guard pasteSendsClipboard else { return }
+        let text = UIPasteboard.general.string
+        if let client = session as? VNCClient {
+            if let text {
+                client.sendClipboard(text)
+            }
+            client.sendKeyPress(0x0076) // v
+        } else if let client = session as? RDPClient {
+            if let text {
+                client.setClipboardText(text)
+            }
+            // ⌘ is held as the Windows key: press Ctrl first so letting go of
+            // Windows doesn't open Start, then Ctrl+V once the PC has the text.
+            client.sendScancode(0x1D, extended: false, down: true)
+            client.sendScancode(0x5B, extended: true, down: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak client] in
+                client?.sendScancode(0x2F, extended: false, down: true)
+                client?.sendScancode(0x2F, extended: false, down: false)
+                client?.sendScancode(0x1D, extended: false, down: false)
+            }
+        }
+    }
+    #endif
 
     // A prompt shown over the viewer (login, certificate) sits above it in the
     // responder chain: its hardware key presses must reach its text fields.
@@ -764,7 +936,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
             return
         }
         let unhandled = presses.filter { press in
-            guard let key = press.key, let session else { return true }
+            guard !viewOnly, let key = press.key, let session else { return true }
+            // ⌘V is the paste command when Clipboard is on (see paste(_:)).
+            if key.charactersIgnoringModifiers == "v", key.modifierFlags.contains(.command),
+               pasteSendsClipboard {
+                return true
+            }
             return !session.pressKey(key)
         }
         if !unhandled.isEmpty {

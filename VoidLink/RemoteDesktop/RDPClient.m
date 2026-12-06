@@ -7,6 +7,13 @@
 
 #include <stdatomic.h>
 #include <freerdp/freerdp.h>
+#include <freerdp/client.h>
+#include <freerdp/addin.h>
+#include <freerdp/client/channels.h>
+#include <freerdp/client/cliprdr.h>
+#include <freerdp/client/cmdline.h>
+#include <freerdp/event.h>
+#include <winpr/user.h>
 #include <freerdp/codec/color.h>
 #include <freerdp/error.h>
 #include <freerdp/gdi/gdi.h>
@@ -37,6 +44,9 @@ typedef struct {
 - (void)deliverFrame;
 - (void)cursorChanged:(nullable CGImageRef)image hotspot:(CGPoint)hotspot hidden:(BOOL)hidden;
 - (BOOL)verifyCertificateWithFingerprint:(const char *)fingerprint subject:(const char *)subject issuer:(const char *)issuer;
+- (void)clipboardConnected:(nullable CliprdrClientContext *)cliprdr;
+- (nullable NSData *)clipboardTextAsUnicode;
+- (void)receivedClipboardText:(NSString *)text;
 @end
 
 static RDPClient *ClientFor(rdpContext *context) {
@@ -139,6 +149,118 @@ static BOOL PointerSetPosition(rdpContext *context, UINT32 x, UINT32 y) {
     return TRUE;
 }
 
+#pragma mark - Clipboard (CF_UNICODETEXT only)
+
+static UINT CliprdrSendFormatList(CliprdrClientContext *cliprdr, BOOL hasText) {
+    CLIPRDR_FORMAT format = {.formatId = CF_UNICODETEXT, .formatName = NULL};
+    CLIPRDR_FORMAT_LIST list = {0};
+    list.common.msgType = CB_FORMAT_LIST;
+    list.numFormats = hasText ? 1 : 0;
+    list.formats = hasText ? &format : NULL;
+    return cliprdr->ClientFormatList(cliprdr, &list);
+}
+
+static UINT CliprdrMonitorReady(CliprdrClientContext *cliprdr, const CLIPRDR_MONITOR_READY *monitorReady) {
+    CLIPRDR_GENERAL_CAPABILITY_SET general = {0};
+    general.capabilitySetType = CB_CAPSTYPE_GENERAL;
+    general.capabilitySetLength = CB_CAPSTYPE_GENERAL_LEN;
+    general.version = CB_CAPS_VERSION_2;
+    general.generalFlags = CB_USE_LONG_FORMAT_NAMES;
+    CLIPRDR_CAPABILITIES capabilities = {0};
+    capabilities.cCapabilitiesSets = 1;
+    capabilities.capabilitySets = (CLIPRDR_CAPABILITY_SET *)&general;
+    UINT status = cliprdr->ClientCapabilities(cliprdr, &capabilities);
+    if (status != CHANNEL_RC_OK) {
+        return status;
+    }
+    RDPClient *client = (__bridge RDPClient *)cliprdr->custom;
+    return CliprdrSendFormatList(cliprdr, [client clipboardTextAsUnicode] != nil);
+}
+
+static UINT CliprdrServerCapabilities(CliprdrClientContext *cliprdr, const CLIPRDR_CAPABILITIES *capabilities) {
+    return CHANNEL_RC_OK;
+}
+
+/// The PC's clipboard changed: fetch its text.
+static UINT CliprdrServerFormatList(CliprdrClientContext *cliprdr, const CLIPRDR_FORMAT_LIST *formatList) {
+    CLIPRDR_FORMAT_LIST_RESPONSE response = {0};
+    response.common.msgType = CB_FORMAT_LIST_RESPONSE;
+    response.common.msgFlags = CB_RESPONSE_OK;
+    UINT status = cliprdr->ClientFormatListResponse(cliprdr, &response);
+    if (status != CHANNEL_RC_OK) {
+        return status;
+    }
+    for (UINT32 i = 0; i < formatList->numFormats; i++) {
+        if (formatList->formats[i].formatId == CF_UNICODETEXT) {
+            CLIPRDR_FORMAT_DATA_REQUEST request = {0};
+            request.common.msgType = CB_FORMAT_DATA_REQUEST;
+            request.requestedFormatId = CF_UNICODETEXT;
+            return cliprdr->ClientFormatDataRequest(cliprdr, &request);
+        }
+    }
+    return CHANNEL_RC_OK;
+}
+
+static UINT CliprdrServerFormatListResponse(CliprdrClientContext *cliprdr, const CLIPRDR_FORMAT_LIST_RESPONSE *response) {
+    return CHANNEL_RC_OK;
+}
+
+static UINT CliprdrServerFormatDataResponse(CliprdrClientContext *cliprdr, const CLIPRDR_FORMAT_DATA_RESPONSE *response) {
+    if (!(response->common.msgFlags & CB_RESPONSE_OK) || !response->requestedFormatData) {
+        return CHANNEL_RC_OK;
+    }
+    // UTF-16LE, usually with a terminating NUL.
+    NSUInteger length = response->common.dataLen / 2;
+    const unichar *units = (const unichar *)response->requestedFormatData;
+    while (length > 0 && units[length - 1] == 0) {
+        length--;
+    }
+    NSString *text = [[NSString alloc] initWithCharacters:units length:length];
+    text = [text stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"];
+    if (text.length > 0) {
+        [(__bridge RDPClient *)cliprdr->custom receivedClipboardText:text];
+    }
+    return CHANNEL_RC_OK;
+}
+
+/// The PC pastes: send the text offered with -setClipboardText:.
+static UINT CliprdrServerFormatDataRequest(CliprdrClientContext *cliprdr, const CLIPRDR_FORMAT_DATA_REQUEST *request) {
+    NSData *data = request->requestedFormatId == CF_UNICODETEXT
+        ? [(__bridge RDPClient *)cliprdr->custom clipboardTextAsUnicode] : nil;
+    CLIPRDR_FORMAT_DATA_RESPONSE response = {0};
+    response.common.msgType = CB_FORMAT_DATA_RESPONSE;
+    response.common.msgFlags = data ? CB_RESPONSE_OK : CB_RESPONSE_FAIL;
+    response.common.dataLen = (UINT32)data.length;
+    response.requestedFormatData = data.bytes;
+    return cliprdr->ClientFormatDataResponse(cliprdr, &response);
+}
+
+static void OnChannelConnected(void *context, const ChannelConnectedEventArgs *e) {
+    if (strcmp(e->name, CLIPRDR_SVC_CHANNEL_NAME) == 0) {
+        CliprdrClientContext *cliprdr = (CliprdrClientContext *)e->pInterface;
+        cliprdr->custom = ((MBContext *)context)->client;
+        cliprdr->MonitorReady = CliprdrMonitorReady;
+        cliprdr->ServerCapabilities = CliprdrServerCapabilities;
+        cliprdr->ServerFormatList = CliprdrServerFormatList;
+        cliprdr->ServerFormatListResponse = CliprdrServerFormatListResponse;
+        cliprdr->ServerFormatDataResponse = CliprdrServerFormatDataResponse;
+        cliprdr->ServerFormatDataRequest = CliprdrServerFormatDataRequest;
+        [ClientFor((rdpContext *)context) clipboardConnected:cliprdr];
+    }
+}
+
+static void OnChannelDisconnected(void *context, const ChannelDisconnectedEventArgs *e) {
+    if (strcmp(e->name, CLIPRDR_SVC_CHANNEL_NAME) == 0) {
+        [ClientFor((rdpContext *)context) clipboardConnected:NULL];
+    }
+}
+
+static BOOL PreConnect(freerdp *instance) {
+    rdpContext *context = instance->context;
+    return PubSub_SubscribeChannelConnected(context->pubSub, OnChannelConnected) >= 0 &&
+           PubSub_SubscribeChannelDisconnected(context->pubSub, OnChannelDisconnected) >= 0;
+}
+
 static BOOL PostConnect(freerdp *instance) {
     rdpContext *context = instance->context;
     if (!DesktopSizeIsAllowed(context->settings) || !gdi_init(instance, PIXEL_FORMAT_BGRX32)) {
@@ -203,6 +325,10 @@ static BOOL Authenticate(freerdp *instance, char **username, char **password, ch
 
     dispatch_semaphore_t _certificateSemaphore;
     BOOL _certificateRejected;
+
+    // Guarded by _lock.
+    CliprdrClientContext *_cliprdr;
+    NSString *_clipboardText;
 
     // FreeRDP thread only.
     uint8_t _buttons;
@@ -313,6 +439,55 @@ static BOOL Authenticate(freerdp *instance, char **username, char **password, ch
             (void)freerdp_input_send_unicode_keyboard_event(input, KBD_FLAGS_RELEASE, unit);
         }
     }];
+}
+
+- (void)setClipboardText:(NSString *)text {
+    [_lock lock];
+    _clipboardText = [text copy];
+    CliprdrClientContext *cliprdr = _cliprdr;
+    [_lock unlock];
+    if (cliprdr) {
+        [self enqueue:^{
+            [self->_lock lock];
+            CliprdrClientContext *current = self->_cliprdr;
+            [self->_lock unlock];
+            if (current) {
+                (void)CliprdrSendFormatList(current, TRUE);
+            }
+        }];
+    }
+}
+
+#pragma mark Clipboard (FreeRDP threads)
+
+- (void)clipboardConnected:(nullable CliprdrClientContext *)cliprdr {
+    [_lock lock];
+    _cliprdr = cliprdr;
+    [_lock unlock];
+}
+
+- (nullable NSData *)clipboardTextAsUnicode {
+    [_lock lock];
+    NSString *text = _clipboardText;
+    [_lock unlock];
+    if (text.length == 0) {
+        return nil;
+    }
+    NSString *windowsText = [[text stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"]
+                             stringByReplacingOccurrencesOfString:@"\n" withString:@"\r\n"];
+    NSMutableData *data = [[windowsText dataUsingEncoding:NSUTF16LittleEndianStringEncoding] mutableCopy];
+    unichar terminator = 0;
+    [data appendBytes:&terminator length:sizeof(terminator)];
+    return data;
+}
+
+- (void)receivedClipboardText:(NSString *)text {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        id<RDPClientDelegate> delegate = self.delegate;
+        if (!self.isStopping && [delegate respondsToSelector:@selector(rdpClient:didReceiveClipboard:)]) {
+            [delegate rdpClient:self didReceiveClipboard:text];
+        }
+    });
 }
 
 #pragma mark FreeRDP thread
@@ -445,7 +620,20 @@ static BOOL Authenticate(freerdp *instance, char **username, char **password, ch
     (void)freerdp_settings_set_string(settings, FreeRDP_ConfigPath, configPath.UTF8String);
     (void)freerdp_settings_set_uint32(settings, FreeRDP_DesktopWidth, _width);
     (void)freerdp_settings_set_uint32(settings, FreeRDP_DesktopHeight, _height);
-    (void)freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, 32);
+    (void)freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, _lowBandwidth ? 16 : 32);
+    if (_lowBandwidth) {
+        (void)freerdp_set_connection_type(settings, CONNECTION_TYPE_BROADBAND_LOW);
+    }
+    if (_desktopScale >= 100 && _desktopScale <= 500) {
+        // Windows takes a device scale of 100, 140 or 180 only.
+        UINT32 device = _desktopScale < 125 ? 100 : (_desktopScale < 175 ? 140 : 180);
+        (void)freerdp_settings_set_uint32(settings, FreeRDP_DesktopScaleFactor, (UINT32)_desktopScale);
+        (void)freerdp_settings_set_uint32(settings, FreeRDP_DeviceScaleFactor, device);
+    }
+    // Here: the sound channel (rdpsnd, iOS backend). On the PC: Windows keeps it.
+    (void)freerdp_settings_set_bool(settings, FreeRDP_AudioPlayback, _playsSoundHere);
+    (void)freerdp_settings_set_bool(settings, FreeRDP_RemoteConsoleAudio, !_playsSoundHere && _playsSoundOnPC);
+    (void)freerdp_settings_set_bool(settings, FreeRDP_RedirectClipboard, _syncsClipboard);
     (void)freerdp_settings_set_uint32(settings, FreeRDP_KeyboardLayout, 0x0409); // US
     (void)freerdp_settings_set_bool(settings, FreeRDP_SoftwareGdi, TRUE);
     (void)freerdp_settings_set_bool(settings, FreeRDP_SupportGraphicsPipeline, FALSE); // No GFX channel in this build.
@@ -472,6 +660,11 @@ static BOOL Authenticate(freerdp *instance, char **username, char **password, ch
         return;
     }
     ((MBContext *)instance->context)->client = (__bridge void *)self;
+    // Channels are built into the library; without this FreeRDP looks for
+    // plugin files (its own client registers it in freerdp_client_context_new).
+    (void)freerdp_register_addin_provider(freerdp_channels_load_static_addin_entry, 0);
+    instance->PreConnect = PreConnect;
+    instance->LoadChannels = freerdp_client_load_channels;
     instance->PostConnect = PostConnect;
     instance->PostDisconnect = PostDisconnect;
     instance->VerifyCertificateEx = VerifyCertificate;
@@ -564,9 +757,13 @@ static BOOL Authenticate(freerdp *instance, char **username, char **password, ch
         case FREERDP_ERROR_CONNECT_ACCOUNT_RESTRICTION:
         case FREERDP_ERROR_CONNECT_LOGON_TYPE_NOT_GRANTED:
             return [self errorWithCode:RDPClientErrorAuthenticationFailed message:@"This account isn't allowed to sign in remotely."];
+        case FREERDP_ERROR_CONNECT_TRANSPORT_FAILED:
+            if (connected) {
+                return [self errorWithCode:RDPClientErrorConnectionLost message:[NSString stringWithFormat:@"The connection to %@ was lost.", _host]];
+            }
+            __attribute__((fallthrough)); // It never connected.
         case FREERDP_ERROR_DNS_NAME_NOT_FOUND:
         case FREERDP_ERROR_CONNECT_FAILED:
-        case FREERDP_ERROR_CONNECT_TRANSPORT_FAILED:
             return [self errorWithCode:RDPClientErrorConnectionFailed message:[NSString stringWithFormat:@"Couldn't reach %@. Check that Remote Desktop is turned on.", _host]];
         default: {
             const char *description = freerdp_get_last_error_string(code);
