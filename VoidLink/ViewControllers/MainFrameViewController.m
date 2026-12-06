@@ -1063,6 +1063,8 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 
 - (void)setUpModeSwitcher {
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(remoteDesktopSettingsRequested:)
+                                                 name:RemoteDesktopSettings.showSettingsNotification object:nil];
     NSArray<NSArray*>* modes = @[@[@"Sunshine", @"sun.max"], @[@"VNC", @"display"], @[@"RDP", @"pc"]];
     NSMutableArray<UITabBarItem*>* items = [NSMutableArray array];
     for (NSUInteger i = 0; i < modes.count; i++) {
@@ -1117,15 +1119,42 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 #endif
 
+#if !TARGET_OS_TV
+// The VNC/RDP settings page; its mode switcher's Sunshine opens the sidebar.
+- (void)showRemoteDesktopSettings:(HostProtocol)mode {
+    __weak MainFrameViewController* weakSelf = self;
+    UIViewController* settings = [RemoteDesktopSettings settingsViewControllerForProtocol:mode showSunshine:^{
+        MainFrameViewController* strongSelf = weakSelf;
+        if (strongSelf && strongSelf.revealViewController.frontViewPosition == FrontViewPositionLeft) {
+            [strongSelf.revealViewController revealToggle:nil];
+        }
+    }];
+    settings.modalPresentationStyle = UIModalPresentationFormSheet;
+    [[self activeViewController] presentViewController:settings animated:YES completion:nil];
+}
+
+// The Sunshine sidebar's mode switcher picked VNC or RDP: close the sidebar
+// and show that page.
+- (void)remoteDesktopSettingsRequested:(NSNotification*)notification {
+    if ([self isStreaming]) return;
+    HostProtocol mode = (HostProtocol)[notification.userInfo[@"protocol"] intValue];
+    if (mode != HostProtocolVNC && mode != HostProtocolRDP) return;
+    if (self.revealViewController.frontViewPosition != FrontViewPositionLeft) {
+        [self.revealViewController revealToggle:nil];
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self showRemoteDesktopSettings:mode];
+    });
+}
+#endif
+
 // Settings shows the current mode's settings: the Sunshine sidebar, or the
 // VNC/RDP page (none of the stream settings apply to those).
 - (void)settingsButtonTapped:(id)sender {
 #if !TARGET_OS_TV
     HostProtocol mode = [self hostMode];
     if (_selectedHost == nil && mode != HostProtocolSunshine && ![self isStreaming]) {
-        UIViewController* settings = [RemoteDesktopSettings settingsViewControllerForProtocol:mode];
-        settings.modalPresentationStyle = UIModalPresentationFormSheet;
-        [[self activeViewController] presentViewController:settings animated:YES completion:nil];
+        [self showRemoteDesktopSettings:mode];
         return;
     }
 #endif
