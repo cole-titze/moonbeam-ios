@@ -3,7 +3,8 @@
 //  Moonbeam
 //
 //  A small RFB (VNC) client: RFC 6143 handshake, None / VNC / Apple Remote
-//  Desktop authentication, and Raw, CopyRect and ZRLE framebuffer updates.
+//  Desktop authentication, VeNCrypt (TLS) encryption, and Raw, CopyRect and
+//  ZRLE framebuffer updates.
 //  The protocol runs on its own thread with blocking socket reads; delegate
 //  callbacks arrive on the main queue.
 //
@@ -46,6 +47,10 @@ protocol VNCClientDelegate: AnyObject {
     func vncClient(_ client: VNCClient, didDisconnectWithError error: Error?)
     /// Text the computer copied (ServerCutText).
     func vncClient(_ client: VNCClient, didReceiveClipboard text: String)
+    /// The server's TLS certificate (VeNCrypt X509 types): decide whether to
+    /// trust it. Call `completion(false)` to cancel.
+    func vncClient(_ client: VNCClient, shouldTrustCertificateWithFingerprint fingerprint: String,
+                   completion: @escaping (Bool) -> Void)
 }
 
 final class VNCClient {
@@ -78,8 +83,12 @@ final class VNCClient {
     /// Input before then would land in the middle of the handshake, and
     /// macOS drops the connection (and may count it as a failed login).
     private var ready = false
-    /// Set while waiting for the user to type a password; disconnect() signals it.
+    /// Set while waiting for the user to answer a prompt; disconnect() signals it.
     private var credentialSemaphore: DispatchSemaphore?
+    /// Set once VeNCrypt has started TLS; all I/O goes through it from then on.
+    private var tls: VNCTLS?
+    /// Whether the session is encrypted (VeNCrypt). Read after didConnect.
+    private(set) var isEncrypted = false
     private var thread: Thread?
     private let sendQueue = DispatchQueue(label: "moonbeam.vnc.send")
 
@@ -163,6 +172,7 @@ final class VNCClient {
             close(socketFD)
             socketFD = -1
         }
+        tls = nil
         socketLock.unlock()
         let reported: Error? = wasCancelled ? nil : failure
         DispatchQueue.main.async { [weak self] in
@@ -234,6 +244,21 @@ final class VNCClient {
         return true
     }
 
+    /// recv(), or a TLS read once VeNCrypt has started.
+    private func receive(_ destination: UnsafeMutableRawPointer, _ count: Int) -> Int {
+        if let tls {
+            return tls.read(into: destination, length: count)
+        }
+        return recv(socketFD, destination, count, 0)
+    }
+
+    private func throwClosed() throws -> Never {
+        socketLock.lock()
+        let wasCancelled = cancelled
+        socketLock.unlock()
+        throw wasCancelled ? VNCError.cancelled : VNCError.connectionFailed(Self.closedReason)
+    }
+
     private func fillBuffer() throws {
         if readStart == readEnd {
             readStart = 0
@@ -248,13 +273,10 @@ final class VNCClient {
             readStart = 0
         }
         let count = readBuffer.withUnsafeMutableBufferPointer { buffer in
-            recv(socketFD, buffer.baseAddress! + readEnd, buffer.count - readEnd, 0)
+            receive(buffer.baseAddress! + readEnd, buffer.count - readEnd)
         }
         if count <= 0 {
-            socketLock.lock()
-            let wasCancelled = cancelled
-            socketLock.unlock()
-            throw wasCancelled ? VNCError.cancelled : VNCError.connectionFailed(Self.closedReason)
+            try throwClosed()
         }
         readEnd += count
     }
@@ -267,12 +289,9 @@ final class VNCClient {
                 // Large reads go straight to the destination.
                 let remaining = count - copied
                 if remaining >= readBuffer.count / 2 {
-                    let n = recv(socketFD, destination + copied, remaining, 0)
+                    let n = receive(destination + copied, remaining)
                     if n <= 0 {
-                        socketLock.lock()
-                        let wasCancelled = cancelled
-                        socketLock.unlock()
-                        throw wasCancelled ? VNCError.cancelled : VNCError.connectionFailed(Self.closedReason)
+                        try throwClosed()
                     }
                     copied += n
                     continue
@@ -325,6 +344,11 @@ final class VNCClient {
 
     /// Sends during the handshake (on the protocol thread).
     private func sendNow(_ bytes: [UInt8]) throws {
+        if let tls {
+            let ok = bytes.withUnsafeBytes { tls.writeBytes($0.baseAddress!, length: bytes.count, timeout: 10) }
+            guard ok else { throw VNCError.connectionFailed(Self.sendFailedReason) }
+            return
+        }
         var sent = 0
         while sent < bytes.count {
             let n = bytes.withUnsafeBytes { buffer in
@@ -346,8 +370,14 @@ final class VNCClient {
             let fd = self.socketFD
             let stop = self.cancelled
             let ready = self.ready
+            let tls = self.tls
             self.socketLock.unlock()
             guard fd >= 0, !stop, ready else { return }
+            if let tls {
+                // A failure shows up as a closed connection in the read loop.
+                _ = bytes.withUnsafeBytes { tls.writeBytes($0.baseAddress!, length: bytes.count, timeout: 10) }
+                return
+            }
             var sent = 0
             while sent < bytes.count {
                 let n = bytes.withUnsafeBytes { buffer in
@@ -393,8 +423,9 @@ final class VNCClient {
             }
             let offered = try readBytes(count)
             NSLog("VNC: server offers security types %@", offered.map(String.init).joined(separator: ","))
-            // Prefer no auth, then a VNC password, then a macOS user login.
-            guard let chosen = [UInt8(1), 2, 30].first(where: offered.contains) else {
+            // Prefer encryption (VeNCrypt), then no auth, then a VNC password,
+            // then a macOS user login.
+            guard let chosen = [UInt8(19), 1, 2, 30].first(where: offered.contains) else {
                 throw VNCError.unsupportedSecurity(offered)
             }
             securityType = chosen
@@ -407,14 +438,10 @@ final class VNCClient {
                 try readSecurityResult(clientMinor: clientMinor)
             }
         case 2:
-            let challenge = try readBytes(16)
-            let credentials = try obtainCredentials(needsUsername: false)
-            guard let response = VNCCrypto.vncAuthResponse(forChallenge: Data(challenge), password: credentials.password) else {
-                throw VNCError.protocolError("couldn't compute the VNC password response")
-            }
-            try sendNow(Array(response))
+            try vncPasswordAuth()
             try readSecurityResult(clientMinor: clientMinor)
-            usedCredentials = credentials
+        case 19:
+            try veNCrypt(clientMinor: clientMinor)
         case 30:
             let generator = try readU16()
             let keyLength = Int(try readU16())
@@ -484,6 +511,101 @@ final class VNCClient {
         }
     }
 
+    /// VNC Authentication: answer the server's 16-byte challenge with the password.
+    private func vncPasswordAuth() throws {
+        let challenge = try readBytes(16)
+        let credentials = try obtainCredentials(needsUsername: false)
+        guard let response = VNCCrypto.vncAuthResponse(forChallenge: Data(challenge), password: credentials.password) else {
+            throw VNCError.protocolError("couldn't compute the VNC password response")
+        }
+        try sendNow(Array(response))
+        usedCredentials = credentials
+    }
+
+    // MARK: - VeNCrypt
+
+    private enum VeNCryptSubtype: UInt32 {
+        case plain = 256
+        case tlsNone = 257, tlsVnc = 258, tlsPlain = 259
+        case x509None = 260, x509Vnc = 261, x509Plain = 262
+
+        var usesCertificate: Bool { rawValue >= 260 }
+    }
+
+    /// VeNCrypt (security type 19): agree on a subtype, start TLS on the
+    /// socket, then log in inside it. The rest of the session stays in TLS.
+    private func veNCrypt(clientMinor: Int) throws {
+        let major = try readU8()
+        let minor = try readU8()
+        guard major == 0, minor >= 2 else {
+            try? sendNow([0, 0])
+            throw VNCError.protocolError("unsupported VeNCrypt version \(major).\(minor)")
+        }
+        try sendNow([0, 2])
+        guard try readU8() == 0 else { throw VNCError.protocolError("the server refused VeNCrypt 0.2") }
+
+        let count = Int(try readU8())
+        guard count > 0 else { throw VNCError.protocolError("the server offers no VeNCrypt types") }
+        var offered: [UInt32] = []
+        for _ in 0..<count {
+            offered.append(try readU32())
+        }
+        NSLog("VNC: server offers VeNCrypt types %@", offered.map(String.init).joined(separator: ","))
+        // A checked certificate first, then anonymous TLS; within each, the
+        // password-only login, then user + password, then none. Never Plain
+        // (256): it sends the password unencrypted.
+        let preference: [VeNCryptSubtype] = [.x509Vnc, .x509Plain, .x509None, .tlsVnc, .tlsPlain, .tlsNone]
+        guard let subtype = preference.first(where: { offered.contains($0.rawValue) }) else {
+            throw VNCError.unsupportedSecurity([19])
+        }
+        try sendNow(be32(subtype.rawValue))
+        // VeNCrypt 0.2 acknowledges the TLS subtypes with 1.
+        guard try readU8() == 1 else { throw VNCError.protocolError("the server refused VeNCrypt type \(subtype.rawValue)") }
+
+        try startTLS(checkCertificate: subtype.usesCertificate)
+
+        switch subtype {
+        case .tlsNone, .x509None:
+            break
+        case .tlsVnc, .x509Vnc:
+            try vncPasswordAuth()
+        case .tlsPlain, .x509Plain:
+            let credentials = try obtainCredentials(needsUsername: true)
+            let user = Array(credentials.username.utf8), password = Array(credentials.password.utf8)
+            try sendNow(be32(UInt32(user.count)) + be32(UInt32(password.count)) + user + password)
+            usedCredentials = credentials
+        case .plain:
+            break
+        }
+        // VeNCrypt servers send a result even for no login, in RFB 3.7 too.
+        try readSecurityResult(clientMinor: clientMinor)
+    }
+
+    private func startTLS(checkCertificate: Bool) throws {
+        // The server waits for our ClientHello, so nothing should be buffered.
+        guard readStart == readEnd else { throw VNCError.protocolError("unexpected data before TLS") }
+        let session = VNCTLS(socket: socketFD, anonymous: !checkCertificate)
+        var reason: NSString?
+        guard session.handshake(withTimeout: 15, error: &reason) else {
+            throw VNCError.connectionFailed(reason as String? ?? "The TLS handshake failed.")
+        }
+        NSLog("VNC: TLS started (%@)", session.sessionDescription)
+        if checkCertificate {
+            guard let fingerprint = session.certificateFingerprint else {
+                throw VNCError.protocolError("the server sent no certificate")
+            }
+            guard try askOnMain({ client, delegate, answer in
+                delegate.vncClient(client, shouldTrustCertificateWithFingerprint: fingerprint) { answer($0) }
+            }) == true else {
+                throw VNCError.cancelled
+            }
+        }
+        socketLock.lock()
+        tls = session
+        isEncrypted = true
+        socketLock.unlock()
+    }
+
     private func readSecurityResult(clientMinor: Int) throws {
         let result = try readU32()
         guard result != 0 else { return }
@@ -496,6 +618,16 @@ final class VNCClient {
             savedCredentials = nil
             return saved
         }
+        let answer = try askOnMain { client, delegate, answer in
+            delegate.vncClient(client, needsCredentialsWithUsername: needsUsername, completion: answer)
+        }
+        guard let answer else { throw VNCError.cancelled }
+        return answer
+    }
+
+    /// Asks the delegate on the main queue and waits for its answer (nil when
+    /// there's no delegate). Throws `.cancelled` if disconnect() comes first.
+    private func askOnMain<T>(_ ask: @escaping (VNCClient, VNCClientDelegate, @escaping (T?) -> Void) -> Void) throws -> T? {
         let semaphore = DispatchSemaphore(value: 0)
         socketLock.lock()
         if cancelled {
@@ -504,14 +636,14 @@ final class VNCClient {
         }
         credentialSemaphore = semaphore
         socketLock.unlock()
-        var answer: VNCCredentials?
+        var answer: T?
         DispatchQueue.main.async { [weak self] in
             guard let self, let delegate = self.delegate else {
                 semaphore.signal()
                 return
             }
-            delegate.vncClient(self, needsCredentialsWithUsername: needsUsername) { credentials in
-                answer = credentials
+            ask(self, delegate) { value in
+                answer = value
                 semaphore.signal()
             }
         }
@@ -520,7 +652,7 @@ final class VNCClient {
         credentialSemaphore = nil
         let wasCancelled = cancelled
         socketLock.unlock()
-        guard !wasCancelled, let answer else { throw VNCError.cancelled }
+        guard !wasCancelled else { throw VNCError.cancelled }
         return answer
     }
 
