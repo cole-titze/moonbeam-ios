@@ -6993,6 +6993,15 @@ private struct SettingsRootView: View {
                 let controlContainerWidth = layout.itemContainerWidth(for: contentWidth)
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
+#if os(iOS)
+                        // These are the Sunshine settings; VNC and RDP have their
+                        // own pages (not while streaming).
+                        if !store.isStreaming {
+                            SunshineSettingsModeHeader()
+                                .padding(.horizontal, 12)
+                                .padding(.bottom, 12)
+                        }
+#endif
                         if store.hasVisibleFavorites {
                             let favorites = store.favoritesSectionDescriptor
                             SettingsSectionShell(

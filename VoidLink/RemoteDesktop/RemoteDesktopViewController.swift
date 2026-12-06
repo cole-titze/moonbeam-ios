@@ -44,6 +44,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     /// Unlock Mac mode: a Sunshine host's Screen Sharing (VNC, port 5900),
     /// with Type Password and Start Stream buttons.
     private let unlockingMac: Bool
+    /// Unlock Mac: a VNC host for the same Mac. Its saved login (and port) is
+    /// used when the Sunshine host has no Mac login of its own.
+    @objc var linkedVNCHost: TemporaryHost?
+    /// The linked VNC host's login, when this connection borrowed it; it stays
+    /// saved under that host only.
+    private var borrowedCredentials: VNCCredentials?
     private var connectStarted = false
 
     private let host: TemporaryHost
@@ -62,6 +68,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     private var cursorHotspot = CGPoint.zero
     private var closing = false
     private var showingKeyboard = false
+    /// The mode's settings (VNC for Unlock Mac), read when the viewer opens.
+    private lazy var settingsProtocol: HostProtocol = host.hostProtocol == .RDP ? .RDP : .VNC
+    private lazy var touchMode = RemoteDesktopSettings.touchMode(for: settingsProtocol)
+    private lazy var reversesScrolling = RemoteDesktopSettings.reversesScrolling(for: settingsProtocol)
+    private var trackpadDragging = false
+    private var trackpadLastLocation = CGPoint.zero
 
     @objc(initWithHost:)
     init(host: TemporaryHost) {
@@ -153,7 +165,14 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     /// (or the passcode) before using it. Without a saved login, the VNC
     /// login prompt asks for it.
     private func connectToMac() {
-        let saved = RemoteDesktopCredentialStore.load(hostUUID: host.uuid)
+        var saved = RemoteDesktopCredentialStore.load(hostUUID: host.uuid)
+        // Only a Mac account login (it has a user name); a password-only VNC
+        // login isn't the Mac's password.
+        if saved == nil, let linked = linkedVNCHost.flatMap({ RemoteDesktopCredentialStore.load(hostUUID: $0.uuid) }),
+           !linked.username.isEmpty {
+            saved = linked
+            borrowedCredentials = linked
+        }
         let context = LAContext()
         guard saved != nil, context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
             startVNC(credentials: saved)
@@ -173,7 +192,8 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     }
 
     private func startVNC(credentials: VNCCredentials?) {
-        let client = VNCClient(host: hostAddress, port: host.remoteDesktopPort, credentials: credentials)
+        let port = unlockingMac ? (linkedVNCHost?.remoteDesktopPort ?? host.remoteDesktopPort) : host.remoteDesktopPort
+        let client = VNCClient(host: hostAddress, port: port, credentials: credentials)
         client.delegate = self
         session = client
         client.connect()
@@ -241,8 +261,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     /// see the lock screen: Moonbeam can't tell whether the Mac is locked, and
     /// otherwise the password would go to whatever app is open.
     @objc private func typeMacPasswordTapped() {
-        guard let client = session as? VNCClient,
-              let password = client.usedCredentials?.password, !password.isEmpty else { return }
+        // A Mac account login has a user name; without one the password is a
+        // VNC-only password, and typing it at the lock screen counts as a
+        // failed login.
+        guard let client = session as? VNCClient, let credentials = client.usedCredentials,
+              !credentials.username.isEmpty, !credentials.password.isEmpty else { return }
+        let password = credentials.password
         // Move the pointer first: the first key press can be eaten waking the display.
         let center = CGPoint(x: framebufferSize.width / 2, y: framebufferSize.height / 2)
         client.sendPointer(x: Int(center.x) + 1, y: Int(center.y), buttons: 0)
@@ -288,6 +312,10 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     private func showConnected(width: Int, height: Int) {
         framebufferSize = CGSize(width: width, height: height)
+        if touchMode == .trackpad {
+            // Trackpad mode moves the pointer from where it is; start it mid-screen.
+            lastPointer = CGPoint(x: width / 2, y: height / 2)
+        }
         spinner.stopAnimating()
         statusLabel.isHidden = true
     }
@@ -354,7 +382,8 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     func vncClient(_ client: VNCClient, didConnectWithName name: String, width: Int, height: Int) {
         showConnected(width: width, height: height)
-        if let credentials = client.usedCredentials {
+        if let credentials = client.usedCredentials,
+           !(credentials.username == borrowedCredentials?.username && credentials.password == borrowedCredentials?.password) {
             RemoteDesktopCredentialStore.save(credentials, hostUUID: host.uuid)
         }
     }
@@ -413,13 +442,15 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         spinner.startAnimating()
         statusLabel.isHidden = false
         rdpCredentials = credentials
-        // A landscape desktop at up to 2x the view size, whatever the device's orientation.
+        // The size from RDP settings, or a landscape desktop at up to 2x the
+        // view size, whatever the device's orientation.
         let size = view.bounds.size
         let scale = min(view.window?.screen.scale ?? 2, 2)
+        let pixels = RemoteDesktopSettings.rdpDesktopSize.pixels
+            ?? (Int(max(size.width, size.height) * scale), Int(min(size.width, size.height) * scale))
         let client = RDPClient(host: hostAddress, port: host.remoteDesktopPort,
                                username: credentials.username, password: credentials.password, domain: "",
-                               width: Int(max(size.width, size.height) * scale),
-                               height: Int(min(size.width, size.height) * scale))
+                               width: pixels.width, height: pixels.height)
         client.delegate = self
         session = client
         client.connect()
@@ -575,23 +606,63 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:)))
         screenView.addGestureRecognizer(hover)
+
+        if touchMode == .trackpad {
+            let hold = UILongPressGestureRecognizer(target: self, action: #selector(handleTrackpadHold(_:)))
+            hold.minimumPressDuration = 0.3
+            screenView.addGestureRecognizer(hold)
+        }
+    }
+
+    /// Trackpad mode moves the pointer by the finger's movement, a bit faster
+    /// than the desktop is drawn so a small screen can cross a big desktop.
+    private func movePointer(by translation: CGPoint, buttons: UInt8) {
+        let rect = desktopRect
+        guard rect.width > 0 else { return }
+        let factor = framebufferSize.width / rect.width * 1.5
+        let x = min(max(lastPointer.x + translation.x * factor, 0), framebufferSize.width - 1)
+        let y = min(max(lastPointer.y + translation.y * factor, 0), framebufferSize.height - 1)
+        sendPointer(at: CGPoint(x: x, y: y), buttons: buttons)
+    }
+
+    @objc private func handleTrackpadHold(_ gesture: UILongPressGestureRecognizer) {
+        let location = gesture.location(in: screenView)
+        switch gesture.state {
+        case .began:
+            trackpadDragging = true
+            trackpadLastLocation = location
+            sendPointer(at: lastPointer, buttons: 1)
+        case .changed:
+            movePointer(by: CGPoint(x: location.x - trackpadLastLocation.x, y: location.y - trackpadLastLocation.y), buttons: 1)
+            trackpadLastLocation = location
+        default:
+            trackpadDragging = false
+            sendPointer(at: lastPointer, buttons: 0)
+        }
     }
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
-        let point = remotePoint(for: gesture.location(in: screenView))
+        let point = touchMode == .trackpad ? lastPointer : remotePoint(for: gesture.location(in: screenView))
         sendPointer(at: point, buttons: 0)
         sendPointer(at: point, buttons: 1)
         sendPointer(at: point, buttons: 0)
     }
 
     @objc private func handleTwoFingerTap(_ gesture: UITapGestureRecognizer) {
-        let point = remotePoint(for: gesture.location(in: screenView))
+        let point = touchMode == .trackpad ? lastPointer : remotePoint(for: gesture.location(in: screenView))
         sendPointer(at: point, buttons: 0)
         sendPointer(at: point, buttons: 4)
         sendPointer(at: point, buttons: 0)
     }
 
     @objc private func handleDrag(_ gesture: UIPanGestureRecognizer) {
+        if touchMode == .trackpad {
+            // Moves the pointer; touch and hold first to drag (handleTrackpadHold).
+            guard !trackpadDragging else { return }
+            movePointer(by: gesture.translation(in: screenView), buttons: 0)
+            gesture.setTranslation(.zero, in: screenView)
+            return
+        }
         let location = gesture.location(in: screenView)
         let point = remotePoint(for: location)
         switch gesture.state {
@@ -612,14 +683,18 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     @objc private func handleScroll(_ gesture: UIPanGestureRecognizer) {
         if gesture.state == .began {
             scrollRemainder = 0
-            lastPointer = remotePoint(for: gesture.location(in: screenView))
+            if touchMode == .direct {
+                lastPointer = remotePoint(for: gesture.location(in: screenView))
+            }
         }
         scrollRemainder += gesture.translation(in: screenView).y
         gesture.setTranslation(.zero, in: screenView)
         let step: CGFloat = 24
         while abs(scrollRemainder) >= step {
-            // Natural scrolling: fingers up scrolls the content up (wheel down).
-            let button: UInt8 = scrollRemainder < 0 ? 16 : 8
+            // Natural scrolling: fingers up scrolls the content up (wheel down),
+            // unless the mode's settings reverse it.
+            let fingersUp = scrollRemainder < 0
+            let button: UInt8 = fingersUp != reversesScrolling ? 16 : 8
             sendPointer(at: lastPointer, buttons: button)
             sendPointer(at: lastPointer, buttons: 0)
             scrollRemainder += scrollRemainder < 0 ? step : -step

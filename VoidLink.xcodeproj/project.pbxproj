@@ -338,6 +338,7 @@
 		A7D0C0DE0000000000000005 /* VNCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000004 /* VNCClient.swift */; };
 		A7D0C0DE0000000000000007 /* RemoteDesktopViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000006 /* RemoteDesktopViewController.swift */; };
 		A7D0C0DE0000000000000009 /* RemoteDesktopCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */; };
+		A7D0C0DE0000000000000017 /* RemoteDesktopSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000016 /* RemoteDesktopSettings.swift */; };
 		A7D0C0DE000000000000000C /* RDPClient.m in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE000000000000000B /* RDPClient.m */; };
 		A7D0C0DE000000000000000E /* RemoteDesktopInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE000000000000000D /* RemoteDesktopInput.swift */; };
 /* End PBXBuildFile section */
@@ -681,6 +682,7 @@
 		A7D0C0DE000000000000000B /* RDPClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDPClient.m; sourceTree = "<group>"; };
 		A7D0C0DE000000000000000D /* RemoteDesktopInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopInput.swift; sourceTree = "<group>"; };
 		A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopCredentialStore.swift; sourceTree = "<group>"; };
+		A7D0C0DE0000000000000016 /* RemoteDesktopSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopSettings.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -1307,6 +1309,7 @@
 				A7D0C0DE0000000000000004 /* VNCClient.swift */,
 				A7D0C0DE0000000000000006 /* RemoteDesktopViewController.swift */,
 				A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */,
+				A7D0C0DE0000000000000016 /* RemoteDesktopSettings.swift */,
 				A7D0C0DE000000000000000D /* RemoteDesktopInput.swift */,
 				A7D0C0DE000000000000000A /* RDPClient.h */,
 				A7D0C0DE000000000000000B /* RDPClient.m */,
@@ -1681,6 +1684,7 @@
 				A7D0C0DE0000000000000005 /* VNCClient.swift in Sources */,
 				A7D0C0DE0000000000000007 /* RemoteDesktopViewController.swift in Sources */,
 				A7D0C0DE0000000000000009 /* RemoteDesktopCredentialStore.swift in Sources */,
+				A7D0C0DE0000000000000017 /* RemoteDesktopSettings.swift in Sources */,
 				A7D0C0DE000000000000000C /* RDPClient.m in Sources */,
 				A7D0C0DE000000000000000E /* RemoteDesktopInput.swift in Sources */,
 				A5E771022FFF100100000002 /* SettingsSwiftUI.swift in Sources */,
