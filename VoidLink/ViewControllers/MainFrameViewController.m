@@ -286,7 +286,7 @@ static NSMutableSet* hostList;
 
 #if !TARGET_OS_TV
     // The mode tab bar belongs to the Hosts screen, not a host's apps.
-    _modeTabBar.hidden = _selectedHost != nil;
+    _modeTabBar.hidden = _enteredAppView;
 #endif
     if (_selectedHost != nil) {
         self.title = _selectedHost.name;
@@ -624,8 +624,10 @@ static NSMutableSet* hostList;
     // Stop checking the host while the session is open.
     [_discMan pauseDiscoveryForHost:host];
     DiscoveryManager* discoveryManager = _discMan;
+    __weak typeof(self) weakSelf = self;
     remoteDesktopViewController.onClose = ^{
         [discoveryManager resumeDiscoveryForHost:host];
+        [weakSelf deselectHostAfterSession:host];
     };
     [[self activeViewController] presentViewController:remoteDesktopViewController animated:YES completion:nil];
 #else
@@ -662,12 +664,24 @@ static NSMutableSet* hostList;
     return nil;
 }
 
+// A VNC/RDP or Unlock Mac session opened from the Hosts screen closed: the
+// host is no longer selected (it would hide the mode tabs and keep the host's
+// name as the title).
+- (void)deselectHostAfterSession:(TemporaryHost *)host {
+    if (_enteredAppView || [self isStreaming] || _macUnlockStreaming || _selectedHost != host) return;
+    _selectedHost = nil;
+    [self updateTitle];
+}
+
 - (void)unlockMacForHost:(TemporaryHost *)host {
     if (self.revealViewController.isStreaming) return;
     _selectedHost = host;
     RemoteDesktopViewController* unlockViewController = [[RemoteDesktopViewController alloc] initForUnlockingMac:host];
     unlockViewController.linkedVNCHost = [self vncHostForMac:host];
     __weak typeof(self) weakSelf = self;
+    unlockViewController.onClose = ^{
+        [weakSelf deselectHostAfterSession:host];
+    };
     unlockViewController.onStartStream = ^{
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) {
@@ -1133,7 +1147,7 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 
 - (void)cycleHostModeForward:(BOOL)forward {
-    if (_selectedHost != nil) return;
+    if (_enteredAppView) return;
     NSInteger count = _modeTabBar.items.count;
     [self setHostMode:(HostProtocol)(([self hostMode] + (forward ? 1 : count - 1)) % count)];
 }
@@ -1162,7 +1176,7 @@ static NSString* const HostModeKey = @"MBHostMode";
 // The settings sidebar's mode switcher picked a mode (the sidebar shows that
 // mode's settings).
 - (void)hostModeRequested:(NSNotification*)notification {
-    if ([self isStreaming] || _selectedHost != nil) return;
+    if ([self isStreaming] || _enteredAppView) return;
     NSInteger mode = [notification.userInfo[@"protocol"] integerValue];
     if (mode < HostProtocolSunshine || mode > HostProtocolRDP) return;
     [self setHostMode:(HostProtocol)mode];
