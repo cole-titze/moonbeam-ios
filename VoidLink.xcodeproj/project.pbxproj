@@ -335,6 +335,7 @@
 		D33F11000000000000000009 /* ContentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33F11000000000000000007 /* ContentProvider.swift */; };
 		D33F11000000000000000011 /* VoidLinkTopShelf.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D33F11000000000000000008 /* VoidLinkTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A7D0C0DE0000000000000003 /* VNCCrypto.m in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000002 /* VNCCrypto.m */; };
+		B11600000000000000000002 /* VNCTLS.m in Sources */ = {isa = PBXBuildFile; fileRef = B11600000000000000000001 /* VNCTLS.m */; };
 		A7D0C0DE0000000000000005 /* VNCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000004 /* VNCClient.swift */; };
 		A7D0C0DE0000000000000007 /* RemoteDesktopViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000006 /* RemoteDesktopViewController.swift */; };
 		A7D0C0DE0000000000000009 /* RemoteDesktopCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */; };
@@ -676,6 +677,8 @@
 		D33F11000000000000000008 /* VoidLinkTopShelf.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = VoidLinkTopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A7D0C0DE0000000000000000 /* VNCCrypto.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VNCCrypto.h; sourceTree = "<group>"; };
 		A7D0C0DE0000000000000002 /* VNCCrypto.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = VNCCrypto.m; sourceTree = "<group>"; };
+		B11600000000000000000000 /* VNCTLS.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VNCTLS.h; sourceTree = "<group>"; };
+		B11600000000000000000001 /* VNCTLS.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = VNCTLS.m; sourceTree = "<group>"; };
 		A7D0C0DE0000000000000004 /* VNCClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCClient.swift; sourceTree = "<group>"; };
 		A7D0C0DE0000000000000006 /* RemoteDesktopViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopViewController.swift; sourceTree = "<group>"; };
 		A7D0C0DE000000000000000A /* RDPClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDPClient.h; sourceTree = "<group>"; };
@@ -1306,6 +1309,8 @@
 			children = (
 				A7D0C0DE0000000000000000 /* VNCCrypto.h */,
 				A7D0C0DE0000000000000002 /* VNCCrypto.m */,
+				B11600000000000000000000 /* VNCTLS.h */,
+				B11600000000000000000001 /* VNCTLS.m */,
 				A7D0C0DE0000000000000004 /* VNCClient.swift */,
 				A7D0C0DE0000000000000006 /* RemoteDesktopViewController.swift */,
 				A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */,
@@ -1681,6 +1686,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A7D0C0DE0000000000000003 /* VNCCrypto.m in Sources */,
+				B11600000000000000000002 /* VNCTLS.m in Sources */,
 				A7D0C0DE0000000000000005 /* VNCClient.swift in Sources */,
 				A7D0C0DE0000000000000007 /* RemoteDesktopViewController.swift in Sources */,
 				A7D0C0DE0000000000000009 /* RemoteDesktopCredentialStore.swift in Sources */,
