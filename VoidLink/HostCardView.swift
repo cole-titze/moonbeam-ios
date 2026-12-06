@@ -201,10 +201,7 @@ class HostCardView: UIView {
             return
         }
         guard host?.pairState == pairStatePaired, host?.state == .online, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.appButtonTapped(for: host)
@@ -218,10 +215,7 @@ class HostCardView: UIView {
         // ping, which many hosts (e.g. Windows) don't answer.
         let canLaunch = host?.isSunshineHost == false || (host?.pairState == pairStatePaired && host?.state == .online)
         guard canLaunch, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.launchButtonTapped(for: host)
@@ -232,10 +226,7 @@ class HostCardView: UIView {
 
     @objc func wakeupButtonTapped() {
         guard host?.state != .online, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.wakeupButtonTapped(for: host)
@@ -246,10 +237,7 @@ class HostCardView: UIView {
 
     @objc func pairButtonTapped() {
         guard !pairButton.isHidden, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.pairButtonTapped(for: host)
@@ -258,7 +246,64 @@ class HostCardView: UIView {
         }
     }
 
+#if os(iOS)
+    /// Darkens a card button while it's held down.
+    private func addPressFeedback(_ button: UIButton) {
+        button.addTarget(self, action: #selector(pressFeedbackDown(_:)), for: [.touchDown, .touchDragEnter])
+        button.addTarget(self, action: #selector(pressFeedbackUp(_:)),
+                         for: [.touchUpInside, .touchUpOutside, .touchDragExit, .touchCancel])
+    }
+
+    private static let pressDimLayerName = "pressDim"
+
+    @objc private func pressFeedbackDown(_ button: UIButton) {
+        let dim = button.layer.sublayers?.first { $0.name == Self.pressDimLayerName } ?? {
+            let layer = CALayer()
+            layer.name = Self.pressDimLayerName
+            layer.backgroundColor = UIColor.black.cgColor
+            layer.opacity = 0
+            button.layer.addSublayer(layer)
+            return layer
+        }()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dim.frame = button.bounds
+        dim.cornerRadius = button.layer.cornerRadius
+        if #available(iOS 13.0, *) { dim.cornerCurve = button.layer.cornerCurve }
+        CATransaction.commit()
+        setPressDim(dim, opacity: 0.18, duration: 0.08)
+    }
+
+    @objc private func pressFeedbackUp(_ button: UIButton) {
+        guard let dim = button.layer.sublayers?.first(where: { $0.name == Self.pressDimLayerName }) else { return }
+        setPressDim(dim, opacity: 0, duration: 0.2)
+    }
+
+    private func setPressDim(_ layer: CALayer, opacity: Float, duration: CFTimeInterval) {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = layer.presentation()?.opacity ?? layer.opacity
+        animation.toValue = opacity
+        animation.duration = duration
+        layer.opacity = opacity
+        layer.add(animation, forKey: "opacity")
+    }
+#endif
+
+    /// The release of the long press that opened the card's menu can arrive
+    /// as a button tap; skip only that one. Clear the flag once the long press
+    /// is over, or the next real tap (e.g. Launch after Set OS) was swallowed.
+    private func consumeLongPressRelease() -> Bool {
+        guard longPressFired else { return false }
+        longPressFired = false
+        return true
+    }
+
     @objc func hostCardLongPressed(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+            // Any tap from this release is delivered before this runs.
+            DispatchQueue.main.async { [weak self] in self?.longPressFired = false }
+            return
+        }
         guard gesture.state == .began, let host else { return }
         longPressFired = true
         if let delegate {
@@ -573,6 +618,9 @@ class HostCardView: UIView {
             separatorLine.heightAnchor.constraint(equalToConstant: 1 / PublicUtils.screen(for: self).scale),
         ])
 
+#if os(iOS)
+        [appButton, launchButton, pairButton, wakeupButton].forEach(addPressFeedback)
+#endif
         transparentButton = UIButton(type: .custom)
         transparentButton.translatesAutoresizingMaskIntoConstraints = false
         transparentButton.backgroundColor = .clear
