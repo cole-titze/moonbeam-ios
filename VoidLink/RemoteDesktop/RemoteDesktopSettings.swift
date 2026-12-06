@@ -49,6 +49,37 @@ import UIKit
         DesktopSize(rawValue: UserDefaults.standard.integer(forKey: key("desktopSize", .RDP))) ?? .fitScreen
     }
 
+    /// Trackpad mode: how far the pointer moves for the finger's movement,
+    /// relative to the desktop as drawn.
+    static let pointerSpeedRange: ClosedRange<Double> = 0.5...4
+    static let defaultPointerSpeed = 1.5
+
+    static func pointerSpeed(for hostProtocol: HostProtocol) -> Double {
+        let speedKey = key("pointerSpeed", hostProtocol)
+        guard UserDefaults.standard.object(forKey: speedKey) != nil else { return defaultPointerSpeed }
+        let saved = UserDefaults.standard.double(forKey: speedKey)
+        return min(max(saved, pointerSpeedRange.lowerBound), pointerSpeedRange.upperBound)
+    }
+
+    /// Saves the speed and tells the sidebar, which can be open in another
+    /// window while the viewer changes it.
+    static func setPointerSpeed(_ speed: Double, for hostProtocol: HostProtocol) {
+        UserDefaults.standard.set(speed, forKey: key("pointerSpeed", hostProtocol))
+        NotificationCenter.default.post(name: pointerSpeedDidChangeNotification, object: nil,
+                                        userInfo: ["protocol": Int(hostProtocol.rawValue), "speed": speed])
+    }
+
+    /// Steps of 0.1, so the label doesn't flicker between values.
+    static func roundedPointerSpeed(_ speed: Double) -> Double {
+        (min(max(speed, pointerSpeedRange.lowerBound), pointerSpeedRange.upperBound) * 10).rounded() / 10
+    }
+
+    static func pointerSpeedText(_ speed: Double) -> String {
+        String(format: "%.1f×", speed)
+    }
+
+    static let pointerSpeedDidChangeNotification = Notification.Name("MBRemoteDesktopPointerSpeedDidChange")
+
     /// Posted by the settings sidebar's Mode row; `userInfo` "protocol" is
     /// the HostProtocol raw value. The Hosts screen switches to that mode.
     @objc static let hostModeRequestedNotification = Notification.Name("MBHostModeRequested")
