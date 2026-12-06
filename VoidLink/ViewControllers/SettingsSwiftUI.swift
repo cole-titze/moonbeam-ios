@@ -2244,9 +2244,10 @@ final class SettingsSession: NSObject, ObservableObject {
                 forName: hostModeDidChangeNotification,
                 object: nil,
                 queue: .main
-            ) { [weak self] _ in
+            ) { [weak self] notification in
                 guard let self else { return }
-                self.itemRegistry.hostMode.value = UserDefaults.standard.integer(forKey: hostModeDefaultsKey)
+                self.itemRegistry.hostMode.value = (notification.userInfo?["protocol"] as? Int)
+                    ?? UserDefaults.standard.integer(forKey: hostModeDefaultsKey)
                 self.hostModeVisibilityChanged()
             }
         ]
@@ -6336,8 +6337,8 @@ final class SettingsSession: NSObject, ObservableObject {
         presentingController?.present(alert, animated: true)
     }
 
-    private var allSettingsNavigationIDs: [String] {
-        settingsCatalog.flatMap { descriptor -> [String] in
+    private func catalogNavigationIDs(_ sections: [SettingsSectionDescriptor]) -> [String] {
+        sections.flatMap { descriptor -> [String] in
             guard hasVisibleItems(descriptor) else { return [] }
             var ids = ["sectionHeader-\(descriptor.id.rawValue)"]
             guard isSectionExpanded(descriptor.id.rawValue),
@@ -6370,19 +6371,37 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     private var visibleNavigationIDs: [String] {
-        favoritesNavigationIDs + allSettingsNavigationIDs
+        catalogNavigationIDs(settingsCatalogSections(leading: true)) + favoritesNavigationIDs
+            + catalogNavigationIDs(settingsCatalogSections(leading: false))
+    }
+
+    /// Sections drawn above Favorites (Mode) or below them (the rest).
+    func settingsCatalogSections(leading: Bool) -> [SettingsSectionDescriptor] {
+        settingsCatalog.filter { ($0.id == .hostMode) == leading }
+    }
+
+    private var allSettingsNavigationIDs: [String] {
+        catalogNavigationIDs(settingsCatalogSections(leading: true)) + catalogNavigationIDs(settingsCatalogSections(leading: false))
     }
 
     private var sectionHeaderNavigationIDs: [String] {
+        settingsCatalogSections(leading: true).compactMap { descriptor in
+            hasVisibleItems(descriptor) ? "sectionHeader-\(descriptor.id.rawValue)" : nil
+        } +
         (hasVisibleFavorites ? [favoritesSectionHeaderNavigationID] : []) +
-            settingsCatalog.compactMap { descriptor in
+            settingsCatalogSections(leading: false).compactMap { descriptor in
                 hasVisibleItems(descriptor) ? "sectionHeader-\(descriptor.id.rawValue)" : nil
             }
     }
 
     private var completeNavigationOrderForHighlightRestoration: [String] {
+        restorationNavigationIDs(settingsCatalogSections(leading: true)) +
         [favoritesSectionHeaderNavigationID] + favoriteSettingIDs.map(favoriteRowNavigationID) +
-        settingsCatalog.flatMap { descriptor -> [String] in
+        restorationNavigationIDs(settingsCatalogSections(leading: false))
+    }
+
+    private func restorationNavigationIDs(_ sections: [SettingsSectionDescriptor]) -> [String] {
+        sections.flatMap { descriptor -> [String] in
             guard hasVisibleItems(descriptor) else { return [] }
             var ids = ["sectionHeader-\(descriptor.id.rawValue)"]
             if descriptor.itemsParticipateInControllerNavigation {
@@ -7153,6 +7172,31 @@ private enum SettingsItemDecorationMetrics {
 @available(iOS 14.0, tvOS 14.0, *)
 private struct SettingsRootView: View {
     @ObservedObject var store: SettingsSession
+
+    @ViewBuilder
+    private func catalogSection(_ descriptor: SettingsSectionDescriptor, controlContainerWidth: CGFloat) -> some View {
+        if store.hasVisibleItems(descriptor) {
+            SettingsSectionShell(
+                descriptor: descriptor,
+                store: store,
+                isExpanded: store.isSectionExpanded(descriptor.id.rawValue),
+                navigationState: store.navigationState,
+                showsNavigationHighlight: store.showsNavigationHighlight,
+                registersNavigationAnchors: store.registersNavigationAnchors,
+                themeRevision: store.themeRevision,
+                interactionState: store.sectionInteractionState(for: descriptor.id.rawValue),
+                toggle: { store.toggleSection(identifier: descriptor.id.rawValue) }
+            ) {
+                SettingsCatalogSectionItemsView(
+                    items: descriptor.items,
+                    store: store,
+                    controlContainerWidth: controlContainerWidth,
+                    participatesInControllerNavigation: descriptor.itemsParticipateInControllerNavigation
+                )
+            }
+        }
+    }
+
     var body: some View {
         GeometryReader { viewport in
             ScrollViewReader { scrollProxy in
@@ -7163,6 +7207,10 @@ private struct SettingsRootView: View {
                 let controlContainerWidth = layout.itemContainerWidth(for: contentWidth)
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
+                        // Mode (iOS) sits above Favorites.
+                        ForEach(store.settingsCatalogSections(leading: true)) { descriptor in
+                            catalogSection(descriptor, controlContainerWidth: controlContainerWidth)
+                        }
                         if store.hasVisibleFavorites {
                             let favorites = store.favoritesSectionDescriptor
                             SettingsSectionShell(
@@ -7182,28 +7230,9 @@ private struct SettingsRootView: View {
                                 )
                             }
                         }
-                        ForEach(store.settingsCatalog) { descriptor in
-                                if store.hasVisibleItems(descriptor) {
-                                    SettingsSectionShell(
-                                        descriptor: descriptor,
-                                        store: store,
-                                        isExpanded: store.isSectionExpanded(descriptor.id.rawValue),
-                                        navigationState: store.navigationState,
-                                        showsNavigationHighlight: store.showsNavigationHighlight,
-                                        registersNavigationAnchors: store.registersNavigationAnchors,
-                                        themeRevision: store.themeRevision,
-                                        interactionState: store.sectionInteractionState(for: descriptor.id.rawValue),
-                                        toggle: { store.toggleSection(identifier: descriptor.id.rawValue) }
-                                    ) {
-                                        SettingsCatalogSectionItemsView(
-                                            items: descriptor.items,
-                                            store: store,
-                                            controlContainerWidth: controlContainerWidth,
-                                            participatesInControllerNavigation: descriptor.itemsParticipateInControllerNavigation
-                                        )
-                                    }
-                                }
-                            }
+                        ForEach(store.settingsCatalogSections(leading: false)) { descriptor in
+                            catalogSection(descriptor, controlContainerWidth: controlContainerWidth)
+                        }
                     }
                     // A vertical SwiftUI ScrollView still adopts an oversized
                     // child's intrinsic width. Pin the catalog to the viewport so
@@ -8749,3 +8778,4 @@ extension SettingsSession {
         itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
     }
 }
+
