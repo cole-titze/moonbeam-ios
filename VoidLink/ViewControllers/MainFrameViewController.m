@@ -1128,6 +1128,7 @@ static NSString* const HostModeKey = @"MBHostMode";
 
 - (void)setHostMode:(HostProtocol)mode {
     [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:HostModeKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName:RemoteDesktopSettings.hostModeDidChangeNotification object:nil];
     _modeTabBar.selectedItem = _modeTabBar.items[mode];
     NSString* message;
     switch (mode) {
