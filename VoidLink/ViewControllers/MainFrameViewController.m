@@ -1109,6 +1109,11 @@ static NSString* const HostModeKey = @"MBHostMode";
 // new host grid: the bar and observer are made once, the grid set up each time.
 - (void)setUpModeSwitcher {
     if (_modeTabBar) {
+        // viewWillAppear removes every subview (e.g. after a VNC/RDP session
+        // closes): put the bar back.
+        if (_modeTabBar.superview != self.view) {
+            [self addModeTabBarToView];
+        }
         [self.view bringSubviewToFront:_modeTabBar];
         self.hostCollectionVC.overlayBottomInset = 100;
         [self setHostMode:[self hostMode]];
@@ -1125,15 +1130,20 @@ static NSString* const HostModeKey = @"MBHostMode";
     _modeTabBar.items = items;
     _modeTabBar.delegate = self;
     _modeTabBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addModeTabBarToView];
+    // Let the last row of hosts scroll clear of the bar.
+    self.hostCollectionVC.overlayBottomInset = 100;
+    [self setHostMode:[self hostMode]];
+}
+
+- (void)addModeTabBarToView {
     [self.view addSubview:_modeTabBar];
     [NSLayoutConstraint activateConstraints:@[
         [_modeTabBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         (_modeTabBarTrailing = [_modeTabBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]),
         [_modeTabBar.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
     ]];
-    // Let the last row of hosts scroll clear of the bar.
-    self.hostCollectionVC.overlayBottomInset = 100;
-    [self setHostMode:[self hostMode]];
+    [self fitModeTabBarForSidebarPosition:self.revealViewController.frontViewPosition];
 }
 
 // The open sidebar pushes the Hosts screen right, partly off screen; keep the
