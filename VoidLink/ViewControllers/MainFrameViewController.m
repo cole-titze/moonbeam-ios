@@ -641,10 +641,31 @@ static NSMutableSet* hostList;
 // Unlock Mac: opens the Mac's Screen Sharing (VNC) for a Sunshine host so the
 // user can unlock it, then streams with Sunshine while that connection stays
 // open (macOS locks again when it closes).
+// A VNC host for the same Mac as a Sunshine host: one whose address is one of
+// the Sunshine host's addresses or its name.
+- (TemporaryHost*)vncHostForMac:(TemporaryHost*)sunshineHost {
+    NSMutableSet<NSString*>* names = [NSMutableSet set];
+    for (NSString* name in @[sunshineHost.name ?: @"", sunshineHost.address ?: @"", sunshineHost.activeAddress ?: @"",
+                             sunshineHost.localAddress ?: @"", sunshineHost.externalAddress ?: @""]) {
+        if (name.length > 0) [names addObject:name.lowercaseString];
+    }
+    @synchronized(hostList) {
+        for (TemporaryHost* candidate in hostList) {
+            if (candidate.hostProtocol != HostProtocolVNC) continue;
+            if ((candidate.address && [names containsObject:candidate.address.lowercaseString])
+                || (candidate.activeAddress && [names containsObject:candidate.activeAddress.lowercaseString])) {
+                return candidate;
+            }
+        }
+    }
+    return nil;
+}
+
 - (void)unlockMacForHost:(TemporaryHost *)host {
     if (self.revealViewController.isStreaming) return;
     _selectedHost = host;
     RemoteDesktopViewController* unlockViewController = [[RemoteDesktopViewController alloc] initForUnlockingMac:host];
+    unlockViewController.linkedVNCHost = [self vncHostForMac:host];
     __weak typeof(self) weakSelf = self;
     unlockViewController.onStartStream = ^{
         typeof(self) strongSelf = weakSelf;

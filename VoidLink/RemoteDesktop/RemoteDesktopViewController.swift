@@ -44,6 +44,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     /// Unlock Mac mode: a Sunshine host's Screen Sharing (VNC, port 5900),
     /// with Type Password and Start Stream buttons.
     private let unlockingMac: Bool
+    /// Unlock Mac: a VNC host for the same Mac. Its saved login (and port) is
+    /// used when the Sunshine host has no Mac login of its own.
+    @objc var linkedVNCHost: TemporaryHost?
+    /// The linked VNC host's login, when this connection borrowed it; it stays
+    /// saved under that host only.
+    private var borrowedCredentials: VNCCredentials?
     private var connectStarted = false
 
     private let host: TemporaryHost
@@ -159,7 +165,11 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     /// (or the passcode) before using it. Without a saved login, the VNC
     /// login prompt asks for it.
     private func connectToMac() {
-        let saved = RemoteDesktopCredentialStore.load(hostUUID: host.uuid)
+        var saved = RemoteDesktopCredentialStore.load(hostUUID: host.uuid)
+        if saved == nil, let linked = linkedVNCHost.flatMap({ RemoteDesktopCredentialStore.load(hostUUID: $0.uuid) }) {
+            saved = linked
+            borrowedCredentials = linked
+        }
         let context = LAContext()
         guard saved != nil, context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
             startVNC(credentials: saved)
@@ -179,7 +189,8 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     }
 
     private func startVNC(credentials: VNCCredentials?) {
-        let client = VNCClient(host: hostAddress, port: host.remoteDesktopPort, credentials: credentials)
+        let port = unlockingMac ? (linkedVNCHost?.remoteDesktopPort ?? host.remoteDesktopPort) : host.remoteDesktopPort
+        let client = VNCClient(host: hostAddress, port: port, credentials: credentials)
         client.delegate = self
         session = client
         client.connect()
@@ -364,7 +375,8 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     func vncClient(_ client: VNCClient, didConnectWithName name: String, width: Int, height: Int) {
         showConnected(width: width, height: height)
-        if let credentials = client.usedCredentials {
+        if let credentials = client.usedCredentials,
+           !(credentials.username == borrowedCredentials?.username && credentials.password == borrowedCredentials?.password) {
             RemoteDesktopCredentialStore.save(credentials, hostUUID: host.uuid)
         }
     }
