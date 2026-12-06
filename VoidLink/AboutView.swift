@@ -72,12 +72,15 @@ public struct AboutView: View {
             }
             
             // 说明文字
-            Text("Based on VoidLink and Moonlight\nBuilt for stock Sunshine")
+            Text("Based on VoidLink and Moonlight\nBuilt for base Sunshine")
                 .multilineTextAlignment(.center)
                 .font(Font.caption.italic())
                 .lineLimit(nil)
                 .frame(maxWidth:PublicUtils.isTVOS ? 760 : 570) // ✅ 避免 Text 被拉得太宽无法换行
                 .paddingWhenNotTVOS()
+
+            Button(LocalizationHelper.localizedString(forKey: "Licenses"), action: showLicenses)
+                .font(.footnote)
 
             if !PublicUtils.isTVOS {
                 if #available(iOS 14.0, *) {
@@ -89,6 +92,18 @@ public struct AboutView: View {
             }
         }
         .padding()
+    }
+
+    private func showLicenses() {
+        let licensesVC = UIHostingController(rootView: LicensesView(onDone: { [weak aboutVC] in
+            aboutVC?.dismiss(animated: true)
+        }))
+        #if os(tvOS)
+        licensesVC.modalPresentationStyle = .fullScreen
+        #else
+        licensesVC.modalPresentationStyle = .formSheet
+        #endif
+        aboutVC.present(licensesVC, animated: true)
     }
 
     @available(iOS 14.0, *)

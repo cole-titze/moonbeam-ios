@@ -43,7 +43,11 @@
 #include <Limelight.h>
 
 
-@interface MainFrameViewController() <AppCallback, HostCardActionDelegate, AppViewUpdateLoopDelegate, ControllerNavigatorRadialMenuDelegate, ControllerUtilDelegate>
+@interface MainFrameViewController() <AppCallback, HostCardActionDelegate, AppViewUpdateLoopDelegate, ControllerNavigatorRadialMenuDelegate, ControllerUtilDelegate
+#if !TARGET_OS_TV
+, UITabBarDelegate
+#endif
+>
 #if TARGET_OS_TV
 @property (weak, nonatomic) ProfileSelectorViewController* gameProfileSelectorVC;
 #else
@@ -71,6 +75,10 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
 @implementation MainFrameViewController {
     UILabel* waterMark;
     UIBarButtonItem* _addHostButton;
+#if !TARGET_OS_TV
+    UITabBar* _modeTabBar;
+    NSLayoutConstraint* _modeTabBarTrailing;
+#endif
     UIBarButtonItem* _helpButton;
 #if !TARGET_OS_TV
 #endif
@@ -114,6 +122,9 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
     BOOL _openingDeeplinkHost;
     id _controllerDisconnectObserver;
     UIView* _debugGamepadOverlay;
+    // Unlock Mac: a stream started after unlocking; when it ends, the VNC
+    // connection kept open for it is dropped and the Mac locks again.
+    BOOL _macUnlockStreaming;
 
 }
 static NSMutableSet* hostList;
@@ -161,6 +172,9 @@ static NSMutableSet* hostList;
 
 - (void)prepareDeeplinkHostView {
     [self closeSettingViewAnimated:NO];
+#if !TARGET_OS_TV
+    [self setHostMode:HostProtocolSunshine]; // deeplinks open Sunshine hosts
+#endif
     [self switchToHostView];
     [_discMan startDiscovery];
     [self.hostCollectionVC reportOnlineHostsForDeeplink];
@@ -270,6 +284,10 @@ static NSMutableSet* hostList;
     }
 #endif
 
+#if !TARGET_OS_TV
+    // The mode tab bar belongs to the Hosts screen, not a host's apps.
+    _modeTabBar.hidden = _enteredAppView;
+#endif
     if (_selectedHost != nil) {
         self.title = _selectedHost.name;
     }
@@ -571,15 +589,121 @@ static NSMutableSet* hostList;
 - (void)launchButtonTappedForHost:(TemporaryHost *)host {
     if(self.revealViewController.isStreaming) return;
     _selectedHost = host;
+    if (!host.isSunshineHost) {
+        [self connectToRemoteDesktopHost:host];
+        return;
+    }
+#if !TARGET_OS_TV
+    // A Mac may be on its lock screen, which Sunshine can't get past: go
+    // through Unlock Mac, which streams from there.
+    if (host.hostOS == HostOSMac && host.state == StateOnline && host.pairState == PairStatePaired) {
+        [self unlockMacForHost:host];
+        return;
+    }
+#endif
+    [self launchSunshineStreamForHost:host];
+}
+
+// Streams the host's first app (Launch on a Sunshine host card).
+- (void)launchSunshineStreamForHost:(TemporaryHost *)host {
     if (host.state == StateOnline && host.pairState == PairStatePaired && host.appList.count > 0) {
         [self closeSettingViewAnimated:NO];
-        // [self switchToAppView];
-        [self updateAppsForHost:_selectedHost];
-        [self prepareToStreamApp:self.sortedAppList.firstObject];
+        // Unlock Mac calls this after its screen closes, and the Hosts screen
+        // clears the selected host when it reappears: select it again, or
+        // there's no app to stream (and no address to connect to).
+        _selectedHost = host;
+        [self updateAppsForHost:host];
+        TemporaryApp* app = self.sortedAppList.firstObject;
+        if (app == nil) return;
+        [self prepareToStreamApp:app];
         [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
         return;
     }
 }
+
+// Opens a VNC or RDP session (iPhone/iPad). Apple TV doesn't have remote
+// desktop sessions yet, so there it only tells the user.
+- (void)connectToRemoteDesktopHost:(TemporaryHost *)host {
+#if !TARGET_OS_TV
+    RemoteDesktopViewController* remoteDesktopViewController = [[RemoteDesktopViewController alloc] initWithHost:host];
+    // Stop checking the host while the session is open.
+    [_discMan pauseDiscoveryForHost:host];
+    DiscoveryManager* discoveryManager = _discMan;
+    __weak typeof(self) weakSelf = self;
+    remoteDesktopViewController.onClose = ^{
+        [discoveryManager resumeDiscoveryForHost:host];
+        [weakSelf deselectHostAfterSession:host];
+    };
+    [[self activeViewController] presentViewController:remoteDesktopViewController animated:YES completion:nil];
+#else
+    NSString* protocolName = host.hostProtocol == HostProtocolRDP ? @"RDP" : @"VNC";
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:host.name
+                                                                   message:[LocalizationHelper localizedStringForKey:@"%@ connections are coming in a later update.", protocolName]
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
+    [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+#endif
+}
+
+#if !TARGET_OS_TV
+// Unlock Mac: opens the Mac's Screen Sharing (VNC) for a Sunshine host so the
+// user can unlock it, then streams with Sunshine while that connection stays
+// open (macOS locks again when it closes).
+// A VNC host for the same Mac as a Sunshine host: one whose address is one of
+// the Sunshine host's addresses or its name.
+- (TemporaryHost*)vncHostForMac:(TemporaryHost*)sunshineHost {
+    NSMutableSet<NSString*>* names = [NSMutableSet set];
+    for (NSString* name in @[sunshineHost.name ?: @"", sunshineHost.address ?: @"", sunshineHost.activeAddress ?: @"",
+                             sunshineHost.localAddress ?: @"", sunshineHost.externalAddress ?: @""]) {
+        if (name.length > 0) [names addObject:name.lowercaseString];
+    }
+    @synchronized(hostList) {
+        for (TemporaryHost* candidate in hostList) {
+            if (candidate.hostProtocol != HostProtocolVNC) continue;
+            if ((candidate.address && [names containsObject:candidate.address.lowercaseString])
+                || (candidate.activeAddress && [names containsObject:candidate.activeAddress.lowercaseString])) {
+                return candidate;
+            }
+        }
+    }
+    return nil;
+}
+
+// A VNC/RDP or Unlock Mac session opened from the Hosts screen closed: the
+// host is no longer selected (it would hide the mode tabs and keep the host's
+// name as the title).
+- (void)deselectHostAfterSession:(TemporaryHost *)host {
+    if (_enteredAppView || [self isStreaming] || _macUnlockStreaming || _selectedHost != host) return;
+    _selectedHost = nil;
+    [self updateTitle];
+}
+
+- (void)unlockMacForHost:(TemporaryHost *)host {
+    if (self.revealViewController.isStreaming) return;
+    _selectedHost = host;
+    RemoteDesktopViewController* unlockViewController = [[RemoteDesktopViewController alloc] initForUnlockingMac:host];
+    unlockViewController.linkedVNCHost = [self vncHostForMac:host];
+    __weak typeof(self) weakSelf = self;
+    unlockViewController.onClose = ^{
+        [weakSelf deselectHostAfterSession:host];
+    };
+    unlockViewController.onStartStream = ^{
+        typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) {
+            [MacUnlockSession end];
+            return;
+        }
+        strongSelf->_macUnlockStreaming = YES;
+        [strongSelf launchSunshineStreamForHost:host];
+        if (!strongSelf.revealViewController.isStreaming) {
+            // Not paired or no apps: nothing to stream, so let the Mac lock again.
+            strongSelf->_macUnlockStreaming = NO;
+            [MacUnlockSession end];
+        }
+    };
+    [[self activeViewController] presentViewController:unlockViewController animated:YES completion:nil];
+}
+#endif
 
 - (void)wakeupButtonTappedForHost:(TemporaryHost *)host{
     _selectedHost = host;
@@ -773,6 +897,9 @@ static NSMutableSet* hostList;
     NSString* message;
     
     NSString* hostAddress = [Utils addressPortStringToAddress:host.activeAddress];
+    if (!host.isSunshineHost && hostAddress) {
+        hostAddress = [Utils addressAndPortToAddressPortString:hostAddress port:host.remoteDesktopPort];
+    }
     
     switch (host.state) {
         case StateOffline:
@@ -780,7 +907,10 @@ static NSMutableSet* hostList;
             break;
             
         case StateOnline:
-            if (host.pairState == PairStatePaired) {
+            if (!host.isSunshineHost) {
+                message = [LocalizationHelper localizedStringForKey:@"Online\n%@", hostAddress ? hostAddress : @"Unknown address"];
+            }
+            else if (host.pairState == PairStatePaired) {
                 message = [LocalizationHelper localizedStringForKey:@"Online - Paired\n%@", hostAddress ? hostAddress : @"Unknown address"];
             }
             else {
@@ -798,7 +928,8 @@ static NSMutableSet* hostList;
     
     UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:host.name message:message preferredStyle:UIAlertControllerStyleActionSheet];
 
-    if (host.state != StateOnline) {
+    // VNC/RDP hosts get neither: they have no known MAC and no app list.
+    if (host.isSunshineHost && host.state != StateOnline) {
         [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Wake PC"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             UIAlertController* wolAlert = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Wake-On-LAN"] message:@"" preferredStyle:UIAlertControllerStyleAlert];
             [wolAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
@@ -813,7 +944,7 @@ static NSMutableSet* hostList;
             [[self activeViewController] presentViewController:wolAlert animated:YES completion:nil];
         }]];
     }
-    else if (host.pairState == PairStatePaired) {
+    else if (host.isSunshineHost && host.pairState == PairStatePaired) {
         [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"View All Apps"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
             self->_showHiddenApps = YES;
             [self appButtonTappedForHost:host];
@@ -865,8 +996,20 @@ static NSMutableSet* hostList;
         }]];
     }*/
 #endif
-    if (host.pairState == PairStatePaired) {
+    if (host.pairState == PairStatePaired && host.isSunshineHost) {
         [DeeplinkCoordinator addLinkActionTo:longClickAlert presenter:self host:host appID:nil];
+    }
+#if !TARGET_OS_TV
+    if (host.isSunshineHost && host.hostOS == HostOSMac) {
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Unlock Mac"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self unlockMacForHost:host];
+        }]];
+    }
+#endif
+    if (host.isSunshineHost) {
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Set OS"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self showOSPickerForHost:host view:view];
+        }]];
     }
     [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Remove Host"] style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {   // host removed here
         [self->_discMan removeHostFromDiscovery:host];
@@ -874,6 +1017,8 @@ static NSMutableSet* hostList;
         DataManager* dataMan = [[DataManager alloc] init];
         [dataMan removeHost:host];
 #if !TARGET_OS_TV
+        // VNC/RDP logins, and a Sunshine host's Unlock Mac login
+        [RemoteDesktopCredentialStore deleteAllForHostUUID:host.uuid];
         [DeeplinkCoordinator removeShortcutTargetsForHost:host];
 #endif
         @synchronized(hostList) {
@@ -891,9 +1036,253 @@ static NSMutableSet* hostList;
     [[self activeViewController] presentViewController:longClickAlert animated:YES completion:nil];
 }
 
+// Sunshine doesn't report the host's OS, so the user picks what the badge shows.
+- (void) showOSPickerForHost:(TemporaryHost*)host view:(UIView*)view {
+    UIAlertController* picker = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Set OS"]
+                                                                    message:host.name
+                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray<NSArray*>* choices = @[@[@"Mac", @(HostOSMac)], @[@"Linux", @(HostOSLinux)],
+                                   @[@"Windows", @(HostOSWindows)], @[[LocalizationHelper localizedStringForKey:@"None"], @(HostOSNone)]];
+    for (NSArray* choice in choices) {
+        HostOS os = (HostOS)[choice[1] shortValue];
+        NSString* title = host.hostOS == os ? [NSString stringWithFormat:@"✓ %@", choice[0]] : choice[0];
+        [picker addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            host.hostOS = os;
+            [[[DataManager alloc] init] updateHost:host];
+            [self.hostCollectionVC refreshHostCardForHost:host];
+            @synchronized(hostList) {
+                [self updateAllHosts:[hostList allObjects]];
+            }
+        }]];
+    }
+    [picker addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    picker.popoverPresentationController.sourceView = view;
+    picker.popoverPresentationController.sourceRect = CGRectMake(view.bounds.size.width / 2.0, view.bounds.size.height / 2.0, 1.0, 1.0);
+    [[self activeViewController] presentViewController:picker animated:YES completion:nil];
+}
+
 - (void) addHostTapped {
     [self applyThemeToNavigationControls];
     Log(LOG_D, @"Tapped add host");
+    // On iOS, picking a kind also switches the mode tabs to it, so the new
+    // host shows up on the screen you're looking at.
+    UIAlertController* picker = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add Host"]
+                                                                    message:[LocalizationHelper localizedStringForKey:@"Which kind of host?"]
+                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+    [picker addAction:[UIAlertAction actionWithTitle:@"Sunshine" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self showHostModeForNewHost:HostProtocolSunshine];
+        [self pickOSForNewHostThen:^(HostOS os) { [self addSunshineHostWithOS:os]; }];
+    }]];
+    [picker addAction:[UIAlertAction actionWithTitle:@"VNC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self showHostModeForNewHost:HostProtocolVNC];
+        [self pickOSForNewHostThen:^(HostOS os) { [self addRemoteDesktopHost:HostProtocolVNC os:os]; }];
+    }]];
+    [picker addAction:[UIAlertAction actionWithTitle:@"RDP" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self showHostModeForNewHost:HostProtocolRDP];
+        [self pickOSForNewHostThen:^(HostOS os) { [self addRemoteDesktopHost:HostProtocolRDP os:os]; }];
+    }]];
+    [picker addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    UIView* anchor = _addHostButton.customView ?: self.view;
+    picker.popoverPresentationController.sourceView = anchor;
+    picker.popoverPresentationController.sourceRect = anchor.bounds;
+    [[self activeViewController] presentViewController:picker animated:YES completion:nil];
+}
+
+- (void) showHostModeForNewHost:(HostProtocol)mode {
+#if !TARGET_OS_TV
+    [self setHostMode:mode];
+#endif
+}
+
+#if !TARGET_OS_TV
+// Mode switcher: a Sunshine | VNC | RDP tab bar at the bottom of the Hosts screen. Each
+// mode shows only its own hosts; the last mode is remembered. tvOS has no
+// VNC/RDP viewer, so it has no switcher and shows every host.
+static NSString* const HostModeKey = @"MBHostMode";
+
+- (HostProtocol)hostMode {
+    NSInteger mode = [[NSUserDefaults standardUserDefaults] integerForKey:HostModeKey];
+    return (mode == HostProtocolVNC || mode == HostProtocolRDP) ? (HostProtocol)mode : HostProtocolSunshine;
+}
+
+// Called from initHostCollection, which runs on every viewWillAppear with a
+// new host grid: the bar and observer are made once, the grid set up each time.
+- (void)setUpModeSwitcher {
+    if (_modeTabBar) {
+        [self.view bringSubviewToFront:_modeTabBar];
+        self.hostCollectionVC.overlayBottomInset = 100;
+        [self setHostMode:[self hostMode]];
+        return;
+    }
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostModeRequested:)
+                                                 name:RemoteDesktopSettings.hostModeRequestedNotification object:nil];
+    NSArray<NSArray*>* modes = @[@[@"Sunshine", @"sun.max"], @[@"VNC", @"display"], @[@"RDP", @"pc"]];
+    NSMutableArray<UITabBarItem*>* items = [NSMutableArray array];
+    for (NSUInteger i = 0; i < modes.count; i++) {
+        [items addObject:[[UITabBarItem alloc] initWithTitle:modes[i][0] image:[UIImage systemImageNamed:modes[i][1]] tag:i]];
+    }
+    _modeTabBar = [[UITabBar alloc] init];
+    _modeTabBar.items = items;
+    _modeTabBar.delegate = self;
+    _modeTabBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_modeTabBar];
+    [NSLayoutConstraint activateConstraints:@[
+        [_modeTabBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        (_modeTabBarTrailing = [_modeTabBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]),
+        [_modeTabBar.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+    ]];
+    // Let the last row of hosts scroll clear of the bar.
+    self.hostCollectionVC.overlayBottomInset = 100;
+    [self setHostMode:[self hostMode]];
+}
+
+// The open sidebar pushes the Hosts screen right, partly off screen; keep the
+// tab bar centered in the part that's still showing (iPad). On iPhone little
+// is left showing, so the bar just moves with the screen.
+- (void)fitModeTabBarForSidebarPosition:(FrontViewPosition)position {
+    if (!_modeTabBar) return;
+    CGFloat revealWidth = self.revealViewController.rearViewRevealWidth;
+    BOOL open = position != FrontViewPositionLeft;
+    CGFloat inset = (open && self.view.bounds.size.width - revealWidth >= 400) ? revealWidth : 0;
+    if (_modeTabBarTrailing.constant == -inset) return;
+    _modeTabBarTrailing.constant = -inset;
+    [UIView animateWithDuration:self.revealViewController.toggleAnimationDuration animations:^{
+        [self.view layoutIfNeeded];
+    }];
+}
+
+- (void)cycleHostModeForward:(BOOL)forward {
+    if (_enteredAppView) return;
+    NSInteger count = _modeTabBar.items.count;
+    [self setHostMode:(HostProtocol)(([self hostMode] + (forward ? 1 : count - 1)) % count)];
+}
+
+- (void)tabBar:(UITabBar*)tabBar didSelectItem:(UITabBarItem*)item {
+    [self setHostMode:(HostProtocol)item.tag];
+}
+
+- (void)setHostMode:(HostProtocol)mode {
+    [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:HostModeKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName:RemoteDesktopSettings.hostModeDidChangeNotification
+                                                        object:nil userInfo:@{@"protocol": @(mode)}];
+    _modeTabBar.selectedItem = _modeTabBar.items[mode];
+    NSString* message;
+    switch (mode) {
+        case HostProtocolVNC: message = @"No VNC hosts yet.\nTap Add Host to add one."; break;
+        case HostProtocolRDP: message = @"No RDP hosts yet.\nTap Add Host to add one."; break;
+        default: message = @"No Sunshine hosts found yet.\nThey show up here when found on your network, or tap Add Host."; break;
+    }
+    self.hostCollectionVC.emptyMessage = [LocalizationHelper localizedStringForKey:message];
+    self.hostCollectionVC.protocolFilter = mode;
+}
+#endif
+
+#if !TARGET_OS_TV
+// The settings sidebar's mode switcher picked a mode (the sidebar shows that
+// mode's settings).
+- (void)hostModeRequested:(NSNotification*)notification {
+    if ([self isStreaming] || _enteredAppView) return;
+    NSInteger mode = [notification.userInfo[@"protocol"] integerValue];
+    if (mode < HostProtocolSunshine || mode > HostProtocolRDP) return;
+    [self setHostMode:(HostProtocol)mode];
+}
+#endif
+
+- (void)settingsButtonTapped:(id)sender {
+    [self.revealViewController revealToggle:sender];
+}
+
+// Add Host asks for the host's OS before the address (the same choices as
+// Set OS); Skip leaves it unset.
+- (void) pickOSForNewHostThen:(void (^)(HostOS os))next {
+    UIAlertController* picker = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add Host"]
+                                                                    message:[LocalizationHelper localizedStringForKey:@"Which OS is the host running?"]
+                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray<NSArray*>* choices = @[@[@"Mac", @(HostOSMac)], @[@"Linux", @(HostOSLinux)],
+                                   @[@"Windows", @(HostOSWindows)], @[[LocalizationHelper localizedStringForKey:@"Skip"], @(HostOSNone)]];
+    for (NSArray* choice in choices) {
+        HostOS os = (HostOS)[choice[1] shortValue];
+        [picker addAction:[UIAlertAction actionWithTitle:choice[0] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            next(os);
+        }]];
+    }
+    [picker addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    UIView* anchor = _addHostButton.customView ?: self.view;
+    picker.popoverPresentationController.sourceView = anchor;
+    picker.popoverPresentationController.sourceRect = anchor.bounds;
+    [[self activeViewController] presentViewController:picker animated:YES completion:nil];
+}
+
+// VNC and RDP hosts can't be discovered or queried, so the user gives a name and
+// an address (optionally host:port). They are saved straight away; discovery then
+// checks whether they're reachable (see DiscoveryWorker).
+- (void) addRemoteDesktopHost:(HostProtocol)protocol os:(HostOS)os {
+    NSString* protocolName = protocol == HostProtocolRDP ? @"RDP" : @"VNC";
+    unsigned short defaultPort = protocol == HostProtocolRDP ? 3389 : 5900;
+    GenericUtils.autoPopSoftKeyboard = !PublicUtils.isIPhone;
+    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add %@ Host", protocolName]
+                                                                             message:[LocalizationHelper localizedStringForKey:@"Enter a name and address. Add :port if it isn't %u.", defaultPort]
+                                                                      preferredStyle:UIAlertControllerStyleAlert];
+    [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = [LocalizationHelper localizedStringForKey:@"Name"];
+        textField.autocapitalizationType = UITextAutocapitalizationTypeWords;
+    }];
+    [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"192.168.0.100 or [2001:db8::1]:5901";
+        textField.keyboardType = UIKeyboardTypeASCIICapable;
+        textField.autocorrectionType = UITextAutocorrectionTypeNo;
+        textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        textField.spellCheckingType = UITextSpellCheckingTypeNo;
+    }];
+    [alertController addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
+    __weak UIAlertController* weakAlert = alertController;
+    [alertController addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        UIAlertController* alert = weakAlert;
+        NSCharacterSet* whitespace = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+        NSString* name = [alert.textFields[0].text stringByTrimmingCharactersInSet:whitespace];
+        NSString* input = [alert.textFields[1].text stringByTrimmingCharactersInSet:whitespace];
+        NSRange addressRange, portRange;
+        BOOL valid = input.length > 0 && [Utils parseAddressPortString:input address:&addressRange port:&portRange] && addressRange.length > 0;
+        int port = 0;
+        if (valid && portRange.location != NSNotFound) {
+            NSString* portString = [input substringWithRange:portRange];
+            NSCharacterSet* nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
+            port = portString.intValue;
+            valid = portString.length > 0 && portString.length <= 5 && [portString rangeOfCharacterFromSet:nonDigits].location == NSNotFound
+                && port >= 1 && port <= 65535;
+        }
+        if (!valid) {
+            UIAlertController* error = [UIAlertController alertControllerWithTitle:alert.title
+                                                                           message:[LocalizationHelper localizedStringForKey:@"Enter a valid address, with a port from 1 to 65535 if you add one."]
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+            [error addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
+            [[self activeViewController] presentViewController:error animated:YES completion:nil];
+            return;
+        }
+        NSString* address = [input substringWithRange:addressRange];
+
+        TemporaryHost* host = [[TemporaryHost alloc] init];
+        host.uuid = [NSUUID UUID].UUIDString;
+        host.name = name.length > 0 ? name : address;
+        host.hostProtocol = protocol;
+        host.hostOS = os;
+        host.port = port;
+        host.address = host.activeAddress = address;
+        [host rememberAddress:address];
+        host.pairState = PairStatePaired;
+        host.state = StateUnknown;
+
+        [[[DataManager alloc] init] updateHost:host];
+        [self->_discMan addHostToDiscovery:host];
+        @synchronized(hostList) {
+            [hostList addObject:host];
+        }
+        [self updateHosts];
+    }]];
+    [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
+}
+
+- (void) addSunshineHostWithOS:(HostOS)os {
     GenericUtils.autoPopSoftKeyboard = !PublicUtils.isIPhone;
     UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add Host Manually"]
                                                                              message:[LocalizationHelper localizedStringForKey:PublicUtils.isTVOS ? @"tvOSManualIpTip" : @"Enter IP address to add host manually"]
@@ -926,6 +1315,10 @@ static NSMutableSet* hostList;
             dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
                 [self->_discMan discoverHost:hostAddress withCallback:^(TemporaryHost* host, NSString* error){
                     if (host != nil) {
+                        if (os != HostOSNone) {
+                            host.hostOS = os;
+                            [[[DataManager alloc] init] updateHost:host];
+                        }
                         [alertController dismissViewControllerAnimated:false completion:^{
                             dispatch_async(dispatch_get_main_queue(), ^{
                                 [self hideLoadingFrame:^{
@@ -1449,6 +1842,9 @@ static NSMutableSet* hostList;
     revealController.navBarMenuDelegate = self.settingsViewController;
     
     _settingsViewExpanded = position != FrontViewPositionLeft;
+#if !TARGET_OS_TV
+    [self fitModeTabBarForSidebarPosition:position];
+#endif
     if (position == FrontViewPositionLeft) {
         if (@available(iOS 13.0, *)){
             self.settingsExpandedInStreamView = false;
@@ -2038,8 +2434,8 @@ static NSMutableSet* hostList;
 
     // Set the side bar button action. When it's tapped, it'll show the sidebar.
 
-    [_settingsButton setTarget:self.revealViewController];
-    [_settingsButton setAction:@selector(revealToggle:)];
+    [_settingsButton setTarget:self];
+    [_settingsButton setAction:@selector(settingsButtonTapped:)];
     if (@available(iOS 13.0, *)) {
         [_settingsButton setTitle:nil];
         CGFloat symbolSize = PublicUtils.isTVOS ? 34 : (PublicUtils.liquidGlassEnabled ? 18 : 23);
@@ -2596,6 +2992,12 @@ static ThemeEffectsView* themeEffectsView;
     
     [[self revealViewController] setPrimaryViewController:self];
     self.revealViewController.isStreaming = false; // tell the revealViewController streaming is finished
+#if !TARGET_OS_TV
+    if (_macUnlockStreaming) {
+        _macUnlockStreaming = NO;
+        [MacUnlockSession end];
+    }
+#endif
     [self.hostCollectionVC refreshVisibleHostCards];
     if (@available(iOS 13.0, *)) {
         if (ControllerNavigator.uiNavigationDelegate == self ||
@@ -3156,6 +3558,9 @@ static ThemeEffectsView* themeEffectsView;
     
     // 通知子控制器已添加完成
     [self.hostCollectionVC didMoveToParentViewController:self];
+#if !TARGET_OS_TV
+    [self setUpModeSwitcher];
+#endif
 
 }
 

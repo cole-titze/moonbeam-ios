@@ -40,6 +40,11 @@
 
 @property (nonatomic, strong, readonly) DeeplinkCoordinator *deeplinkCoordinator;
 - (void)prepareDeeplinkHostView;
+#if !TARGET_OS_TV
+// Hosts screen mode tab bar (Sunshine | VNC | RDP): a controller's shoulder
+// buttons step through it.
+- (void)cycleHostModeForward:(BOOL)forward;
+#endif
 - (BOOL)wakeDeeplinkHost:(TemporaryHost *)host;
 // Query a live authenticated snapshot; discovery may overwrite cached currentGame.
 - (void)queryDeeplinkHost:(TemporaryHost *)host completion:(void (^)(BOOL success, BOOL busy, NSString *appID))completion NS_SWIFT_NAME(queryDeeplinkHost(_:completion:));
