@@ -791,6 +791,35 @@ final class ControllerNavigator: NSObject {
         ControllerNavigator.updateUINavigationDelegateState()
     }
     
+    /// Hosts screen: the shoulder buttons switch the Sunshine | VNC | RDP tab.
+    /// The one that isn't the radial menu button goes to the next tab, the
+    /// other (if free) to the previous one.
+    static var hostModeNextButton: ControllerElement {
+        radialMenuButton == .rightShoulder ? .leftShoulder : .rightShoulder
+    }
+
+    private static func listenToHostModeButtons() {
+#if os(iOS)
+        guard let mainFrameVC = radialMenuDelegate as? MainFrameViewController,
+              uiNavigationDelegate is HostCollectionViewController, !mainFrameVC.isStreaming() else { return }
+        let next = hostModeNextButton
+        let previous: ControllerElement = next == .rightShoulder ? .leftShoulder : .rightShoulder
+        for (button, forward) in [(next, true), (previous, false)] where button != radialMenuButton {
+            ControllerUtil.listenPrimaryControllerButton(button) { pressed in
+                if ControllerNavigator.shouldBlockAppControllerNavigator { return }
+                GamepadNavigationIllustrationHud.updateActionState(for: button, isInAction: pressed)
+                guard pressed, radialMenuView == nil,
+                      let hostCollection = uiNavigationDelegate as? HostCollectionViewController,
+                      !mainFrameVC.isStreaming() else { return }
+                PublicUtils.runOnMain {
+                    mainFrameVC.cycleHostModeForward(forward)
+                    hostCollection.restoreControllerNavigationHighlight()
+                }
+            }
+        }
+#endif
+    }
+
     private static func listenToNavigationCluster() {
         guard let mainFrameVC = radialMenuDelegate as? MainFrameViewController else {return}
         
@@ -934,6 +963,7 @@ final class ControllerNavigator: NSObject {
         listenToRadialMenuButton()
         listenToRadialMenuStick()
         listenToNavigationCluster()
+        listenToHostModeButtons()
 
         /*
         if let uiNavigationDelegate = uiNavigationDelegate, !mainFrameVC.isStreaming() || mainFrameVC.settingsExpandedInStreamView || uiNavigationDelegate is ToolboxViewController || isProfileSelectorNavigationDelegate(uiNavigationDelegate) {
@@ -2332,6 +2362,11 @@ extension ControllerCollectionNavigationDelegate {
         } else if let card = currentControllerNavigationHostCard() {
             elements.append(contentsOf: card.getNavElements())
         }
+#if os(iOS)
+        if self is HostCollectionViewController {
+            elements.append(ControllerNavigationElement(control: ControllerNavigator.hostModeNextButton, action: "Switch Mode"))
+        }
+#endif
         elements.append(contentsOf: [directional, stick, menu])
         return elements
     }

@@ -1083,6 +1083,22 @@ static NSString* const HostModeKey = @"MBHostMode";
     [self setHostMode:[self hostMode]];
 }
 
+- (void)cycleHostModeForward:(BOOL)forward {
+    if (_selectedHost != nil) return;
+    NSInteger count = _modeTabBar.items.count;
+    [self setHostMode:(HostProtocol)(([self hostMode] + (forward ? 1 : count - 1)) % count)];
+}
+
+// The sidebar holds the Sunshine settings; VNC and RDP have their own page
+// (the Settings button), so the swipe doesn't open the sidebar in those modes.
+- (BOOL)revealControllerPanGestureShouldBegin:(SWRevealViewController *)revealController {
+    if (_selectedHost == nil && [self hostMode] != HostProtocolSunshine
+        && revealController.frontViewPosition == FrontViewPositionLeft) {
+        return NO;
+    }
+    return YES;
+}
+
 - (void)tabBar:(UITabBar*)tabBar didSelectItem:(UITabBarItem*)item {
     [self setHostMode:(HostProtocol)item.tag];
 }
