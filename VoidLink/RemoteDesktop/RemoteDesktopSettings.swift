@@ -49,31 +49,25 @@ import UIKit
         DesktopSize(rawValue: UserDefaults.standard.integer(forKey: key("desktopSize", .RDP))) ?? .fitScreen
     }
 
-    /// Posted by the Sunshine settings sidebar's mode switcher; `userInfo`
-    /// "protocol" is the HostProtocol raw value to show.
-    @objc static let showSettingsNotification = Notification.Name("MBShowRemoteDesktopSettings")
-
-    /// The VNC or RDP settings page with Done. Its mode switcher can show the
-    /// other one; picking Sunshine closes it and calls `showSunshine`.
-    @objc(settingsViewControllerForProtocol:showSunshine:)
-    static func settingsViewController(for hostProtocol: HostProtocol, showSunshine: @escaping () -> Void) -> UIViewController {
-        weak var controller: UIViewController?
-        let view = RemoteDesktopSettingsPage(initialProtocol: hostProtocol,
-                                             onDone: { controller?.dismiss(animated: true) },
-                                             onShowSunshine: { controller?.dismiss(animated: true, completion: showSunshine) })
-        let hosting = UIHostingController(rootView: view)
-        controller = hosting
-        return hosting
-    }
+    /// Posted by the settings sidebar's mode switcher; `userInfo` "protocol"
+    /// is the HostProtocol raw value. The Hosts screen switches to that mode
+    /// (and the sidebar follows, since both read "MBHostMode").
+    @objc static let hostModeRequestedNotification = Notification.Name("MBHostModeRequested")
+    static let hostModeKey = "MBHostMode"
 }
 
-/// The same Sunshine | VNC | RDP choice as the Hosts screen's tab bar, for
-/// the top of each mode's settings.
-struct SettingsModePicker: View {
-    @Binding var selection: Int
+/// The same Sunshine | VNC | RDP choice as the Hosts screen's tab bar, at
+/// the top of the settings sidebar.
+struct SettingsModeHeader: View {
+    @AppStorage(RemoteDesktopSettings.hostModeKey) private var hostMode = 0
 
     var body: some View {
-        Picker("Mode".localized, selection: $selection) {
+        Picker("Mode".localized, selection: Binding(
+            get: { hostMode },
+            set: { value in
+                NotificationCenter.default.post(name: RemoteDesktopSettings.hostModeRequestedNotification, object: nil,
+                                                userInfo: ["protocol": value])
+            })) {
             Text("Sunshine").tag(Int(HostProtocol.sunshine.rawValue))
             Text("VNC").tag(Int(HostProtocol.VNC.rawValue))
             Text("RDP").tag(Int(HostProtocol.RDP.rawValue))
@@ -82,58 +76,9 @@ struct SettingsModePicker: View {
     }
 }
 
-/// Top of the Sunshine settings sidebar: picking VNC or RDP opens that page.
-struct SunshineSettingsModeHeader: View {
-    var body: some View {
-        SettingsModePicker(selection: Binding(
-            get: { Int(HostProtocol.sunshine.rawValue) },
-            set: { value in
-                guard value != Int(HostProtocol.sunshine.rawValue) else { return }
-                NotificationCenter.default.post(name: RemoteDesktopSettings.showSettingsNotification, object: nil,
-                                                userInfo: ["protocol": value])
-            }))
-    }
-}
-
-struct RemoteDesktopSettingsPage: View {
-    let onDone: () -> Void
-    let onShowSunshine: () -> Void
-    @State private var selection: Int
-
-    init(initialProtocol: HostProtocol, onDone: @escaping () -> Void, onShowSunshine: @escaping () -> Void) {
-        self.onDone = onDone
-        self.onShowSunshine = onShowSunshine
-        _selection = State(initialValue: Int(initialProtocol.rawValue))
-    }
-
-    private var hostProtocol: HostProtocol { selection == Int(HostProtocol.RDP.rawValue) ? .RDP : .VNC }
-
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 0) {
-                SettingsModePicker(selection: Binding(
-                    get: { selection },
-                    set: { value in
-                        if value == Int(HostProtocol.sunshine.rawValue) { onShowSunshine() } else { selection = value }
-                    }))
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-                RemoteDesktopSettingsView(hostProtocol: hostProtocol).id(selection)
-            }
-            .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
-            .navigationTitle(LocalizationHelper.localizedString(forKey: "%@ Settings", hostProtocol == .RDP ? "RDP" : "VNC"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done".localized, action: onDone)
-                }
-            }
-        }
-        .navigationViewStyle(.stack)
-    }
-}
-
-struct RemoteDesktopSettingsView: View {
+/// VNC or RDP settings, shown in the settings sidebar in place of the
+/// Sunshine ones.
+struct RemoteDesktopSidebarSettings: View {
     let hostProtocol: HostProtocol
     @AppStorage private var touchMode: Int
     @AppStorage private var reverseScrolling: Bool
@@ -147,27 +92,53 @@ struct RemoteDesktopSettingsView: View {
     }
 
     var body: some View {
-        Form {
-            Section(footer: Text(touchMode == RemoteDesktopSettings.TouchMode.trackpad.rawValue
-                                 ? "Drag to move the pointer, tap to click, two-finger tap to right-click. Touch and hold, then drag, to drag.".localized
-                                 : "Tap where you touch to click, two-finger tap to right-click, drag to drag.".localized)) {
-                Picker("Touch Mode".localized, selection: $touchMode) {
-                    Text("Direct".localized).tag(RemoteDesktopSettings.TouchMode.direct.rawValue)
-                    Text("Trackpad".localized).tag(RemoteDesktopSettings.TouchMode.trackpad.rawValue)
+        VStack(alignment: .leading, spacing: 18) {
+            Text(LocalizationHelper.localizedString(forKey: "%@ Settings", hostProtocol == .RDP ? "RDP" : "VNC"))
+                .font(.headline)
+                .padding(.horizontal, 4)
+            card(footer: touchMode == RemoteDesktopSettings.TouchMode.trackpad.rawValue
+                 ? "Drag to move the pointer, tap to click, two-finger tap to right-click. Touch and hold, then drag, to drag."
+                 : "Tap where you touch to click, two-finger tap to right-click, drag to drag.") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Touch Mode".localized)
+                    Picker("Touch Mode".localized, selection: $touchMode) {
+                        Text("Direct".localized).tag(RemoteDesktopSettings.TouchMode.direct.rawValue)
+                        Text("Trackpad".localized).tag(RemoteDesktopSettings.TouchMode.trackpad.rawValue)
+                    }
+                    .pickerStyle(.segmented)
                 }
             }
-            Section(footer: Text("Off: the content follows your fingers, as on iPhone and iPad.".localized)) {
+            card(footer: "Off: the content follows your fingers, as on iPhone and iPad.") {
                 Toggle("Reverse Scrolling".localized, isOn: $reverseScrolling)
             }
             if hostProtocol == .RDP {
-                Section(footer: Text("Used the next time you connect.".localized)) {
-                    Picker("Desktop Size".localized, selection: $desktopSize) {
-                        Text("Fit Screen".localized).tag(RemoteDesktopSettings.DesktopSize.fitScreen.rawValue)
-                        Text("1920 × 1080").tag(RemoteDesktopSettings.DesktopSize.hd1080.rawValue)
-                        Text("2560 × 1440").tag(RemoteDesktopSettings.DesktopSize.qhd1440.rawValue)
+                card(footer: "Used the next time you connect.") {
+                    HStack {
+                        Text("Desktop Size".localized)
+                        Spacer(minLength: 8)
+                        Picker("Desktop Size".localized, selection: $desktopSize) {
+                            Text("Fit Screen".localized).tag(RemoteDesktopSettings.DesktopSize.fitScreen.rawValue)
+                            Text("1920 × 1080").tag(RemoteDesktopSettings.DesktopSize.hd1080.rawValue)
+                            Text("2560 × 1440").tag(RemoteDesktopSettings.DesktopSize.qhd1440.rawValue)
+                        }
+                        .pickerStyle(.menu)
                     }
                 }
             }
+        }
+    }
+
+    private func card<Content: View>(footer: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            content()
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.07)))
+            Text(footer.localized)
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
         }
     }
 }
