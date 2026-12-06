@@ -74,6 +74,10 @@ final class VNCClient {
     private var updatesPaused = false
     /// Set once the server has accepted the login.
     private var authenticated = false
+    /// Set once the handshake is done (pixel format and encodings sent).
+    /// Input before then would land in the middle of the handshake, and
+    /// macOS drops the connection (and may count it as a failed login).
+    private var ready = false
     /// Set while waiting for the user to type a password; disconnect() signals it.
     private var credentialSemaphore: DispatchSemaphore?
     private var thread: Thread?
@@ -333,15 +337,17 @@ final class VNCClient {
         }
     }
 
-    /// Sends from any thread once connected. Errors close the connection via the read loop.
+    /// Sends from any thread once connected (dropped before then). Errors
+    /// close the connection via the read loop.
     private func enqueueSend(_ bytes: [UInt8]) {
         sendQueue.async { [weak self] in
             guard let self else { return }
             self.socketLock.lock()
             let fd = self.socketFD
             let stop = self.cancelled
+            let ready = self.ready
             self.socketLock.unlock()
-            guard fd >= 0, !stop else { return }
+            guard fd >= 0, !stop, ready else { return }
             var sent = 0
             while sent < bytes.count {
                 let n = bytes.withUnsafeBytes { buffer in
@@ -468,6 +474,9 @@ final class VNCClient {
         }
         try sendNow(message)
         try sendNow(updateRequest(incremental: false))
+        socketLock.lock()
+        ready = true
+        socketLock.unlock()
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
