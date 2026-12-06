@@ -74,6 +74,10 @@ class HostCardView: UIView {
     private(set) var host: TemporaryHost?
     private var hostSpinner: UIActivityIndicatorView!
     private var lockIconView: UIImageView!
+    private var protocolBadge: UIView!
+    private var protocolBadgeLabel: UILabel!
+    private var osBadge: UIView!
+    private var osBadgeLabel: UILabel!
     private var computerIconMonitorCenterYOffset: CGFloat = 0
     private var buttonHeight: CGFloat = 0
     private var buttonLabelFontSize: CGFloat = 0
@@ -141,16 +145,24 @@ class HostCardView: UIView {
         guard let host else { return [] }
         let isPaired = host.pairState == pairStatePaired
         var actions: [HostCardNavigationAction] = []
-        if host.state == .online, isPaired {
+        if host.state == .online, isPaired, host.isSunshineHost {
             actions.append(.applications)
         }
 #if os(tvOS)
-        if DeeplinkCoordinator.isOnTopShelf(host: host, app: nil) {
-            actions.append(.removeFromTopShelf)
-        } else if isPaired, host.uuid.count >= 8 {
-            actions.append(.addToTopShelf)
+        // Top Shelf launches Sunshine apps only.
+        if host.isSunshineHost {
+            if DeeplinkCoordinator.isOnTopShelf(host: host, app: nil) {
+                actions.append(.removeFromTopShelf)
+            } else if isPaired, host.uuid.count >= 8 {
+                actions.append(.addToTopShelf)
+            }
         }
 #endif
+        // VNC/RDP hosts can be launched in any state: many don't answer ping.
+        if !host.isSunshineHost {
+            actions.append(.launch)
+            return actions.map(\.element)
+        }
         switch host.state {
         case .online:
             actions.append(isPaired ? .launch : .pair)
@@ -183,11 +195,13 @@ class HostCardView: UIView {
     }
 
     @objc func appButtonTapped() {
-        guard host?.pairState == pairStatePaired, host?.state == .online, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
+        // Tapping a VNC/RDP card connects, since there's no app list to open.
+        if let host, !host.isSunshineHost {
+            launchButtonTapped()
             return
         }
+        guard host?.pairState == pairStatePaired, host?.state == .online, self.parentViewController?.hasNoPresentedVC == true else { return }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.appButtonTapped(for: host)
@@ -197,11 +211,11 @@ class HostCardView: UIView {
     }
 
     @objc func launchButtonTapped() {
-        guard host?.pairState == pairStatePaired, host?.state == .online, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        // VNC/RDP hosts can be launched while Offline: the status comes from a
+        // ping, which many hosts (e.g. Windows) don't answer.
+        let canLaunch = host?.isSunshineHost == false || (host?.pairState == pairStatePaired && host?.state == .online)
+        guard canLaunch, self.parentViewController?.hasNoPresentedVC == true else { return }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.launchButtonTapped(for: host)
@@ -212,10 +226,7 @@ class HostCardView: UIView {
 
     @objc func wakeupButtonTapped() {
         guard host?.state != .online, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.wakeupButtonTapped(for: host)
@@ -226,10 +237,7 @@ class HostCardView: UIView {
 
     @objc func pairButtonTapped() {
         guard !pairButton.isHidden, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.pairButtonTapped(for: host)
@@ -238,7 +246,64 @@ class HostCardView: UIView {
         }
     }
 
+#if os(iOS)
+    /// Darkens a card button while it's held down.
+    private func addPressFeedback(_ button: UIButton) {
+        button.addTarget(self, action: #selector(pressFeedbackDown(_:)), for: [.touchDown, .touchDragEnter])
+        button.addTarget(self, action: #selector(pressFeedbackUp(_:)),
+                         for: [.touchUpInside, .touchUpOutside, .touchDragExit, .touchCancel])
+    }
+
+    private static let pressDimLayerName = "pressDim"
+
+    @objc private func pressFeedbackDown(_ button: UIButton) {
+        let dim = button.layer.sublayers?.first { $0.name == Self.pressDimLayerName } ?? {
+            let layer = CALayer()
+            layer.name = Self.pressDimLayerName
+            layer.backgroundColor = UIColor.black.cgColor
+            layer.opacity = 0
+            button.layer.addSublayer(layer)
+            return layer
+        }()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dim.frame = button.bounds
+        dim.cornerRadius = button.layer.cornerRadius
+        if #available(iOS 13.0, *) { dim.cornerCurve = button.layer.cornerCurve }
+        CATransaction.commit()
+        setPressDim(dim, opacity: 0.18, duration: 0.08)
+    }
+
+    @objc private func pressFeedbackUp(_ button: UIButton) {
+        guard let dim = button.layer.sublayers?.first(where: { $0.name == Self.pressDimLayerName }) else { return }
+        setPressDim(dim, opacity: 0, duration: 0.2)
+    }
+
+    private func setPressDim(_ layer: CALayer, opacity: Float, duration: CFTimeInterval) {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = layer.presentation()?.opacity ?? layer.opacity
+        animation.toValue = opacity
+        animation.duration = duration
+        layer.opacity = opacity
+        layer.add(animation, forKey: "opacity")
+    }
+#endif
+
+    /// The release of the long press that opened the card's menu can arrive
+    /// as a button tap; skip only that one. Clear the flag once the long press
+    /// is over, or the next real tap (e.g. Launch after Set OS) was swallowed.
+    private func consumeLongPressRelease() -> Bool {
+        guard longPressFired else { return false }
+        longPressFired = false
+        return true
+    }
+
     @objc func hostCardLongPressed(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+            // Any tap from this release is delivered before this runs.
+            DispatchQueue.main.async { [weak self] in self?.longPressFired = false }
+            return
+        }
         guard gesture.state == .began, let host else { return }
         longPressFired = true
         if let delegate {
@@ -246,6 +311,85 @@ class HostCardView: UIView {
         } else {
             NSLog("Delegate not set or does not respond")
         }
+    }
+
+    // Pill under the online/offline line naming the protocol the host speaks:
+    // "Sunshine", "VNC" or "RDP", then a second pill with the OS the user
+    // picked for a Sunshine host (Set OS), if any.
+    private var protocolBadgeFont: UIFont { .systemFont(ofSize: 13 * sizeFactor, weight: .bold) }
+    private var protocolBadgeHorizontalPadding: CGFloat { 9 * sizeFactor }
+    private var protocolBadgeHeight: CGFloat { 24 * sizeFactor }
+    private var protocolBadgeTopSpacing: CGFloat { 6 * sizeFactor }
+
+    private func setupProtocolBadge() {
+        protocolBadge = UIView()
+        protocolBadge.translatesAutoresizingMaskIntoConstraints = false
+        protocolBadge.isUserInteractionEnabled = false
+        protocolBadge.layer.cornerRadius = protocolBadgeHeight / 2
+        addSubview(protocolBadge)
+
+        protocolBadgeLabel = UILabel()
+        protocolBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
+        protocolBadgeLabel.font = protocolBadgeFont
+        protocolBadge.addSubview(protocolBadgeLabel)
+
+        NSLayoutConstraint.activate([
+            protocolBadge.leadingAnchor.constraint(equalTo: hostNameLabel.leadingAnchor),
+            protocolBadge.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: protocolBadgeTopSpacing),
+            protocolBadge.heightAnchor.constraint(equalToConstant: protocolBadgeHeight),
+            protocolBadgeLabel.centerYAnchor.constraint(equalTo: protocolBadge.centerYAnchor),
+            protocolBadgeLabel.leadingAnchor.constraint(equalTo: protocolBadge.leadingAnchor, constant: protocolBadgeHorizontalPadding),
+            protocolBadgeLabel.trailingAnchor.constraint(equalTo: protocolBadge.trailingAnchor, constant: -protocolBadgeHorizontalPadding),
+        ])
+
+        osBadge = UIView()
+        osBadge.translatesAutoresizingMaskIntoConstraints = false
+        osBadge.isUserInteractionEnabled = false
+        osBadge.layer.cornerRadius = protocolBadgeHeight / 2
+        osBadge.isHidden = true
+        addSubview(osBadge)
+
+        osBadgeLabel = UILabel()
+        osBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
+        osBadgeLabel.font = protocolBadgeFont
+        osBadge.addSubview(osBadgeLabel)
+
+        NSLayoutConstraint.activate([
+            osBadge.leadingAnchor.constraint(equalTo: protocolBadge.trailingAnchor, constant: 6 * sizeFactor),
+            osBadge.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -cardContentpadding),
+            osBadge.centerYAnchor.constraint(equalTo: protocolBadge.centerYAnchor),
+            osBadge.heightAnchor.constraint(equalToConstant: protocolBadgeHeight),
+            osBadgeLabel.centerYAnchor.constraint(equalTo: osBadge.centerYAnchor),
+            osBadgeLabel.leadingAnchor.constraint(equalTo: osBadge.leadingAnchor, constant: protocolBadgeHorizontalPadding),
+            osBadgeLabel.trailingAnchor.constraint(equalTo: osBadge.trailingAnchor, constant: -protocolBadgeHorizontalPadding),
+        ])
+    }
+
+    private func refreshProtocolBadge() {
+        guard let host, let protocolBadge else { return }
+        let text: String
+        switch host.hostProtocol {
+        case .VNC: text = "VNC"
+        case .RDP: text = "RDP"
+        default: text = "Sunshine"
+        }
+        protocolBadgeLabel.text = text
+        let offline = host.state == stateOffline
+        let color = offline ? ThemeManager.textColorGray : defaultBlue
+        protocolBadgeLabel.textColor = color
+        protocolBadge.backgroundColor = color.withAlphaComponent(0.15)
+
+        let osText: String?
+        switch host.hostOS {
+        case .mac: osText = "Mac"
+        case .linux: osText = "Linux"
+        case .windows: osText = "Win" // "Windows" doesn't fit next to "Sunshine" on small cards
+        default: osText = nil
+        }
+        osBadge.isHidden = osText == nil
+        osBadgeLabel.text = osText
+        osBadgeLabel.textColor = color
+        osBadge.backgroundColor = color.withAlphaComponent(0.15)
     }
 
     @objc(resizeBySizeFactor:)
@@ -373,6 +517,8 @@ class HostCardView: UIView {
             statusIcon.leadingAnchor.constraint(equalTo: hostNameLabel.leadingAnchor),
             statusIcon.widthAnchor.constraint(equalToConstant: 16 * sizeFactor),
         ])
+
+        setupProtocolBadge()
         
 #if !os(tvOS)
         let defaultButtonType: UIButton.ButtonType = .system
@@ -472,6 +618,9 @@ class HostCardView: UIView {
             separatorLine.heightAnchor.constraint(equalToConstant: 1 / PublicUtils.screen(for: self).scale),
         ])
 
+#if os(iOS)
+        [appButton, launchButton, pairButton, wakeupButton].forEach(addPressFeedback)
+#endif
         transparentButton = UIButton(type: .custom)
         transparentButton.translatesAutoresizingMaskIntoConstraints = false
         transparentButton.backgroundColor = .clear
@@ -584,6 +733,7 @@ class HostCardView: UIView {
         guard let host else { return }
 
         hostNameLabel.text = host.name
+        refreshProtocolBadge()
         backgroundLayer.isHidden = !(host.state == stateOnline && host.pairState == pairStatePaired)
 
         let hostPaired = host.pairState == pairStatePaired
@@ -605,7 +755,8 @@ class HostCardView: UIView {
                 launchButton.setTitle(LocalizationHelper.localizedString(forKey: "  Launch"), for: .normal)
                 appButton.isEnabled = true
                 launchButton.isEnabled = true
-                appButton.isHidden = false
+                // VNC/RDP hosts have no app list; Launch stays in its usual spot.
+                appButton.isHidden = !host.isSunshineHost
                 launchButton.isHidden = false
                 pairButton.isHidden = true
                 wakeupButton.isHidden = true
@@ -688,6 +839,15 @@ class HostCardView: UIView {
 
         default:
             break
+        }
+
+        // VNC/RDP hosts have no MAC for Wake-on-LAN, and Offline only means
+        // the host didn't answer a ping, so keep Launch available.
+        if !host.isSunshineHost && host.state != stateOnline {
+            appButton.isHidden = true
+            wakeupButton.isHidden = true
+            launchButton.isHidden = false
+            launchButton.isEnabled = true
         }
     }
 }

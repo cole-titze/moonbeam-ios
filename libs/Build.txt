@@ -11,3 +11,12 @@ SDL2 (lib/{iOS,iOS-Sim,tvOS,tvOS-Sim}/libSDL2.a and include/):
       ARCHS="arm64" (simulators: "arm64 x86_64") ONLY_ACTIVE_ARCH=NO \
       IPHONEOS_DEPLOYMENT_TARGET=15.0 TVOS_DEPLOYMENT_TARGET=16.0 build
   include/ is the release's include/ directory.
+
+FreeRDP (lib/{iOS,iOS-Sim}/{libfreerdp,libfreerdp-client,libwinpr}.a and include/):
+  FreeRDP 3.34.1 (Apache-2.0, see FreeRDP/LICENSE), from https://github.com/FreeRDP/FreeRDP/releases/tag/3.34.1.
+  Built with BuildScripts/build-freerdp.sh (CMake + Ninja, static, MinSizeRel, iOS 15.0) against the
+  OpenSSL.xcframework the app gets from Swift Package Manager:
+    BuildScripts/build-freerdp.sh <FreeRDP-src> <OpenSSL.xcframework> ios     <out>   # device, arm64
+    BuildScripts/build-freerdp.sh <FreeRDP-src> <OpenSSL.xcframework> ios-sim <out>   # simulator, arm64 only
+  then strip -S each .a. include/ is <out>/install/include/{freerdp3,winpr3}.
+  Not built yet: tvOS and x86_64 simulator slices.

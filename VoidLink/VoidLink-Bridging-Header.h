@@ -7,6 +7,8 @@
 #import "CustomEdgeSlideGestureRecognizer.h"
 #import "HttpManager.h"
 #import "ServerInfoResponse.h"
+#import "RemoteDesktop/VNCCrypto.h"
+#import "RemoteDesktop/RDPClient.h"
 #endif
 #import "MainFrameViewController.h"
 #import "LoadingFrameViewController.h"

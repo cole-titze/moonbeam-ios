@@ -66,6 +66,17 @@
     if (![resp isStatusOk]) {
         // Use the response error if the request failed
         errorMsg = resp.statusMessage;
+        // Sunshine still has an earlier PIN request open for this device
+        // (it keeps one for 5 minutes, e.g. after Cancel).
+        // Sunshine accepts a device only if exactly one of its paired entries
+        // has this device's certificate; pairing again adds another entry, so
+        // after a duplicate every later attempt fails here too.
+        if (resp.statusCode == 401) {
+            errorMsg = @"Sunshine refused this device's certificate. If this device is listed more than once on Sunshine's Clients page, remove the extra entries (or all of them and pair again).";
+        }
+        else if (resp.statusCode == 409) {
+            errorMsg = @"Sunshine is still waiting for an earlier PIN from this device. Cancel that request on Sunshine's PIN page, or wait up to 5 minutes, then try again.";
+        }
     }
     
     [_callback pairFailed:errorMsg];
