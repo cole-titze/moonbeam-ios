@@ -22,6 +22,19 @@ private let settingsSectionFoldIdentifiers = SettingsSectionID.allCases.map(\.ra
 /// Favorites starts open; every other section starts closed.
 private func settingsSectionDefaultExpanded(_ identifier: String) -> Bool {
     identifier == SettingsSectionID.favorites.rawValue
+        || identifier == SettingsSectionID.hostMode.rawValue
+        || identifier == SettingsSectionID.vnc.rawValue
+        || identifier == SettingsSectionID.rdp.rawValue
+}
+
+// The sidebar follows the Hosts screen's Sunshine | VNC | RDP mode (iOS):
+// in VNC/RDP it shows only those settings. MainFrameViewController owns the
+// mode; these match its key and RemoteDesktopSettings' keys.
+private let hostModeDefaultsKey = "MBHostMode"
+private let hostModeRequestedNotification = Notification.Name("MBHostModeRequested")
+private let hostModeDidChangeNotification = Notification.Name("MBHostModeDidChange")
+private func remoteDesktopDefaultsKey(_ name: String, _ hostProtocol: HostProtocol) -> String {
+    "MBRemoteDesktop.\(hostProtocol == .RDP ? "RDP" : "VNC").\(name)"
 }
 /// Applies the Favorites-open / rest-closed defaults once over any saved
 /// fold states from before Favorites became a section.
@@ -246,6 +259,12 @@ enum SettingsPersistenceScope {
 /// applied by the shared row descriptor, after this ordinary help lookup.
 private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpContent] = [
     // Video
+    "hostModeStack": .init(messageKey: "Which hosts the Hosts screen shows, and which settings are here. You can also switch with the tabs at the bottom of the Hosts screen.", learnMoreURLKey: nil),
+    "vncTouchModeStack": .init(messageKey: "Direct: tap where you touch to click, two-finger tap to right-click, drag to drag.\n\nTrackpad: drag to move the pointer, tap to click, two-finger tap to right-click. Touch and hold, then drag, to drag.", learnMoreURLKey: nil),
+    "rdpTouchModeStack": .init(messageKey: "Direct: tap where you touch to click, two-finger tap to right-click, drag to drag.\n\nTrackpad: drag to move the pointer, tap to click, two-finger tap to right-click. Touch and hold, then drag, to drag.", learnMoreURLKey: nil),
+    "vncReverseScrollingStack": .init(messageKey: "Off: the content follows your fingers, as on iPhone and iPad.", learnMoreURLKey: nil),
+    "rdpReverseScrollingStack": .init(messageKey: "Off: the content follows your fingers, as on iPhone and iPad.", learnMoreURLKey: nil),
+    "rdpDesktopSizeStack": .init(messageKey: "The Windows desktop size. Used the next time you connect.", learnMoreURLKey: nil),
     "bitrateStack": .init(messageKey: "bitrateStackTip", learnMoreURLKey: nil),
     "hdrStack": .init(messageKey: "hdrStackTip", learnMoreURLKey: nil),
     "yuv444Stack": .init(messageKey: "yuv444StackTip", learnMoreURLKey: nil),
@@ -455,6 +474,23 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case performanceGraph = "performanceGraphStack"
     case sendDummyEvent = "sendDummyEventStack"
 
+    // MARK: Mode, VNC and RDP (iOS)
+
+    case hostMode = "hostModeStack"
+    case vncTouchMode = "vncTouchModeStack"
+    case vncReverseScrolling = "vncReverseScrollingStack"
+    case rdpTouchMode = "rdpTouchModeStack"
+    case rdpReverseScrolling = "rdpReverseScrollingStack"
+    case rdpDesktopSize = "rdpDesktopSizeStack"
+
+    /// Mode/VNC/RDP rows aren't Sunshine stream settings: no favorites.
+    var isHostModeSetting: Bool {
+        switch self {
+        case .hostMode, .vncTouchMode, .vncReverseScrolling, .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize: return true
+        default: return false
+        }
+    }
+
     var id: String { rawValue }
 
     var titleKey: String {
@@ -563,6 +599,10 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .fullColorRange: return "Full Color Range"
         case .performanceGraph: return "Performance Graph  "
         case .sendDummyEvent: return "Send Dummy Event"
+        case .hostMode: return "Mode"
+        case .vncTouchMode, .rdpTouchMode: return "Touch Mode"
+        case .vncReverseScrolling, .rdpReverseScrolling: return "Reverse Scrolling"
+        case .rdpDesktopSize: return "Desktop Size"
         }
     }
 }
@@ -573,6 +613,10 @@ enum SettingsSectionID: String, CaseIterable, Identifiable {
     /// Rendered above the catalog from the saved favorites list; never part of
     /// `settingsCatalog`.
     case favorites = "SettingsSectionFavorites"
+    /// Sunshine | VNC | RDP (iOS, not while streaming).
+    case hostMode = "SettingsSectionHostMode"
+    case vnc = "SettingsSectionVNC"
+    case rdp = "SettingsSectionRDP"
     case video = "SettingsSectionVideo"
     case touchController = "SettingsSectionTouch&Controller"
     case controller = "SettingsSectionController"
@@ -1249,6 +1293,15 @@ private func settingsSanitizedAudioConfig(_ value: Int) -> Int {
 /// `SettingsSession` properties.
 @available(iOS 13.0, tvOS 13.0, *)
 final class SettingsItemRegistry: ObservableObject {
+    // MARK: Mode, VNC and RDP (iOS; stored in their own defaults, not the Sunshine settings)
+
+    let hostMode = SettingsItemModel<Int>(id: .hostMode, value: UserDefaults.standard.integer(forKey: hostModeDefaultsKey))
+    let vncTouchMode = SettingsItemModel<Int>(id: .vncTouchMode, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("touchMode", .VNC)))
+    let vncReverseScrolling = SettingsItemModel<Bool>(id: .vncReverseScrolling, value: UserDefaults.standard.bool(forKey: remoteDesktopDefaultsKey("reverseScrolling", .VNC)))
+    let rdpTouchMode = SettingsItemModel<Int>(id: .rdpTouchMode, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("touchMode", .RDP)))
+    let rdpReverseScrolling = SettingsItemModel<Bool>(id: .rdpReverseScrolling, value: UserDefaults.standard.bool(forKey: remoteDesktopDefaultsKey("reverseScrolling", .RDP)))
+    let rdpDesktopSize = SettingsItemModel<Int>(id: .rdpDesktopSize, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("desktopSize", .RDP)))
+
     // MARK: Video
 
     let streamProfile = SettingsItemModel<Int>(id: .streamProfile, value: 0)
@@ -1832,7 +1885,9 @@ private struct SettingsVideoResolution {
 @available(iOS 13.0, tvOS 13.0, *)
 final class SettingsSession: NSObject, ObservableObject {
     private static let customResolutionBasisKey = "SettingsCustomResolutionBasis.v1"
-    @Published var isStreaming = false
+    @Published var isStreaming = false {
+        didSet { if isStreaming != oldValue { hostModeVisibilityChanged() } }
+    }
     @Published private(set) var isGameProfileModified = false
     @Published private(set) var isTouchMouseZoomViewportEnabled = false
     fileprivate let itemRegistry = SettingsItemRegistry()
@@ -2184,6 +2239,16 @@ final class SettingsSession: NSObject, ObservableObject {
                 queue: .main
             ) { [weak self] notification in
                 self?.refreshResolutionGeometryAfterWindowChange(notification)
+            },
+            NotificationCenter.default.addObserver(
+                forName: hostModeDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let self else { return }
+                self.itemRegistry.hostMode.value = (notification.userInfo?["protocol"] as? Int)
+                    ?? UserDefaults.standard.integer(forKey: hostModeDefaultsKey)
+                self.hostModeVisibilityChanged()
             }
         ]
         
@@ -4040,7 +4105,7 @@ final class SettingsSession: NSObject, ObservableObject {
     lazy var settingsCatalog: [SettingsSectionDescriptor] = makeSettingsCatalog()
 
     private func makeSettingsCatalog() -> [SettingsSectionDescriptor] {
-        var sections: [SettingsSectionDescriptor] = [
+        var sections: [SettingsSectionDescriptor] = hostModeSettingsSections + [
             // Video
             SettingsSectionDescriptor(
                 id: .video,
@@ -4177,6 +4242,82 @@ final class SettingsSession: NSObject, ObservableObject {
             )
         }
         return sections
+    }
+
+    private var hostModeSettingsSections: [SettingsSectionDescriptor] {
+        guard !PublicUtils.isTVOS else { return [] }
+        let touchModeOptions: (SettingsSession) -> [SettingsPickerOption<Int>] = { _ in
+            [.init(value: 0, title: "Direct".localized), .init(value: 1, title: "Trackpad".localized)]
+        }
+        func saving<Value>(_ key: String) -> (SettingsSession, SettingsItemModel<Value>, Value) -> Void {
+            { _, model, newValue in
+                model.value = newValue
+                UserDefaults.standard.set(newValue, forKey: key)
+            }
+        }
+        return [
+            SettingsSectionDescriptor(
+                id: .hostMode,
+                titleKey: "Mode",
+                icon: UIImage(systemName: "switch.2"),
+                iconPointSize: 22,
+                iconWeight: .bold,
+                iconSizeConstraint: -12,
+                items: [
+                    pickerItem(
+                        \.hostMode,
+                        // The Hosts screen switches modes and tells every
+                        // session (hostModeDidChangeNotification).
+                        setValue: { _, _, newValue in
+                            NotificationCenter.default.post(name: hostModeRequestedNotification, object: nil,
+                                                            userInfo: ["protocol": newValue])
+                        },
+                        options: { _ in
+                            [.init(value: Int(HostProtocol.sunshine.rawValue), title: "Sunshine"),
+                             .init(value: Int(HostProtocol.VNC.rawValue), title: "VNC"),
+                             .init(value: Int(HostProtocol.RDP.rawValue), title: "RDP")]
+                        },
+                        distribution: .equal,
+                        hasInfo: true
+                    )
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: .vnc,
+                titleKey: "VNC",
+                icon: UIImage(systemName: "display"),
+                iconPointSize: 22,
+                iconWeight: .bold,
+                iconSizeConstraint: -12,
+                items: [
+                    pickerItem(\.vncTouchMode, setValue: saving(remoteDesktopDefaultsKey("touchMode", .VNC)),
+                               options: touchModeOptions, distribution: .equal, hasInfo: true),
+                    toggleItem(\.vncReverseScrolling, setValue: saving(remoteDesktopDefaultsKey("reverseScrolling", .VNC)),
+                               hasInfo: true)
+                ]
+            ),
+            SettingsSectionDescriptor(
+                id: .rdp,
+                titleKey: "RDP",
+                icon: UIImage(systemName: "pc"),
+                iconPointSize: 22,
+                iconWeight: .bold,
+                iconSizeConstraint: -12,
+                items: [
+                    pickerItem(\.rdpTouchMode, setValue: saving(remoteDesktopDefaultsKey("touchMode", .RDP)),
+                               options: touchModeOptions, distribution: .equal, hasInfo: true),
+                    toggleItem(\.rdpReverseScrolling, setValue: saving(remoteDesktopDefaultsKey("reverseScrolling", .RDP)),
+                               hasInfo: true),
+                    pickerItem(\.rdpDesktopSize, setValue: saving(remoteDesktopDefaultsKey("desktopSize", .RDP)),
+                               options: { _ in
+                                   [.init(value: 0, title: "Fit Screen".localized),
+                                    .init(value: 1, title: "1920 × 1080"),
+                                    .init(value: 2, title: "2560 × 1440")]
+                               },
+                               distribution: .proportionalToContent, hasInfo: true)
+                ]
+            )
+        ]
     }
 
     var allItemDescriptors: [SettingsItemDescriptor] {
@@ -5725,7 +5866,38 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     fileprivate func isVisible(_ item: SettingsItemDescriptor) -> Bool {
-        item.isAvailable && item.isVisible(self)
+        item.isAvailable && item.isVisible(self) && hostModeShows(item.id)
+    }
+
+    /// The VNC/RDP protocol the sidebar shows settings for, or nil for the
+    /// Sunshine settings (always while streaming, and on tvOS).
+    private var remoteDesktopSettingsProtocol: HostProtocol? {
+        guard !PublicUtils.isTVOS, !isStreaming else { return nil }
+        switch itemRegistry.hostMode.value {
+        case Int(HostProtocol.VNC.rawValue): return .VNC
+        case Int(HostProtocol.RDP.rawValue): return .RDP
+        default: return nil
+        }
+    }
+
+    private func hostModeShows(_ id: SettingsItemID) -> Bool {
+        switch id {
+        case .hostMode: return !PublicUtils.isTVOS && !isStreaming
+        case .vncTouchMode, .vncReverseScrolling: return remoteDesktopSettingsProtocol == .VNC
+        case .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize: return remoteDesktopSettingsProtocol == .RDP
+        default: return remoteDesktopSettingsProtocol == nil
+        }
+    }
+
+    /// The mode or streaming state changed: other rows show, and the
+    /// controller highlight moves to the mode row if its row went away.
+    fileprivate func hostModeVisibilityChanged() {
+        refreshConditionalVisibility(suppressEmerging: true)
+        objectWillChange.send()
+        if let highlightedID, !visibleNavigationIDs.contains(highlightedID) {
+            self.highlightedID = visibleNavigationIDs.contains(SettingsItemID.hostMode.rawValue)
+                ? SettingsItemID.hostMode.rawValue : visibleNavigationIDs.first
+        }
     }
 
     fileprivate func hasVisibleItems(_ descriptor: SettingsSectionDescriptor) -> Bool {
@@ -5741,7 +5913,7 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     private func favoriteIdentifier(for id: SettingsItemID) -> String? {
-        id.rawValue
+        id.isHostModeSetting ? nil : id.rawValue
     }
 
     func setMenuMode(_ newMode: SettingsMenuMode) {
@@ -6165,8 +6337,8 @@ final class SettingsSession: NSObject, ObservableObject {
         presentingController?.present(alert, animated: true)
     }
 
-    private var allSettingsNavigationIDs: [String] {
-        settingsCatalog.flatMap { descriptor -> [String] in
+    private func catalogNavigationIDs(_ sections: [SettingsSectionDescriptor]) -> [String] {
+        sections.flatMap { descriptor -> [String] in
             guard hasVisibleItems(descriptor) else { return [] }
             var ids = ["sectionHeader-\(descriptor.id.rawValue)"]
             guard isSectionExpanded(descriptor.id.rawValue),
@@ -6199,19 +6371,37 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     private var visibleNavigationIDs: [String] {
-        favoritesNavigationIDs + allSettingsNavigationIDs
+        catalogNavigationIDs(settingsCatalogSections(leading: true)) + favoritesNavigationIDs
+            + catalogNavigationIDs(settingsCatalogSections(leading: false))
+    }
+
+    /// Sections drawn above Favorites (Mode) or below them (the rest).
+    func settingsCatalogSections(leading: Bool) -> [SettingsSectionDescriptor] {
+        settingsCatalog.filter { ($0.id == .hostMode) == leading }
+    }
+
+    private var allSettingsNavigationIDs: [String] {
+        catalogNavigationIDs(settingsCatalogSections(leading: true)) + catalogNavigationIDs(settingsCatalogSections(leading: false))
     }
 
     private var sectionHeaderNavigationIDs: [String] {
+        settingsCatalogSections(leading: true).compactMap { descriptor in
+            hasVisibleItems(descriptor) ? "sectionHeader-\(descriptor.id.rawValue)" : nil
+        } +
         (hasVisibleFavorites ? [favoritesSectionHeaderNavigationID] : []) +
-            settingsCatalog.compactMap { descriptor in
+            settingsCatalogSections(leading: false).compactMap { descriptor in
                 hasVisibleItems(descriptor) ? "sectionHeader-\(descriptor.id.rawValue)" : nil
             }
     }
 
     private var completeNavigationOrderForHighlightRestoration: [String] {
+        restorationNavigationIDs(settingsCatalogSections(leading: true)) +
         [favoritesSectionHeaderNavigationID] + favoriteSettingIDs.map(favoriteRowNavigationID) +
-        settingsCatalog.flatMap { descriptor -> [String] in
+        restorationNavigationIDs(settingsCatalogSections(leading: false))
+    }
+
+    private func restorationNavigationIDs(_ sections: [SettingsSectionDescriptor]) -> [String] {
+        sections.flatMap { descriptor -> [String] in
             guard hasVisibleItems(descriptor) else { return [] }
             var ids = ["sectionHeader-\(descriptor.id.rawValue)"]
             if descriptor.itemsParticipateInControllerNavigation {
@@ -6982,19 +7172,29 @@ private enum SettingsItemDecorationMetrics {
 @available(iOS 14.0, tvOS 14.0, *)
 private struct SettingsRootView: View {
     @ObservedObject var store: SettingsSession
-#if os(iOS)
-    @AppStorage(RemoteDesktopSettings.hostModeKey) private var hostMode = 0
-#endif
 
-    /// The sidebar shows the Hosts screen's mode: Sunshine (these stream
-    /// settings) or VNC/RDP. While streaming it's always Sunshine.
-    private var remoteDesktopProtocol: HostProtocol? {
-#if os(iOS)
-        guard !store.isStreaming else { return nil }
-        if hostMode == Int(HostProtocol.VNC.rawValue) { return .VNC }
-        if hostMode == Int(HostProtocol.RDP.rawValue) { return .RDP }
-#endif
-        return nil
+    @ViewBuilder
+    private func catalogSection(_ descriptor: SettingsSectionDescriptor, controlContainerWidth: CGFloat) -> some View {
+        if store.hasVisibleItems(descriptor) {
+            SettingsSectionShell(
+                descriptor: descriptor,
+                store: store,
+                isExpanded: store.isSectionExpanded(descriptor.id.rawValue),
+                navigationState: store.navigationState,
+                showsNavigationHighlight: store.showsNavigationHighlight,
+                registersNavigationAnchors: store.registersNavigationAnchors,
+                themeRevision: store.themeRevision,
+                interactionState: store.sectionInteractionState(for: descriptor.id.rawValue),
+                toggle: { store.toggleSection(identifier: descriptor.id.rawValue) }
+            ) {
+                SettingsCatalogSectionItemsView(
+                    items: descriptor.items,
+                    store: store,
+                    controlContainerWidth: controlContainerWidth,
+                    participatesInControllerNavigation: descriptor.itemsParticipateInControllerNavigation
+                )
+            }
+        }
     }
 
     var body: some View {
@@ -7007,20 +7207,10 @@ private struct SettingsRootView: View {
                 let controlContainerWidth = layout.itemContainerWidth(for: contentWidth)
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
-#if os(iOS)
-                        if !store.isStreaming {
-                            SettingsModeHeader()
-                                .padding(.horizontal, 12)
-                                .padding(.bottom, 12)
+                        // Mode (iOS) sits above Favorites.
+                        ForEach(store.settingsCatalogSections(leading: true)) { descriptor in
+                            catalogSection(descriptor, controlContainerWidth: controlContainerWidth)
                         }
-#endif
-                        if let remoteDesktopProtocol {
-#if os(iOS)
-                            RemoteDesktopSidebarSettings(hostProtocol: remoteDesktopProtocol)
-                                .id(remoteDesktopProtocol.rawValue)
-                                .padding(.horizontal, 12)
-#endif
-                        } else {
                         if store.hasVisibleFavorites {
                             let favorites = store.favoritesSectionDescriptor
                             SettingsSectionShell(
@@ -7040,28 +7230,8 @@ private struct SettingsRootView: View {
                                 )
                             }
                         }
-                        ForEach(store.settingsCatalog) { descriptor in
-                                if store.hasVisibleItems(descriptor) {
-                                    SettingsSectionShell(
-                                        descriptor: descriptor,
-                                        store: store,
-                                        isExpanded: store.isSectionExpanded(descriptor.id.rawValue),
-                                        navigationState: store.navigationState,
-                                        showsNavigationHighlight: store.showsNavigationHighlight,
-                                        registersNavigationAnchors: store.registersNavigationAnchors,
-                                        themeRevision: store.themeRevision,
-                                        interactionState: store.sectionInteractionState(for: descriptor.id.rawValue),
-                                        toggle: { store.toggleSection(identifier: descriptor.id.rawValue) }
-                                    ) {
-                                        SettingsCatalogSectionItemsView(
-                                            items: descriptor.items,
-                                            store: store,
-                                            controlContainerWidth: controlContainerWidth,
-                                            participatesInControllerNavigation: descriptor.itemsParticipateInControllerNavigation
-                                        )
-                                    }
-                                }
-                            }
+                        ForEach(store.settingsCatalogSections(leading: false)) { descriptor in
+                            catalogSection(descriptor, controlContainerWidth: controlContainerWidth)
                         }
                     }
                     // A vertical SwiftUI ScrollView still adopts an oversized
@@ -8608,3 +8778,4 @@ extension SettingsSession {
         itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
     }
 }
+
