@@ -70,6 +70,19 @@ class HostCollectionViewController: UICollectionViewController, UICollectionView
     var minimumLineSpacing: CGFloat = 10
     var cellSize: CGSize = .zero
     private(set) var items = NSMutableArray()
+    /// Every host, whatever the mode; `items` holds the ones the mode shows.
+    private(set) var allHosts = NSMutableArray()
+    /// The mode switcher's filter: a HostProtocol raw value, or -1 to show
+    /// every host (tvOS, which has no switcher).
+    var protocolFilter: Int = -1 {
+        didSet { if oldValue != protocolFilter { applyProtocolFilter() } }
+    }
+    /// Shown when the mode has no hosts.
+    var emptyMessage: String? {
+        didSet { emptyLabel.text = emptyMessage; updateEmptyState() }
+    }
+    private let emptyLabel = UILabel()
+    private let emptyStateHeight: CGFloat = 160
     weak var deeplinkCoordinator: DeeplinkCoordinator?
 
     private var collectionViewHeightConstraint: NSLayoutConstraint?
@@ -157,6 +170,14 @@ class HostCollectionViewController: UICollectionViewController, UICollectionView
         collectionView.register(HostCell.self, forCellWithReuseIdentifier: "HostCell")
         collectionView.alwaysBounceVertical = false
         collectionView.showsVerticalScrollIndicator = false
+        emptyLabel.numberOfLines = 0
+        emptyLabel.textAlignment = .center
+        emptyLabel.font = .preferredFont(forTextStyle: .body)
+        emptyLabel.textColor = .secondaryLabel
+        emptyLabel.text = emptyMessage
+        emptyLabel.isHidden = true
+        collectionView.backgroundView = emptyLabel
+        updateEmptyState()
         updateTheme()
     }
 
@@ -169,27 +190,59 @@ class HostCollectionViewController: UICollectionViewController, UICollectionView
     }
 
     func addHost(_ host: TemporaryHost) {
-        if !items.contains(host) {
+        if !allHosts.contains(host) {
+            allHosts.add(host)
+        }
+        if shows(host) && !items.contains(host) {
             items.add(host)
             collectionView.reloadData()
+            updateEmptyState()
         }
         deeplinkCoordinator?.reportOnlineHost(host)
     }
 
     func removeHost(_ host: TemporaryHost) {
+        allHosts.remove(host)
         if items.contains(host) {
             items.remove(host)
             collectionView.reloadData()
+            updateEmptyState()
             refreshHostNavigationHudIfActive()
         }
     }
 
     func removeLastItem() {
-        if items.count > 0 {
+        if let last = items.lastObject {
+            allHosts.remove(last)
             items.removeLastObject()
             collectionView.reloadData()
+            updateEmptyState()
             refreshHostNavigationHudIfActive()
         }
+    }
+
+    private func shows(_ host: TemporaryHost) -> Bool {
+        protocolFilter < 0 || Int(host.hostProtocol.rawValue) == protocolFilter
+    }
+
+    private func applyProtocolFilter() {
+        items = NSMutableArray(array: allHosts.filter { ($0 as? TemporaryHost).map(shows) ?? false })
+        controllerNavigationSelectedIndexPath = nil
+        guard isViewLoaded else { return }
+        collectionView.reloadData()
+        updateEmptyState()
+        view.setNeedsLayout()
+    }
+
+    private func updateEmptyState() {
+        emptyLabel.isHidden = !(items.count == 0 && emptyMessage != nil)
+        if isViewLoaded { view.setNeedsLayout() }
+    }
+
+    /// The grid sizes itself to its content, so an empty mode keeps some
+    /// height for its message.
+    private func fittedHeight(_ contentHeight: CGFloat) -> CGFloat {
+        emptyLabel.isHidden ? contentHeight : max(contentHeight, emptyStateHeight)
     }
 
     private func numberOfRowsInCollectionView() -> Int {
@@ -222,10 +275,10 @@ class HostCollectionViewController: UICollectionViewController, UICollectionView
                     superViewBottomConstraint?.isActive = true
                 }
             } else {
-                collectionViewHeightConstraint?.constant = contentHeight
+                collectionViewHeightConstraint?.constant = fittedHeight(contentHeight)
             }
         } else {
-            collectionViewHeightConstraint?.constant = contentHeight
+            collectionViewHeightConstraint?.constant = fittedHeight(contentHeight)
         }
         
         if PublicUtils.isTVOS {

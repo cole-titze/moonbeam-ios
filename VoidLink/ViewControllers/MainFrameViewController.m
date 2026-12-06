@@ -71,6 +71,9 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
 @implementation MainFrameViewController {
     UILabel* waterMark;
     UIBarButtonItem* _addHostButton;
+#if !TARGET_OS_TV
+    UISegmentedControl* _modeSwitcher;
+#endif
     UIBarButtonItem* _helpButton;
 #if !TARGET_OS_TV
 #endif
@@ -164,6 +167,9 @@ static NSMutableSet* hostList;
 
 - (void)prepareDeeplinkHostView {
     [self closeSettingViewAnimated:NO];
+#if !TARGET_OS_TV
+    [self setHostMode:HostProtocolSunshine]; // deeplinks open Sunshine hosts
+#endif
     [self switchToHostView];
     [_discMan startDiscovery];
     [self.hostCollectionVC reportOnlineHostsForDeeplink];
@@ -273,6 +279,10 @@ static NSMutableSet* hostList;
     }
 #endif
 
+#if !TARGET_OS_TV
+    // The mode switcher takes the title's place on the Hosts screen.
+    self.navigationItem.titleView = _selectedHost == nil ? _modeSwitcher : nil;
+#endif
     if (_selectedHost != nil) {
         self.title = _selectedHost.name;
     }
@@ -1009,6 +1019,14 @@ static NSMutableSet* hostList;
 - (void) addHostTapped {
     [self applyThemeToNavigationControls];
     Log(LOG_D, @"Tapped add host");
+#if !TARGET_OS_TV
+    // Add Host adds a host for the mode the switcher is on.
+    HostProtocol mode = [self hostMode];
+    [self pickOSForNewHostThen:^(HostOS os) {
+        if (mode == HostProtocolSunshine) [self addSunshineHostWithOS:os];
+        else [self addRemoteDesktopHost:mode os:os];
+    }];
+#else
     UIAlertController* picker = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add Host"]
                                                                     message:[LocalizationHelper localizedStringForKey:@"Which kind of host?"]
                                                              preferredStyle:UIAlertControllerStyleActionSheet];
@@ -1026,7 +1044,43 @@ static NSMutableSet* hostList;
     picker.popoverPresentationController.sourceView = anchor;
     picker.popoverPresentationController.sourceRect = anchor.bounds;
     [[self activeViewController] presentViewController:picker animated:YES completion:nil];
+#endif
 }
+
+#if !TARGET_OS_TV
+// Mode switcher: Sunshine | VNC | RDP at the top of the Hosts screen. Each
+// mode shows only its own hosts; the last mode is remembered. tvOS has no
+// VNC/RDP viewer, so it has no switcher and shows every host.
+static NSString* const HostModeKey = @"MBHostMode";
+
+- (HostProtocol)hostMode {
+    NSInteger mode = [[NSUserDefaults standardUserDefaults] integerForKey:HostModeKey];
+    return (mode == HostProtocolVNC || mode == HostProtocolRDP) ? (HostProtocol)mode : HostProtocolSunshine;
+}
+
+- (void)setUpModeSwitcher {
+    _modeSwitcher = [[UISegmentedControl alloc] initWithItems:@[@"Sunshine", @"VNC", @"RDP"]];
+    [_modeSwitcher addTarget:self action:@selector(modeSwitcherChanged:) forControlEvents:UIControlEventValueChanged];
+    [self setHostMode:[self hostMode]];
+}
+
+- (void)modeSwitcherChanged:(UISegmentedControl*)switcher {
+    [self setHostMode:(HostProtocol)switcher.selectedSegmentIndex];
+}
+
+- (void)setHostMode:(HostProtocol)mode {
+    [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:HostModeKey];
+    _modeSwitcher.selectedSegmentIndex = mode;
+    NSString* message;
+    switch (mode) {
+        case HostProtocolVNC: message = @"No VNC hosts yet.\nTap Add Host to add one."; break;
+        case HostProtocolRDP: message = @"No RDP hosts yet.\nTap Add Host to add one."; break;
+        default: message = @"No Sunshine hosts found yet.\nThey show up here when found on your network, or tap Add Host."; break;
+    }
+    self.hostCollectionVC.emptyMessage = [LocalizationHelper localizedStringForKey:message];
+    self.hostCollectionVC.protocolFilter = mode;
+}
+#endif
 
 // Add Host asks for the host's OS before the address (the same choices as
 // Set OS); Skip leaves it unset.
@@ -3391,6 +3445,9 @@ static ThemeEffectsView* themeEffectsView;
     
     // 通知子控制器已添加完成
     [self.hostCollectionVC didMoveToParentViewController:self];
+#if !TARGET_OS_TV
+    [self setUpModeSwitcher];
+#endif
 
 }
 
