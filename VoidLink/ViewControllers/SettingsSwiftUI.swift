@@ -6982,6 +6982,20 @@ private enum SettingsItemDecorationMetrics {
 @available(iOS 14.0, tvOS 14.0, *)
 private struct SettingsRootView: View {
     @ObservedObject var store: SettingsSession
+#if os(iOS)
+    @AppStorage(RemoteDesktopSettings.hostModeKey) private var hostMode = 0
+#endif
+
+    /// The sidebar shows the Hosts screen's mode: Sunshine (these stream
+    /// settings) or VNC/RDP. While streaming it's always Sunshine.
+    private var remoteDesktopProtocol: HostProtocol? {
+#if os(iOS)
+        guard !store.isStreaming else { return nil }
+        if hostMode == Int(HostProtocol.VNC.rawValue) { return .VNC }
+        if hostMode == Int(HostProtocol.RDP.rawValue) { return .RDP }
+#endif
+        return nil
+    }
 
     var body: some View {
         GeometryReader { viewport in
@@ -6994,14 +7008,19 @@ private struct SettingsRootView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
 #if os(iOS)
-                        // These are the Sunshine settings; VNC and RDP have their
-                        // own pages (not while streaming).
                         if !store.isStreaming {
-                            SunshineSettingsModeHeader()
+                            SettingsModeHeader()
                                 .padding(.horizontal, 12)
                                 .padding(.bottom, 12)
                         }
 #endif
+                        if let remoteDesktopProtocol {
+#if os(iOS)
+                            RemoteDesktopSidebarSettings(hostProtocol: remoteDesktopProtocol)
+                                .id(remoteDesktopProtocol.rawValue)
+                                .padding(.horizontal, 12)
+#endif
+                        } else {
                         if store.hasVisibleFavorites {
                             let favorites = store.favoritesSectionDescriptor
                             SettingsSectionShell(
@@ -7043,6 +7062,7 @@ private struct SettingsRootView: View {
                                     }
                                 }
                             }
+                        }
                     }
                     // A vertical SwiftUI ScrollView still adopts an oversized
                     // child's intrinsic width. Pin the catalog to the viewport so

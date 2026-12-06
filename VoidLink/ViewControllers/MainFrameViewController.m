@@ -1044,24 +1044,21 @@ static NSMutableSet* hostList;
 - (void) addHostTapped {
     [self applyThemeToNavigationControls];
     Log(LOG_D, @"Tapped add host");
-#if !TARGET_OS_TV
-    // Add Host adds a host for the mode the switcher is on.
-    HostProtocol mode = [self hostMode];
-    [self pickOSForNewHostThen:^(HostOS os) {
-        if (mode == HostProtocolSunshine) [self addSunshineHostWithOS:os];
-        else [self addRemoteDesktopHost:mode os:os];
-    }];
-#else
+    // On iOS, picking a kind also switches the mode tabs to it, so the new
+    // host shows up on the screen you're looking at.
     UIAlertController* picker = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add Host"]
                                                                     message:[LocalizationHelper localizedStringForKey:@"Which kind of host?"]
                                                              preferredStyle:UIAlertControllerStyleActionSheet];
     [picker addAction:[UIAlertAction actionWithTitle:@"Sunshine" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self showHostModeForNewHost:HostProtocolSunshine];
         [self pickOSForNewHostThen:^(HostOS os) { [self addSunshineHostWithOS:os]; }];
     }]];
     [picker addAction:[UIAlertAction actionWithTitle:@"VNC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self showHostModeForNewHost:HostProtocolVNC];
         [self pickOSForNewHostThen:^(HostOS os) { [self addRemoteDesktopHost:HostProtocolVNC os:os]; }];
     }]];
     [picker addAction:[UIAlertAction actionWithTitle:@"RDP" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [self showHostModeForNewHost:HostProtocolRDP];
         [self pickOSForNewHostThen:^(HostOS os) { [self addRemoteDesktopHost:HostProtocolRDP os:os]; }];
     }]];
     [picker addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
@@ -1069,6 +1066,11 @@ static NSMutableSet* hostList;
     picker.popoverPresentationController.sourceView = anchor;
     picker.popoverPresentationController.sourceRect = anchor.bounds;
     [[self activeViewController] presentViewController:picker animated:YES completion:nil];
+}
+
+- (void) showHostModeForNewHost:(HostProtocol)mode {
+#if !TARGET_OS_TV
+    [self setHostMode:mode];
 #endif
 }
 
@@ -1092,8 +1094,8 @@ static NSString* const HostModeKey = @"MBHostMode";
         [self setHostMode:[self hostMode]];
         return;
     }
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(remoteDesktopSettingsRequested:)
-                                                 name:RemoteDesktopSettings.showSettingsNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostModeRequested:)
+                                                 name:RemoteDesktopSettings.hostModeRequestedNotification object:nil];
     NSArray<NSArray*>* modes = @[@[@"Sunshine", @"sun.max"], @[@"VNC", @"display"], @[@"RDP", @"pc"]];
     NSMutableArray<UITabBarItem*>* items = [NSMutableArray array];
     for (NSUInteger i = 0; i < modes.count; i++) {
@@ -1120,24 +1122,11 @@ static NSString* const HostModeKey = @"MBHostMode";
     [self setHostMode:(HostProtocol)(([self hostMode] + (forward ? 1 : count - 1)) % count)];
 }
 
-// The sidebar holds the Sunshine settings; VNC and RDP have their own page
-// (the Settings button), so the swipe doesn't open the sidebar in those modes.
-- (BOOL)revealControllerPanGestureShouldBegin:(SWRevealViewController *)revealController {
-    if (_selectedHost == nil && [self hostMode] != HostProtocolSunshine
-        && revealController.frontViewPosition == FrontViewPositionLeft) {
-        return NO;
-    }
-    return YES;
-}
-
 - (void)tabBar:(UITabBar*)tabBar didSelectItem:(UITabBarItem*)item {
     [self setHostMode:(HostProtocol)item.tag];
 }
 
 - (void)setHostMode:(HostProtocol)mode {
-    if (mode != HostProtocolSunshine && self.revealViewController.frontViewPosition != FrontViewPositionLeft) {
-        [self.revealViewController revealToggleAnimated:YES]; // the sidebar holds the Sunshine settings
-    }
     [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:HostModeKey];
     _modeTabBar.selectedItem = _modeTabBar.items[mode];
     NSString* message;
@@ -1152,45 +1141,17 @@ static NSString* const HostModeKey = @"MBHostMode";
 #endif
 
 #if !TARGET_OS_TV
-// The VNC/RDP settings page; its mode switcher's Sunshine opens the sidebar.
-- (void)showRemoteDesktopSettings:(HostProtocol)mode {
-    __weak MainFrameViewController* weakSelf = self;
-    UIViewController* settings = [RemoteDesktopSettings settingsViewControllerForProtocol:mode showSunshine:^{
-        MainFrameViewController* strongSelf = weakSelf;
-        if (strongSelf && strongSelf.revealViewController.frontViewPosition == FrontViewPositionLeft) {
-            [strongSelf.revealViewController revealToggle:nil];
-        }
-    }];
-    settings.modalPresentationStyle = UIModalPresentationFormSheet;
-    [[self activeViewController] presentViewController:settings animated:YES completion:nil];
-}
-
-// The Sunshine sidebar's mode switcher picked VNC or RDP: close the sidebar
-// and show that page.
-- (void)remoteDesktopSettingsRequested:(NSNotification*)notification {
-    if ([self isStreaming]) return;
-    HostProtocol mode = (HostProtocol)[notification.userInfo[@"protocol"] intValue];
-    if (mode != HostProtocolVNC && mode != HostProtocolRDP) return;
-    if (self.revealViewController.frontViewPosition != FrontViewPositionLeft) {
-        [self.revealViewController revealToggle:nil];
-    }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [self showRemoteDesktopSettings:mode];
-    });
+// The settings sidebar's mode switcher picked a mode (the sidebar shows that
+// mode's settings).
+- (void)hostModeRequested:(NSNotification*)notification {
+    if ([self isStreaming] || _selectedHost != nil) return;
+    NSInteger mode = [notification.userInfo[@"protocol"] integerValue];
+    if (mode < HostProtocolSunshine || mode > HostProtocolRDP) return;
+    [self setHostMode:(HostProtocol)mode];
 }
 #endif
 
-// Settings shows the current mode's settings: the Sunshine sidebar, or the
-// VNC/RDP page (none of the stream settings apply to those).
 - (void)settingsButtonTapped:(id)sender {
-#if !TARGET_OS_TV
-    HostProtocol mode = [self hostMode];
-    if (_selectedHost == nil && mode != HostProtocolSunshine && ![self isStreaming]
-        && self.revealViewController.frontViewPosition == FrontViewPositionLeft) {
-        [self showRemoteDesktopSettings:mode];
-        return;
-    }
-#endif
     [self.revealViewController revealToggle:sender];
 }
 
