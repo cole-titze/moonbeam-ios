@@ -201,10 +201,7 @@ class HostCardView: UIView {
             return
         }
         guard host?.pairState == pairStatePaired, host?.state == .online, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.appButtonTapped(for: host)
@@ -218,10 +215,7 @@ class HostCardView: UIView {
         // ping, which many hosts (e.g. Windows) don't answer.
         let canLaunch = host?.isSunshineHost == false || (host?.pairState == pairStatePaired && host?.state == .online)
         guard canLaunch, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.launchButtonTapped(for: host)
@@ -232,10 +226,7 @@ class HostCardView: UIView {
 
     @objc func wakeupButtonTapped() {
         guard host?.state != .online, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.wakeupButtonTapped(for: host)
@@ -246,10 +237,7 @@ class HostCardView: UIView {
 
     @objc func pairButtonTapped() {
         guard !pairButton.isHidden, self.parentViewController?.hasNoPresentedVC == true else { return }
-        if longPressFired {
-            longPressFired = false
-            return
-        }
+        if consumeLongPressRelease() { return }
         guard let host else { return }
         if let delegate {
             delegate.pairButtonTapped(for: host)
@@ -258,7 +246,21 @@ class HostCardView: UIView {
         }
     }
 
+    /// The release of the long press that opened the card's menu can arrive
+    /// as a button tap; skip only that one. Clear the flag once the long press
+    /// is over, or the next real tap (e.g. Launch after Set OS) was swallowed.
+    private func consumeLongPressRelease() -> Bool {
+        guard longPressFired else { return false }
+        longPressFired = false
+        return true
+    }
+
     @objc func hostCardLongPressed(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+            // Any tap from this release is delivered before this runs.
+            DispatchQueue.main.async { [weak self] in self?.longPressFired = false }
+            return
+        }
         guard gesture.state == .began, let host else { return }
         longPressFired = true
         if let delegate {
