@@ -3,8 +3,8 @@
 //  Moonbeam
 //
 //  A small RFB (VNC) client: RFC 6143 handshake, None / VNC / Apple Remote
-//  Desktop authentication, VeNCrypt (TLS) encryption, and Raw, CopyRect and
-//  ZRLE framebuffer updates.
+//  Desktop authentication, VeNCrypt (TLS) encryption, macOS Screen Sharing's
+//  RSA login and encryption, and Raw, CopyRect and ZRLE framebuffer updates.
 //  The protocol runs on its own thread with blocking socket reads; delegate
 //  callbacks arrive on the main queue.
 //
@@ -87,8 +87,22 @@ final class VNCClient {
     private var credentialSemaphore: DispatchSemaphore?
     /// Set once VeNCrypt has started TLS; all I/O goes through it from then on.
     private var tls: VNCTLS?
-    /// Whether the session is encrypted (VeNCrypt). Read after didConnect.
+    /// Whether the session is encrypted (VeNCrypt or a Mac's own). Read after didConnect.
     private(set) var isEncrypted = false
+    /// Use a Mac's RSA login and encryption when offered (Mac Encryption setting).
+    private let macEncryption: Bool
+    /// The AES key the Mac RSA login sent; it unwraps the first encryption key.
+    private var macWrapKey: Data?
+    /// Mac encryption state: reads switch to records when the key arrives,
+    /// writes once the server has been told.
+    private var macCipher: VNCMacCipher?
+    private var macReads = false
+    private var macWrites = false
+    /// Bytes already read from the socket when reads switched to records.
+    private var macRaw: [UInt8] = []
+    /// The current record's decrypted body, not yet consumed.
+    private var macPlain: [UInt8] = []
+    private var macPlainStart = 0
     private var thread: Thread?
     private let sendQueue = DispatchQueue(label: "moonbeam.vnc.send")
 
@@ -106,11 +120,12 @@ final class VNCClient {
     /// 16-bit colour (RGB565): 2 bytes a pixel instead of 3 or 4.
     private let fewerColors: Bool
 
-    init(host: String, port: UInt16, credentials: VNCCredentials?, fewerColors: Bool = false) {
+    init(host: String, port: UInt16, credentials: VNCCredentials?, fewerColors: Bool = false, macEncryption: Bool = false) {
         self.host = host
         self.port = port
         self.savedCredentials = credentials
         self.fewerColors = fewerColors
+        self.macEncryption = macEncryption
     }
 
     deinit {
@@ -244,12 +259,58 @@ final class VNCClient {
         return true
     }
 
-    /// recv(), or a TLS read once VeNCrypt has started.
-    private func receive(_ destination: UnsafeMutableRawPointer, _ count: Int) -> Int {
+    /// recv(), or a TLS read once VeNCrypt has started, or decrypted Mac records.
+    private func receive(_ destination: UnsafeMutableRawPointer, _ count: Int) throws -> Int {
+        if macReads {
+            return try receiveMacRecords(destination, count)
+        }
         if let tls {
             return tls.read(into: destination, length: count)
         }
         return recv(socketFD, destination, count, 0)
+    }
+
+    /// Copies out decrypted bytes, reading the next record when needed. A
+    /// large message can span records; their bodies form one byte stream.
+    private func receiveMacRecords(_ destination: UnsafeMutableRawPointer, _ count: Int) throws -> Int {
+        while macPlainStart == macPlain.count {
+            let header = try readMacRaw(2)
+            let length = Int(header[0]) << 8 | Int(header[1])
+            guard length > 0, length % 16 == 0 else { throw VNCError.protocolError("bad encrypted record length \(length)") }
+            let ciphertext = try readMacRaw(length)
+            guard let cipher = macCipher, let body = cipher.decryptRecord(Data(ciphertext)) else {
+                throw VNCError.protocolError("couldn't decrypt a message from the Mac")
+            }
+            macPlain = [UInt8](body)
+            macPlainStart = 0
+        }
+        let n = min(count, macPlain.count - macPlainStart)
+        macPlain.withUnsafeBufferPointer { buffer in
+            _ = memcpy(destination, buffer.baseAddress! + macPlainStart, n)
+        }
+        macPlainStart += n
+        return n
+    }
+
+    /// Exactly `count` encrypted bytes from the socket (after any left over
+    /// from before the switch).
+    private func readMacRaw(_ count: Int) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: count)
+        var copied = min(count, macRaw.count)
+        if copied > 0 {
+            bytes.replaceSubrange(0..<copied, with: macRaw[0..<copied])
+            macRaw.removeFirst(copied)
+        }
+        while copied < count {
+            let n = bytes.withUnsafeMutableBytes { buffer in
+                recv(socketFD, buffer.baseAddress! + copied, count - copied, 0)
+            }
+            if n <= 0 {
+                try throwClosed()
+            }
+            copied += n
+        }
+        return bytes
     }
 
     private func throwClosed() throws -> Never {
@@ -272,8 +333,8 @@ final class VNCClient {
             readEnd -= readStart
             readStart = 0
         }
-        let count = readBuffer.withUnsafeMutableBufferPointer { buffer in
-            receive(buffer.baseAddress! + readEnd, buffer.count - readEnd)
+        let count = try readBuffer.withUnsafeMutableBufferPointer { buffer in
+            try receive(buffer.baseAddress! + readEnd, buffer.count - readEnd)
         }
         if count <= 0 {
             try throwClosed()
@@ -289,7 +350,7 @@ final class VNCClient {
                 // Large reads go straight to the destination.
                 let remaining = count - copied
                 if remaining >= readBuffer.count / 2 {
-                    let n = receive(destination + copied, remaining)
+                    let n = try receive(destination + copied, remaining)
                     if n <= 0 {
                         try throwClosed()
                     }
@@ -344,6 +405,16 @@ final class VNCClient {
 
     /// Sends during the handshake (on the protocol thread).
     private func sendNow(_ bytes: [UInt8]) throws {
+        if macWrites {
+            guard let record = macCipher?.encryptRecord(Data(bytes)) else {
+                throw VNCError.protocolError("couldn't encrypt a message")
+            }
+            return try sendRaw(Array(record))
+        }
+        try sendRaw(bytes)
+    }
+
+    private func sendRaw(_ bytes: [UInt8]) throws {
         if let tls {
             let ok = bytes.withUnsafeBytes { tls.writeBytes($0.baseAddress!, length: bytes.count, timeout: 10) }
             guard ok else { throw VNCError.connectionFailed(Self.sendFailedReason) }
@@ -371,8 +442,16 @@ final class VNCClient {
             let stop = self.cancelled
             let ready = self.ready
             let tls = self.tls
+            let macCipher = self.macWrites ? self.macCipher : nil
             self.socketLock.unlock()
             guard fd >= 0, !stop, ready else { return }
+            var bytes = bytes
+            if let macCipher {
+                // One message per record. This serial queue keeps records
+                // in sequence-number order on the wire.
+                guard let record = macCipher.encryptRecord(Data(bytes)) else { return }
+                bytes = Array(record)
+            }
             if let tls {
                 // A failure shows up as a closed connection in the read loop.
                 _ = bytes.withUnsafeBytes { tls.writeBytes($0.baseAddress!, length: bytes.count, timeout: 10) }
@@ -423,9 +502,10 @@ final class VNCClient {
             }
             let offered = try readBytes(count)
             NSLog("VNC: server offers security types %@", offered.map(String.init).joined(separator: ","))
-            // Prefer encryption (VeNCrypt), then no auth, then a VNC password,
-            // then a macOS user login.
-            guard let chosen = [UInt8(19), 1, 2, 30].first(where: offered.contains) else {
+            // Prefer encryption (VeNCrypt, or a Mac's own when that setting
+            // is on), then no auth, then a VNC password, then a macOS user login.
+            let preference: [UInt8] = macEncryption ? [19, 33, 1, 2, 30] : [19, 1, 2, 30]
+            guard let chosen = preference.first(where: offered.contains) else {
                 throw VNCError.unsupportedSecurity(offered)
             }
             securityType = chosen
@@ -442,6 +522,8 @@ final class VNCClient {
             try readSecurityResult(clientMinor: clientMinor)
         case 19:
             try veNCrypt(clientMinor: clientMinor)
+        case 33 where macEncryption:
+            try macRSALogin()
         case 30:
             let generator = try readU16()
             let keyLength = Int(try readU16())
@@ -464,8 +546,9 @@ final class VNCClient {
         authenticated = true
         socketLock.unlock()
 
-        // ClientInit: share the desktop with other viewers.
-        try sendNow([1])
+        // ClientInit: share the desktop with other viewers. Apple's viewers
+        // also set 0x80 and 0x40, which the encrypted handshake follows.
+        try sendNow([macWrapKey == nil ? 1 : 0xC1])
 
         // ServerInit
         let width = Int(try readU16())
@@ -475,6 +558,11 @@ final class VNCClient {
         guard nameLength < 64 * 1024 else { throw VNCError.protocolError("desktop name too long") }
         let name = String(decoding: try readBytes(nameLength), as: UTF8.self)
         try resizeFramebuffer(width: width, height: height)
+
+        if let wrapKey = macWrapKey {
+            try startMacEncryption(wrapKey: wrapKey)
+            macWrapKey = nil
+        }
 
         if fewerColors {
             // SetPixelFormat: 16bpp, depth 16, little-endian true colour, RGB565.
@@ -606,6 +694,119 @@ final class VNCClient {
         socketLock.unlock()
     }
 
+    // MARK: - macOS Screen Sharing encryption
+
+    /// The Mac's RSA login (security type 33, the non-SRP "RSA1" variant):
+    /// fetch the Mac's RSA key, then send the credentials AES-encrypted under
+    /// a random key, and that key RSA-encrypted. The random key then unwraps
+    /// the Mac's first encryption key.
+    private func macRSALogin() throws {
+        // RSA1 key request: u32 length, u16 version 0x0100, "RSA1", u16 type 0, u16 0.
+        try sendNow([0, 0, 0, 10, 1, 0] + Array("RSA1".utf8) + [0, 0, 0, 0])
+        let length = Int(try readU32())
+        guard length >= 6, length < 64 * 1024 else { throw VNCError.protocolError("bad RSA key reply") }
+        let reply = try readBytes(length)
+        // u16, then u32 key length, then the DER public key.
+        let keyLength = Int(reply[2]) << 24 | Int(reply[3]) << 16 | Int(reply[4]) << 8 | Int(reply[5])
+        guard keyLength > 0, 6 + keyLength <= reply.count else { throw VNCError.protocolError("bad RSA key reply") }
+        let publicKey = Data(reply[6..<(6 + keyLength)])
+
+        let credentials = try obtainCredentials(needsUsername: true)
+        var key = [UInt8](repeating: 0, count: 16)
+        guard SecRandomCopyBytes(kSecRandomDefault, key.count, &key) == errSecSuccess,
+              let packet = VNCCrypto.macRSALogin(withPublicKey: publicKey, aesKey: Data(key),
+                                                 username: credentials.username, password: credentials.password) else {
+            throw VNCError.protocolError("couldn't compute the macOS login response")
+        }
+        try sendNow(be32(UInt32(packet.count)) + Array(packet))
+        // 4 unused bytes, then the result (0 = success).
+        try skip(4)
+        guard try readU32() == 0 else {
+            throw VNCError.authenticationFailed("The password or user name is wrong.")
+        }
+        usedCredentials = credentials
+        macWrapKey = Data(key)
+        NSLog("VNC: Mac RSA login accepted")
+    }
+
+    /// Asks the Mac to encrypt the session and switches to its records once
+    /// it sends the key. Runs right after ServerInit, before anything else
+    /// is sent, so no plaintext message can follow the switch.
+    private func startMacEncryption(wrapKey: Data) throws {
+        // ViewerInfo: u16 version 1, u32 app, app version 6.1.0, macOS 15.3.0,
+        // then a 32-byte feature mask, all zero so the Mac sends no Apple-only
+        // messages Moonbeam can't read.
+        var viewerInfo: [UInt8] = [0x21, 0] + be16(0x3E) + be16(1) + be32(2)
+        for part: UInt32 in [6, 1, 0, 15, 3, 0] {
+            viewerInfo += be32(part)
+        }
+        viewerInfo += [UInt8](repeating: 0, count: 32)
+        // SetEncryption, command 1: start, with AES-128 (method 1).
+        let startEncryption: [UInt8] = [0x12, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1]
+        try sendNow(viewerInfo + startEncryption)
+
+        // The key comes as a FramebufferUpdate rectangle with encoding 1103.
+        // Give up after 10 seconds rather than wait forever.
+        var timeout = timeval(tv_sec: 10, tv_usec: 0)
+        setsockopt(socketFD, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        let started = Date()
+        var keyMessage: [UInt8]?
+        do {
+            while keyMessage == nil {
+                let type = try readU8()
+                switch type {
+                case 0:
+                    _ = try readU8()
+                    let rectCount = Int(try readU16())
+                    for _ in 0..<rectCount {
+                        _ = try readU16(); _ = try readU16()
+                        let w = Int(try readU16()), h = Int(try readU16())
+                        let encoding = Int32(bitPattern: try readU32())
+                        switch encoding {
+                        case 1103: keyMessage = try readBytes(36)
+                        case -223: try resizeFramebuffer(width: w, height: h)
+                        default: throw VNCError.protocolError("unexpected encoding \(encoding) before encryption")
+                        }
+                    }
+                case 2: // Bell
+                    break
+                case 3: // ServerCutText
+                    try skip(3)
+                    try skip(Int(Int32(bitPattern: try readU32()).magnitude))
+                case 0x14: // Apple: the Mac's user session changed (8 bytes)
+                    try skip(7)
+                default:
+                    throw VNCError.protocolError("unexpected message \(type) before encryption")
+                }
+            }
+        } catch VNCError.connectionFailed(let reason) where reason == Self.closedReason && Date().timeIntervalSince(started) >= 9 {
+            throw VNCError.connectionFailed("The Mac didn't turn on encryption. Turn off Mac Encryption in the VNC settings and try again.")
+        }
+        timeout = timeval(tv_sec: 0, tv_usec: 0)
+        setsockopt(socketFD, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+
+        let cipher = VNCMacCipher(wrapKey: wrapKey)
+        guard let keyMessage, cipher.installKeyMessage(Data(keyMessage)) else {
+            throw VNCError.protocolError("bad encryption key from the Mac")
+        }
+        // Everything the Mac sends from here on is in records, including any
+        // bytes already read into the buffer.
+        socketLock.lock()
+        macRaw = Array(readBuffer[readStart..<readEnd])
+        readStart = 0
+        readEnd = 0
+        macCipher = cipher
+        macReads = true
+        socketLock.unlock()
+        // SetEncryption, command 2, still in plaintext; then our side switches too.
+        try sendNow([0x12, 0, 0, 2, 0, 1, 0, 0])
+        socketLock.lock()
+        macWrites = true
+        isEncrypted = true
+        socketLock.unlock()
+        NSLog("VNC: Mac encryption on")
+    }
+
     private func readSecurityResult(clientMinor: Int) throws {
         let result = try readU32()
         guard result != 0 else { return }
@@ -671,6 +872,8 @@ final class VNCClient {
                 try skip(count * 6)
             case 2: // Bell
                 break
+            case 0x14 where macCipher != nil: // Apple: user session changed
+                try skip(7)
             case 3: // ServerCutText (Latin-1)
                 try skip(3)
                 let length = Int32(bitPattern: try readU32())
@@ -717,6 +920,10 @@ final class VNCClient {
                 changed = true
             case -224: // LastRect
                 break
+            case 1103 where macCipher != nil: // Mac encryption: new key and IV
+                guard let cipher = macCipher, cipher.installKeyMessage(Data(try readBytes(36))) else {
+                    throw VNCError.protocolError("bad encryption key from the Mac")
+                }
             default:
                 throw VNCError.protocolError("unexpected encoding \(encoding)")
             }

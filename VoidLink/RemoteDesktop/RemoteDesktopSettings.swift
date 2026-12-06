@@ -86,6 +86,8 @@ import UIKit
     }
 
     static var vncViewOnly: Bool { flag("viewOnly", .VNC, default: false) }
+    /// Beta: macOS Screen Sharing's own login and encryption (security type 33).
+    static var vncMacEncryption: Bool { flag("macEncryption", .VNC, default: false) }
     static func syncsClipboard(for hostProtocol: HostProtocol) -> Bool {
         flag("clipboard", hostProtocol, default: true)
     }

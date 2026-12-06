@@ -216,7 +216,8 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     private func startVNC(credentials: VNCCredentials?) {
         let port = unlockingMac ? (linkedVNCHost?.remoteDesktopPort ?? host.remoteDesktopPort) : host.remoteDesktopPort
         let client = VNCClient(host: hostAddress, port: port, credentials: credentials,
-                               fewerColors: RemoteDesktopSettings.vncFewerColors)
+                               fewerColors: RemoteDesktopSettings.vncFewerColors,
+                               macEncryption: RemoteDesktopSettings.vncMacEncryption)
         client.delegate = self
         session = client
         client.connect()
