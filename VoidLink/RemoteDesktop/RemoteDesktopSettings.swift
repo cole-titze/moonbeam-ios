@@ -55,9 +55,9 @@ import UIKit
     static let defaultPointerSpeed = 1.5
 
     static func pointerSpeed(for hostProtocol: HostProtocol) -> Double {
-        guard let saved = UserDefaults.standard.object(forKey: key("pointerSpeed", hostProtocol)) as? Double else {
-            return defaultPointerSpeed
-        }
+        let speedKey = key("pointerSpeed", hostProtocol)
+        guard UserDefaults.standard.object(forKey: speedKey) != nil else { return defaultPointerSpeed }
+        let saved = UserDefaults.standard.double(forKey: speedKey)
         return min(max(saved, pointerSpeedRange.lowerBound), pointerSpeedRange.upperBound)
     }
 

@@ -40,9 +40,9 @@ private func remoteDesktopDefaultsKey(_ name: String, _ hostProtocol: HostProtoc
 private let pointerSpeedDidChangeNotification = Notification.Name("MBRemoteDesktopPointerSpeedDidChange")
 private let pointerSpeedRange: ClosedRange<Double> = 0.5...4
 private func savedPointerSpeed(_ hostProtocol: HostProtocol) -> Double {
-    guard let saved = UserDefaults.standard.object(forKey: remoteDesktopDefaultsKey("pointerSpeed", hostProtocol)) as? Double else {
-        return 1.5
-    }
+    let key = remoteDesktopDefaultsKey("pointerSpeed", hostProtocol)
+    guard UserDefaults.standard.object(forKey: key) != nil else { return 1.5 }
+    let saved = UserDefaults.standard.double(forKey: key)
     return min(max(saved, pointerSpeedRange.lowerBound), pointerSpeedRange.upperBound)
 }
 /// Applies the Favorites-open / rest-closed defaults once over any saved
