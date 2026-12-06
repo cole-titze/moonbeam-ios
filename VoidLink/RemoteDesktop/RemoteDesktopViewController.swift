@@ -85,6 +85,9 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     /// Set once a connection succeeds, so a later drop can reconnect.
     private var hasConnected = false
     private var reconnectAttempts = 0
+    /// Clears reconnectAttempts once a connection has stayed up a while, so a
+    /// connection that fails right after connecting doesn't retry forever.
+    private var reconnectResetWork: DispatchWorkItem?
     private static let maxReconnectAttempts = 3
     private var trackpadDragging = false
     private var trackpadLastLocation = CGPoint.zero
@@ -364,7 +367,10 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     private func showConnected(width: Int, height: Int) {
         hasConnected = true
-        reconnectAttempts = 0
+        reconnectResetWork?.cancel()
+        let reset = DispatchWorkItem { [weak self] in self?.reconnectAttempts = 0 }
+        reconnectResetWork = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: reset)
         framebufferSize = CGSize(width: width, height: height)
         if touchMode == .trackpad {
             // Trackpad mode moves the pointer from where it is; start it mid-screen.
@@ -390,6 +396,7 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         guard !closing, hasConnected, reconnectAttempts < Self.maxReconnectAttempts,
               RemoteDesktopSettings.reconnects(for: settingsProtocol) else { return false }
         reconnectAttempts += 1
+        reconnectResetWork?.cancel()
         let vncCredentials = (session as? VNCClient)?.usedCredentials
         let rdpLogin = rdpCredentials
         endSession()
@@ -524,7 +531,8 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         if case VNCError.authenticationFailed = error {
             // Don't keep retrying a saved password that no longer works.
             RemoteDesktopCredentialStore.delete(hostUUID: host.uuid)
-        } else if reconnectAfterDrop() {
+        } else if case VNCError.connectionFailed = error, reconnectAfterDrop() {
+            // Only a dropped connection; a protocol error would just repeat.
             return
         }
         showDisconnected(message: error.localizedDescription)
