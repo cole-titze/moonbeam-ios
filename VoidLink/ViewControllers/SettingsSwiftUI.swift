@@ -289,7 +289,8 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "rdpReconnectStack": .init(messageKey: "If the connection drops, for example after this device sleeps, connect again with the same login (up to 3 tries). Not after signing out or disconnecting on the PC.", learnMoreURLKey: nil),
     "rdpDisplayScaleStack": .init(messageKey: "How large Windows draws text and apps. Auto matches this device's screen at Fit Screen, like the Windows App, and leaves it to Windows at other sizes. Used the next time you connect.", learnMoreURLKey: nil),
     "rdpNetworkStack": .init(messageKey: "Low Bandwidth turns off the wallpaper, font smoothing and animations and uses fewer colors, for slow connections. Used the next time you connect.", learnMoreURLKey: nil),
-    "rdpSoundStack": .init(messageKey: "Off: no sound. On PC: sound plays on the PC's own speakers. Used the next time you connect.", learnMoreURLKey: nil),
+    "rdpSoundStack": .init(messageKey: "Where the PC's sound plays: not at all, on the PC's own speakers, or on this device. Used the next time you connect.", learnMoreURLKey: nil),
+    "rdpClipboardStack": .init(messageKey: "Text the PC copies is copied on this device too. To send this device's clipboard, press ⌘V on a hardware keyboard: it pastes on the PC. Used the next time you connect.", learnMoreURLKey: nil),
     "rdpDesktopSizeStack": .init(messageKey: "The Windows desktop size. Used the next time you connect.", learnMoreURLKey: nil),
     "bitrateStack": .init(messageKey: "bitrateStackTip", learnMoreURLKey: nil),
     "hdrStack": .init(messageKey: "hdrStackTip", learnMoreURLKey: nil),
@@ -520,6 +521,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case rdpDisplayScale = "rdpDisplayScaleStack"
     case rdpNetwork = "rdpNetworkStack"
     case rdpSound = "rdpSoundStack"
+    case rdpClipboard = "rdpClipboardStack"
 
     /// Mode/VNC/RDP rows aren't Sunshine stream settings: no favorites.
     var isHostModeSetting: Bool {
@@ -527,7 +529,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .hostMode, .vncTouchMode, .vncReverseScrolling, .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize,
              .vncPointerSpeed, .rdpPointerSpeed, .vncPictureQuality, .vncClipboard, .vncViewOnly,
              .vncKeepScreenOn, .rdpKeepScreenOn, .vncReconnect, .rdpReconnect, .rdpDisplayScale,
-             .rdpNetwork, .rdpSound: return true
+             .rdpNetwork, .rdpSound, .rdpClipboard: return true
         default: return false
         }
     }
@@ -646,7 +648,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .rdpDesktopSize: return "Desktop Size"
         case .vncPointerSpeed, .rdpPointerSpeed: return "Pointer Speed"
         case .vncPictureQuality: return "Picture Quality"
-        case .vncClipboard: return "Clipboard"
+        case .vncClipboard, .rdpClipboard: return "Clipboard"
         case .vncViewOnly: return "View Only"
         case .vncKeepScreenOn, .rdpKeepScreenOn: return "Keep Screen On"
         case .vncReconnect, .rdpReconnect: return "Reconnect Automatically"
@@ -1362,7 +1364,10 @@ final class SettingsItemRegistry: ObservableObject {
     let rdpReconnect = SettingsItemModel<Bool>(id: .rdpReconnect, value: remoteDesktopFlag("reconnect", .RDP, default: true))
     let rdpDisplayScale = SettingsItemModel<Int>(id: .rdpDisplayScale, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("displayScale", .RDP)))
     let rdpNetwork = SettingsItemModel<Int>(id: .rdpNetwork, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("network", .RDP)))
-    let rdpSound = SettingsItemModel<Int>(id: .rdpSound, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("sound", .RDP)))
+    // On Device (2) when never set.
+    let rdpSound = SettingsItemModel<Int>(id: .rdpSound, value: UserDefaults.standard.object(forKey: remoteDesktopDefaultsKey("sound", .RDP)) == nil
+        ? 2 : UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("sound", .RDP)))
+    let rdpClipboard = SettingsItemModel<Bool>(id: .rdpClipboard, value: remoteDesktopFlag("clipboard", .RDP, default: true))
 
     // MARK: Video
 
@@ -4429,9 +4434,11 @@ final class SettingsSession: NSObject, ObservableObject {
                     pickerItem(\.rdpSound, setValue: saving(remoteDesktopDefaultsKey("sound", .RDP)),
                                options: { _ in
                                    [.init(value: 0, title: "Off".localized),
-                                    .init(value: 1, title: "On PC".localized)]
+                                    .init(value: 1, title: "On PC".localized),
+                                    .init(value: 2, title: "On Device".localized)]
                                },
                                distribution: .equal, hasInfo: true),
+                    toggleItem(\.rdpClipboard, setValue: saving(remoteDesktopDefaultsKey("clipboard", .RDP)), hasInfo: true),
                     toggleItem(\.rdpKeepScreenOn, setValue: saving(remoteDesktopDefaultsKey("keepScreenOn", .RDP)), hasInfo: true),
                     toggleItem(\.rdpReconnect, setValue: saving(remoteDesktopDefaultsKey("reconnect", .RDP)), hasInfo: true)
                 ]
@@ -6006,7 +6013,7 @@ final class SettingsSession: NSObject, ObservableObject {
              .vncViewOnly, .vncKeepScreenOn, .vncReconnect:
             return remoteDesktopSettingsProtocol == .VNC
         case .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize, .rdpPointerSpeed, .rdpDisplayScale,
-             .rdpNetwork, .rdpSound, .rdpKeepScreenOn, .rdpReconnect: return remoteDesktopSettingsProtocol == .RDP
+             .rdpNetwork, .rdpSound, .rdpClipboard, .rdpKeepScreenOn, .rdpReconnect: return remoteDesktopSettingsProtocol == .RDP
         default: return remoteDesktopSettingsProtocol == nil
         }
     }

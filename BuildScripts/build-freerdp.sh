@@ -21,9 +21,12 @@ if [ "$SLICE" = macos ]; then
 else
   TARGET_FLAGS="-DCMAKE_TOOLCHAIN_FILE=$SRC/cmake/ios.toolchain.cmake -DPLATFORM=$PLATFORM -DDEPLOYMENT_TARGET=15.0 -DENABLE_BITCODE=OFF -DENABLE_ARC=OFF"
 fi
-# Client channels: only RAIL for now (client/common/client.c needs it to compile).
-CHANNEL_FLAGS=""
-for c in ainput audin cliprdr disp drdynvc drive echo encomsp geometry gfxredir location parallel printer rdp2tcp rdpdr rdpear rdpecam rdpei rdpemsc rdpewa rdpgfx rdpsnd remdesk serial smartcard sshagent telemetry tsmf urbdrc video; do
+# Client channels: RAIL (client/common/client.c needs it to compile), clipboard
+# (cliprdr) and sound (rdpsnd, which Windows only uses with rdpdr; drdynvc
+# carries it on newer Windows). Everything else is off.
+CHANNEL_FLAGS="-DCHANNEL_CLIPRDR=ON -DCHANNEL_CLIPRDR_CLIENT=ON -DCHANNEL_RDPSND=ON -DCHANNEL_RDPSND_CLIENT=ON"
+CHANNEL_FLAGS="$CHANNEL_FLAGS -DCHANNEL_RDPDR=ON -DCHANNEL_RDPDR_CLIENT=ON -DCHANNEL_DRDYNVC=ON -DCHANNEL_DRDYNVC_CLIENT=ON"
+for c in ainput audin disp drive echo encomsp geometry gfxredir location parallel printer rdp2tcp rdpear rdpecam rdpei rdpemsc rdpewa rdpgfx remdesk serial smartcard sshagent telemetry tsmf urbdrc video; do
   u=$(echo $c | tr a-z A-Z); CHANNEL_FLAGS="$CHANNEL_FLAGS -DCHANNEL_$u=OFF -DCHANNEL_${u}_CLIENT=OFF"
 done
 cmake -S "$SRC" -B "$BUILD" -G Ninja \
@@ -36,6 +39,7 @@ cmake -S "$SRC" -B "$BUILD" -G Ninja \
   -DWITH_CHANNELS=ON -DWITH_CLIENT_CHANNELS=ON -DWITH_SERVER_CHANNELS=OFF -DCHANNEL_RAIL=ON -DCHANNEL_RAIL_CLIENT=ON $CHANNEL_FLAGS \
   -DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF -DWITH_DSP_FFMPEG=OFF -DWITH_VIDEO_FFMPEG=OFF -DWITH_JPEG=OFF \
   -DWITH_CAIRO=OFF -DWITH_X11=OFF -DWITH_PULSE=OFF -DWITH_ALSA=OFF -DWITH_OSS=OFF -DWITH_MACAUDIO=OFF \
+  -DWITH_IOSAUDIO=$([ "$SLICE" = macos ] && echo OFF || echo ON) -DWITH_SDL_AUDIO=OFF \
   -DWITH_KRB5=OFF -DWITH_PCSC=OFF -DWITH_SMARTCARD_PCSC=OFF -DWITH_PKCS11=OFF -DWITH_CUPS=OFF -DWITH_FUSE=OFF \
   -DWITH_URIPARSER=OFF -DWITH_WINPR_TOOLS=OFF -DWITH_WINPR_TOOLS_CLI=OFF -DWITH_MANPAGES=OFF -DWITH_DOCUMENTATION=OFF \
   -DWITH_AAD=OFF -DWITH_JSON_DISABLED=ON -DWITH_TIMEZONE_ICU=OFF -DWITH_OPENCL=OFF -DWITH_RDTK=OFF \

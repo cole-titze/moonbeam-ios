@@ -39,6 +39,9 @@ typedef NS_ERROR_ENUM(RDPClientErrorDomain, RDPClientError) {
 - (void)rdpClient:(RDPClient *)client didChangeCursor:(nullable CGImageRef)image hotspot:(CGPoint)hotspot hidden:(BOOL)hidden;
 /// `error` is nil when the session ended normally (the user signed out or the server closed it).
 - (void)rdpClient:(RDPClient *)client didDisconnectWithError:(nullable NSError *)error;
+@optional
+/// Text the PC copied (Clipboard on).
+- (void)rdpClient:(RDPClient *)client didReceiveClipboard:(NSString *)text;
 @end
 
 @interface RDPClient : NSObject
@@ -50,6 +53,10 @@ typedef NS_ERROR_ENUM(RDPClientErrorDomain, RDPClientError) {
 @property (nonatomic) BOOL playsSoundOnPC;
 /// No wallpaper, font smoothing or animations, and 16-bit colour.
 @property (nonatomic) BOOL lowBandwidth;
+/// Sound plays on this device (takes precedence over playsSoundOnPC).
+@property (nonatomic) BOOL playsSoundHere;
+/// Shares text both ways over the clipboard channel.
+@property (nonatomic) BOOL syncsClipboard;
 
 /// `username` may be "DOMAIN\\user" or "user@domain"; `domain` overrides the parsed one when non-empty.
 /// `width`/`height` are the requested desktop size and get clamped to a supported range.
@@ -72,6 +79,8 @@ typedef NS_ERROR_ENUM(RDPClientErrorDomain, RDPClientError) {
 - (void)sendScancode:(uint16_t)scancode extended:(BOOL)extended down:(BOOL)down;
 /// Types text as Unicode key events (for the on-screen keyboard).
 - (void)sendText:(NSString *)text;
+/// Offers text to the PC's clipboard (Clipboard on); the PC fetches it on paste.
+- (void)setClipboardText:(NSString *)text;
 
 @end
 

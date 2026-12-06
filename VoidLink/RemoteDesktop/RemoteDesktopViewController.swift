@@ -10,6 +10,7 @@
 //  Mac), then hands the connection to MacUnlockSession while Sunshine streams.
 //
 
+import AVFoundation
 import LocalAuthentication
 import UIKit
 
@@ -76,9 +77,11 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     private lazy var pointerSpeed = RemoteDesktopSettings.pointerSpeed(for: settingsProtocol)
     /// VNC View Only: nothing is sent. Not for Unlock Mac, which types the password.
     private lazy var viewOnly = settingsProtocol == .VNC && !unlockingMac && RemoteDesktopSettings.vncViewOnly
-    private lazy var syncsClipboard = settingsProtocol == .VNC && RemoteDesktopSettings.vncSyncsClipboard
+    private lazy var syncsClipboard = RemoteDesktopSettings.syncsClipboard(for: settingsProtocol)
     /// The idle timer setting before the viewer opened, restored when it closes.
     private var previousIdleTimerDisabled: Bool?
+    /// Set when RDP sound plays here; the audio session is let go on close.
+    private var activatedAudioSession = false
     /// Set once a connection succeeds, so a later drop can reconnect.
     private var hasConnected = false
     private var reconnectAttempts = 0
@@ -344,6 +347,9 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         if let previousIdleTimerDisabled {
             UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
         }
+        if activatedAudioSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         dismiss(animated: true) { [onClose] in
             onClose?()
         }
@@ -575,7 +581,16 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         case .percent150: client.desktopScale = 150
         case .percent200: client.desktopScale = 200
         }
-        client.playsSoundOnPC = RemoteDesktopSettings.rdpSound == .onPC
+        let sound = RemoteDesktopSettings.rdpSound
+        client.playsSoundOnPC = sound == .onPC
+        client.playsSoundHere = sound == .onDevice
+        client.syncsClipboard = syncsClipboard
+        if sound == .onDevice {
+            // Play with the ring/silent switch on silent, like other media.
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try? AVAudioSession.sharedInstance().setActive(true)
+            activatedAudioSession = true
+        }
         client.lowBandwidth = RemoteDesktopSettings.rdpNetwork == .lowBandwidth
         client.delegate = self
         session = client
@@ -647,6 +662,14 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         default:
             showDisconnected(message: error.localizedDescription)
         }
+    }
+
+    func rdpClient(_ client: RDPClient, didReceiveClipboard text: String) {
+        #if !os(tvOS)
+        if syncsClipboard, client === session {
+            UIPasteboard.general.string = text
+        }
+        #endif
     }
 
     // MARK: - Cursor (RDP; VNC servers draw the cursor into the desktop)
@@ -857,14 +880,14 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         #if os(tvOS)
         false
         #else
-        syncsClipboard && !viewOnly && session is VNCClient
+        syncsClipboard && !viewOnly && session != nil
         #endif
     }
 
     #if !os(tvOS)
-    /// VNC Clipboard: ⌘V on a hardware keyboard sends the iPad's clipboard,
-    /// then V (⌘ is already held on the computer), so it pastes there. As a
-    /// paste command, it reads the clipboard without iOS's Allow Paste prompt.
+    /// Clipboard: ⌘V on a hardware keyboard sends this device's clipboard and
+    /// pastes it on the computer (⌘V on a Mac, Ctrl+V on Windows). As a paste
+    /// command, it reads the clipboard without iOS's Allow Paste prompt.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(paste(_:)) {
             return pasteSendsClipboard
@@ -873,11 +896,27 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     }
 
     override func paste(_ sender: Any?) {
-        guard pasteSendsClipboard, let client = session as? VNCClient else { return }
-        if let text = UIPasteboard.general.string {
-            client.sendClipboard(text)
+        guard pasteSendsClipboard else { return }
+        let text = UIPasteboard.general.string
+        if let client = session as? VNCClient {
+            if let text {
+                client.sendClipboard(text)
+            }
+            client.sendKeyPress(0x0076) // v
+        } else if let client = session as? RDPClient {
+            if let text {
+                client.setClipboardText(text)
+            }
+            // ⌘ is held as the Windows key: press Ctrl first so letting go of
+            // Windows doesn't open Start, then Ctrl+V once the PC has the text.
+            client.sendScancode(0x1D, extended: false, down: true)
+            client.sendScancode(0x5B, extended: true, down: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak client] in
+                client?.sendScancode(0x2F, extended: false, down: true)
+                client?.sendScancode(0x2F, extended: false, down: false)
+                client?.sendScancode(0x1D, extended: false, down: false)
+            }
         }
-        client.sendKeyPress(0x0076) // v
     }
     #endif
 

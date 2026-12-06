@@ -61,6 +61,8 @@ import UIKit
         case off = 0
         /// Sound keeps playing on the PC's own speakers.
         case onPC = 1
+        /// The default.
+        case onDevice = 2
     }
 
     enum Network: Int {
@@ -84,7 +86,9 @@ import UIKit
     }
 
     static var vncViewOnly: Bool { flag("viewOnly", .VNC, default: false) }
-    static var vncSyncsClipboard: Bool { flag("clipboard", .VNC, default: true) }
+    static func syncsClipboard(for hostProtocol: HostProtocol) -> Bool {
+        flag("clipboard", hostProtocol, default: true)
+    }
     /// 16-bit colour: about a third less data.
     static var vncFewerColors: Bool { UserDefaults.standard.integer(forKey: key("pictureQuality", .VNC)) == 1 }
 
@@ -93,7 +97,9 @@ import UIKit
     }
 
     static var rdpSound: Sound {
-        Sound(rawValue: UserDefaults.standard.integer(forKey: key("sound", .RDP))) ?? .off
+        let soundKey = key("sound", .RDP)
+        guard UserDefaults.standard.object(forKey: soundKey) != nil else { return .onDevice }
+        return Sound(rawValue: UserDefaults.standard.integer(forKey: soundKey)) ?? .onDevice
     }
 
     static var rdpNetwork: Network {
