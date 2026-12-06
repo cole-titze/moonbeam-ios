@@ -1101,6 +1101,21 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 #endif
 
+// Settings shows the current mode's settings: the Sunshine sidebar, or the
+// VNC/RDP page (none of the stream settings apply to those).
+- (void)settingsButtonTapped:(id)sender {
+#if !TARGET_OS_TV
+    HostProtocol mode = [self hostMode];
+    if (_selectedHost == nil && mode != HostProtocolSunshine && ![self isStreaming]) {
+        UIViewController* settings = [RemoteDesktopSettings settingsViewControllerForProtocol:mode];
+        settings.modalPresentationStyle = UIModalPresentationFormSheet;
+        [[self activeViewController] presentViewController:settings animated:YES completion:nil];
+        return;
+    }
+#endif
+    [self.revealViewController revealToggle:sender];
+}
+
 // Add Host asks for the host's OS before the address (the same choices as
 // Set OS); Skip leaves it unset.
 - (void) pickOSForNewHostThen:(void (^)(HostOS os))next {
@@ -2340,8 +2355,8 @@ static NSString* const HostModeKey = @"MBHostMode";
 
     // Set the side bar button action. When it's tapped, it'll show the sidebar.
 
-    [_settingsButton setTarget:self.revealViewController];
-    [_settingsButton setAction:@selector(revealToggle:)];
+    [_settingsButton setTarget:self];
+    [_settingsButton setAction:@selector(settingsButtonTapped:)];
     if (@available(iOS 13.0, *)) {
         [_settingsButton setTitle:nil];
         CGFloat symbolSize = PublicUtils.isTVOS ? 34 : (PublicUtils.liquidGlassEnabled ? 18 : 23);
