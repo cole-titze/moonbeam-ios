@@ -608,9 +608,14 @@ static NSMutableSet* hostList;
 - (void)launchSunshineStreamForHost:(TemporaryHost *)host {
     if (host.state == StateOnline && host.pairState == PairStatePaired && host.appList.count > 0) {
         [self closeSettingViewAnimated:NO];
-        // [self switchToAppView];
-        [self updateAppsForHost:_selectedHost];
-        [self prepareToStreamApp:self.sortedAppList.firstObject];
+        // Unlock Mac calls this after its screen closes, and the Hosts screen
+        // clears the selected host when it reappears: select it again, or
+        // there's no app to stream (and no address to connect to).
+        _selectedHost = host;
+        [self updateAppsForHost:host];
+        TemporaryApp* app = self.sortedAppList.firstObject;
+        if (app == nil) return;
+        [self prepareToStreamApp:app];
         [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
         return;
     }
