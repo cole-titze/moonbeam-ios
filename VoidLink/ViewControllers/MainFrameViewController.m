@@ -77,6 +77,7 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
     UIBarButtonItem* _addHostButton;
 #if !TARGET_OS_TV
     UITabBar* _modeTabBar;
+    NSLayoutConstraint* _modeTabBarTrailing;
 #endif
     UIBarButtonItem* _helpButton;
 #if !TARGET_OS_TV
@@ -1108,12 +1109,27 @@ static NSString* const HostModeKey = @"MBHostMode";
     [self.view addSubview:_modeTabBar];
     [NSLayoutConstraint activateConstraints:@[
         [_modeTabBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_modeTabBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        (_modeTabBarTrailing = [_modeTabBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]),
         [_modeTabBar.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
     ]];
     // Let the last row of hosts scroll clear of the bar.
     self.hostCollectionVC.overlayBottomInset = 100;
     [self setHostMode:[self hostMode]];
+}
+
+// The open sidebar pushes the Hosts screen right, partly off screen; keep the
+// tab bar centered in the part that's still showing (iPad). On iPhone little
+// is left showing, so the bar just moves with the screen.
+- (void)fitModeTabBarForSidebarPosition:(FrontViewPosition)position {
+    if (!_modeTabBar) return;
+    CGFloat revealWidth = self.revealViewController.rearViewRevealWidth;
+    BOOL open = position != FrontViewPositionLeft;
+    CGFloat inset = (open && self.view.bounds.size.width - revealWidth >= 400) ? revealWidth : 0;
+    if (_modeTabBarTrailing.constant == -inset) return;
+    _modeTabBarTrailing.constant = -inset;
+    [UIView animateWithDuration:self.revealViewController.toggleAnimationDuration animations:^{
+        [self.view layoutIfNeeded];
+    }];
 }
 
 - (void)cycleHostModeForward:(BOOL)forward {
@@ -1807,6 +1823,9 @@ static NSString* const HostModeKey = @"MBHostMode";
     revealController.navBarMenuDelegate = self.settingsViewController;
     
     _settingsViewExpanded = position != FrontViewPositionLeft;
+#if !TARGET_OS_TV
+    [self fitModeTabBarForSidebarPosition:position];
+#endif
     if (position == FrontViewPositionLeft) {
         if (@available(iOS 13.0, *)){
             self.settingsExpandedInStreamView = false;

@@ -347,15 +347,23 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         }
     }
 
+    /// A login prompt. In landscape on iPhone the keyboard leaves room for
+    /// little more than the fields, so the message is left out there.
+    private func loginAlert(title: String, message: String, compactTitle: String? = nil) -> UIAlertController {
+        let compact = traitCollection.verticalSizeClass == .compact
+        return UIAlertController(title: compact ? (compactTitle ?? title) : title,
+                                 message: compact ? nil : message,
+                                 preferredStyle: .alert)
+    }
+
     // MARK: - VNCClientDelegate
 
     func vncClient(_ client: VNCClient, needsCredentialsWithUsername needsUsername: Bool,
                    completion: @escaping (VNCCredentials?) -> Void) {
-        let alert = UIAlertController(title: host.name,
-                                      message: LocalizationHelper.localizedString(forKey: needsUsername
-                                          ? "Enter the user name and password for this Mac."
-                                          : "Enter the VNC password."),
-                                      preferredStyle: .alert)
+        let alert = loginAlert(title: host.name,
+                               message: LocalizationHelper.localizedString(forKey: needsUsername
+                                   ? "Enter the user name and password for this Mac."
+                                   : "Enter the VNC password."))
         if needsUsername {
             alert.addTextField { field in
                 field.placeholder = LocalizationHelper.localizedString(forKey: "User name")
@@ -413,9 +421,10 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     private func askForRDPLogin(message: String?) {
         spinner.stopAnimating()
-        let alert = UIAlertController(title: host.name,
-                                      message: message ?? LocalizationHelper.localizedString(forKey: "Enter the user name and password for this PC."),
-                                      preferredStyle: .alert)
+        // An error (e.g. a wrong password) stays visible in landscape as the title.
+        let alert = loginAlert(title: host.name,
+                               message: message ?? LocalizationHelper.localizedString(forKey: "Enter the user name and password for this PC."),
+                               compactTitle: message)
         alert.addTextField { [rdpCredentials] field in
             field.placeholder = LocalizationHelper.localizedString(forKey: "User name")
             field.text = rdpCredentials?.username
