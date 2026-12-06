@@ -21,6 +21,10 @@
 #define NORMAL_TIMEOUT_SEC 5
 #define LONG_TIMEOUT_SEC 60
 #define EXTRA_LONG_TIMEOUT_SEC 180
+// Sunshine holds a PIN request open for 5 minutes; wait a little longer so the
+// PIN prompt doesn't close while Sunshine still waits (a retry would then be
+// refused until Sunshine gives up on the old request).
+#define PAIR_PIN_TIMEOUT_SEC 320
 
 @implementation HttpManager {
     NSString* _urlSafeHostName;
@@ -232,7 +236,7 @@
     NSString* urlString = [NSString stringWithFormat:@"%@/pair?uniqueid=%@&devicename=%@&updateState=1&phrase=getservercert&salt=%@&clientcert=%@",
                            _baseHTTPURL, _uniqueId, _deviceName, [self bytesToHex:salt], [self bytesToHex:clientCert]];
     // This call blocks while waiting for the user to input the PIN on the PC
-    return [self createRequestFromString:urlString timeout:EXTRA_LONG_TIMEOUT_SEC];
+    return [self createRequestFromString:urlString timeout:PAIR_PIN_TIMEOUT_SEC];
 }
 
 - (NSURLRequest*) newUnpairRequest {
