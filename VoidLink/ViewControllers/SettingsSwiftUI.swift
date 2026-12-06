@@ -36,6 +36,15 @@ private let hostModeDidChangeNotification = Notification.Name("MBHostModeDidChan
 private func remoteDesktopDefaultsKey(_ name: String, _ hostProtocol: HostProtocol) -> String {
     "MBRemoteDesktop.\(hostProtocol == .RDP ? "RDP" : "VNC").\(name)"
 }
+// Pointer Speed, matching RemoteDesktopSettings (which tvOS doesn't build).
+private let pointerSpeedDidChangeNotification = Notification.Name("MBRemoteDesktopPointerSpeedDidChange")
+private let pointerSpeedRange: ClosedRange<Double> = 0.5...4
+private func savedPointerSpeed(_ hostProtocol: HostProtocol) -> Double {
+    guard let saved = UserDefaults.standard.object(forKey: remoteDesktopDefaultsKey("pointerSpeed", hostProtocol)) as? Double else {
+        return 1.5
+    }
+    return min(max(saved, pointerSpeedRange.lowerBound), pointerSpeedRange.upperBound)
+}
 /// Applies the Favorites-open / rest-closed defaults once over any saved
 /// fold states from before Favorites became a section.
 private let settingsSectionFoldDefaultsResetKey = "SettingsSectionFoldDefaultsFavoritesSection"
@@ -264,6 +273,8 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "rdpTouchModeStack": .init(messageKey: "Direct: tap where you touch to click, two-finger tap to right-click, drag to drag.\n\nTrackpad: drag to move the pointer, tap to click, two-finger tap to right-click. Touch and hold, then drag, to drag.", learnMoreURLKey: nil),
     "vncReverseScrollingStack": .init(messageKey: "Off: the content follows your fingers, as on iPhone and iPad.", learnMoreURLKey: nil),
     "rdpReverseScrollingStack": .init(messageKey: "Off: the content follows your fingers, as on iPhone and iPad.", learnMoreURLKey: nil),
+    "vncPointerSpeedStack": .init(messageKey: "Trackpad mode only: how far the pointer moves for your finger's movement. You can also change it while connected with the speedometer button.", learnMoreURLKey: nil),
+    "rdpPointerSpeedStack": .init(messageKey: "Trackpad mode only: how far the pointer moves for your finger's movement. You can also change it while connected with the speedometer button.", learnMoreURLKey: nil),
     "rdpDesktopSizeStack": .init(messageKey: "The Windows desktop size. Used the next time you connect.", learnMoreURLKey: nil),
     "bitrateStack": .init(messageKey: "bitrateStackTip", learnMoreURLKey: nil),
     "hdrStack": .init(messageKey: "hdrStackTip", learnMoreURLKey: nil),
@@ -482,11 +493,14 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case rdpTouchMode = "rdpTouchModeStack"
     case rdpReverseScrolling = "rdpReverseScrollingStack"
     case rdpDesktopSize = "rdpDesktopSizeStack"
+    case vncPointerSpeed = "vncPointerSpeedStack"
+    case rdpPointerSpeed = "rdpPointerSpeedStack"
 
     /// Mode/VNC/RDP rows aren't Sunshine stream settings: no favorites.
     var isHostModeSetting: Bool {
         switch self {
-        case .hostMode, .vncTouchMode, .vncReverseScrolling, .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize: return true
+        case .hostMode, .vncTouchMode, .vncReverseScrolling, .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize,
+             .vncPointerSpeed, .rdpPointerSpeed: return true
         default: return false
         }
     }
@@ -603,6 +617,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .vncTouchMode, .rdpTouchMode: return "Touch Mode"
         case .vncReverseScrolling, .rdpReverseScrolling: return "Reverse Scrolling"
         case .rdpDesktopSize: return "Desktop Size"
+        case .vncPointerSpeed, .rdpPointerSpeed: return "Pointer Speed"
         }
     }
 }
@@ -1301,6 +1316,8 @@ final class SettingsItemRegistry: ObservableObject {
     let rdpTouchMode = SettingsItemModel<Int>(id: .rdpTouchMode, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("touchMode", .RDP)))
     let rdpReverseScrolling = SettingsItemModel<Bool>(id: .rdpReverseScrolling, value: UserDefaults.standard.bool(forKey: remoteDesktopDefaultsKey("reverseScrolling", .RDP)))
     let rdpDesktopSize = SettingsItemModel<Int>(id: .rdpDesktopSize, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("desktopSize", .RDP)))
+    let vncPointerSpeed = SettingsItemModel<Double>(id: .vncPointerSpeed, value: savedPointerSpeed(.VNC))
+    let rdpPointerSpeed = SettingsItemModel<Double>(id: .rdpPointerSpeed, value: savedPointerSpeed(.RDP))
 
     // MARK: Video
 
@@ -2249,6 +2266,16 @@ final class SettingsSession: NSObject, ObservableObject {
                 self.itemRegistry.hostMode.value = (notification.userInfo?["protocol"] as? Int)
                     ?? UserDefaults.standard.integer(forKey: hostModeDefaultsKey)
                 self.hostModeVisibilityChanged()
+            },
+            NotificationCenter.default.addObserver(
+                forName: pointerSpeedDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let self, let speed = notification.userInfo?["speed"] as? Double else { return }
+                let model = (notification.userInfo?["protocol"] as? Int) == Int(HostProtocol.RDP.rawValue)
+                    ? self.itemRegistry.rdpPointerSpeed : self.itemRegistry.vncPointerSpeed
+                if model.value != speed { model.value = speed }
             }
         ]
         
@@ -4255,6 +4282,19 @@ final class SettingsSession: NSObject, ObservableObject {
                 UserDefaults.standard.set(newValue, forKey: key)
             }
         }
+        func pointerSpeedItem(_ keyPath: KeyPath<SettingsItemRegistry, SettingsItemModel<Double>>,
+                              _ hostProtocol: HostProtocol) -> SettingsItemDescriptor {
+            sliderItem(keyPath,
+                       setValue: { _, model, newValue in
+                           // Steps of 0.1, as in the viewer's slider.
+                           let speed = (min(max(newValue, pointerSpeedRange.lowerBound), pointerSpeedRange.upperBound) * 10).rounded() / 10
+                           model.value = speed
+                           UserDefaults.standard.set(speed, forKey: remoteDesktopDefaultsKey("pointerSpeed", hostProtocol))
+                       },
+                       range: pointerSpeedRange,
+                       valueText: { _, model in String(format: "%.1f×", model.value) },
+                       hasInfo: true)
+        }
         return [
             SettingsSectionDescriptor(
                 id: .hostMode,
@@ -4293,7 +4333,8 @@ final class SettingsSession: NSObject, ObservableObject {
                     pickerItem(\.vncTouchMode, setValue: saving(remoteDesktopDefaultsKey("touchMode", .VNC)),
                                options: touchModeOptions, distribution: .equal, hasInfo: true),
                     toggleItem(\.vncReverseScrolling, setValue: saving(remoteDesktopDefaultsKey("reverseScrolling", .VNC)),
-                               hasInfo: true)
+                               hasInfo: true),
+                    pointerSpeedItem(\.vncPointerSpeed, .VNC)
                 ]
             ),
             SettingsSectionDescriptor(
@@ -4308,6 +4349,7 @@ final class SettingsSession: NSObject, ObservableObject {
                                options: touchModeOptions, distribution: .equal, hasInfo: true),
                     toggleItem(\.rdpReverseScrolling, setValue: saving(remoteDesktopDefaultsKey("reverseScrolling", .RDP)),
                                hasInfo: true),
+                    pointerSpeedItem(\.rdpPointerSpeed, .RDP),
                     pickerItem(\.rdpDesktopSize, setValue: saving(remoteDesktopDefaultsKey("desktopSize", .RDP)),
                                options: { _ in
                                    [.init(value: 0, title: "Fit Screen".localized),
@@ -5883,8 +5925,8 @@ final class SettingsSession: NSObject, ObservableObject {
     private func hostModeShows(_ id: SettingsItemID) -> Bool {
         switch id {
         case .hostMode: return !PublicUtils.isTVOS && !isStreaming
-        case .vncTouchMode, .vncReverseScrolling: return remoteDesktopSettingsProtocol == .VNC
-        case .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize: return remoteDesktopSettingsProtocol == .RDP
+        case .vncTouchMode, .vncReverseScrolling, .vncPointerSpeed: return remoteDesktopSettingsProtocol == .VNC
+        case .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize, .rdpPointerSpeed: return remoteDesktopSettingsProtocol == .RDP
         default: return remoteDesktopSettingsProtocol == nil
         }
     }

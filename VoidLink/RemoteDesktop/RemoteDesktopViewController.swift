@@ -72,6 +72,8 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     private lazy var settingsProtocol: HostProtocol = host.hostProtocol == .RDP ? .RDP : .VNC
     private lazy var touchMode = RemoteDesktopSettings.touchMode(for: settingsProtocol)
     private lazy var reversesScrolling = RemoteDesktopSettings.reversesScrolling(for: settingsProtocol)
+    /// Changed live from the speedometer button.
+    private lazy var pointerSpeed = RemoteDesktopSettings.pointerSpeed(for: settingsProtocol)
     private var trackpadDragging = false
     private var trackpadLastLocation = CGPoint.zero
 
@@ -219,6 +221,11 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
             return button
         }
         var buttons = [makeButton("keyboard", "Keyboard", #selector(toggleKeyboard))]
+        #if !os(tvOS)
+        if touchMode == .trackpad {
+            buttons.append(makeButton("speedometer", "Pointer Speed", #selector(pointerSpeedTapped(_:))))
+        }
+        #endif
         if unlockingMac {
             buttons.append(makeButton("key.fill", "Unlock and Stream", #selector(typeMacPasswordTapped)))
             buttons.append(makeButton("play.fill", "Start Stream", #selector(startStreamTapped)))
@@ -251,6 +258,26 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     // Hide the on-screen keyboard unless asked for, while still receiving
     // hardware keyboard presses.
     override var inputView: UIView? { showingKeyboard ? nil : UIView(frame: .zero) }
+
+    #if !os(tvOS)
+    /// A slider under the button; the pointer follows the new speed as soon
+    /// as it moves, and the sidebar's Pointer Speed row follows too.
+    @objc private func pointerSpeedTapped(_ sender: UIButton) {
+        let picker = PointerSpeedViewController(speed: pointerSpeed) { [weak self] speed in
+            guard let self else { return }
+            self.pointerSpeed = speed
+            RemoteDesktopSettings.setPointerSpeed(speed, for: self.settingsProtocol)
+        }
+        picker.modalPresentationStyle = .popover
+        if let popover = picker.popoverPresentationController {
+            popover.sourceView = sender
+            popover.sourceRect = sender.bounds
+            popover.permittedArrowDirections = [.up]
+            popover.delegate = self
+        }
+        present(picker, animated: true)
+    }
+    #endif
 
     @objc private func disconnectTapped() {
         close()
@@ -624,12 +651,13 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         }
     }
 
-    /// Trackpad mode moves the pointer by the finger's movement, a bit faster
-    /// than the desktop is drawn so a small screen can cross a big desktop.
+    /// Trackpad mode moves the pointer by the finger's movement, scaled by
+    /// Pointer Speed (1.5× the desktop as drawn by default, so a small screen
+    /// can cross a big desktop).
     private func movePointer(by translation: CGPoint, buttons: UInt8) {
         let rect = desktopRect
         guard rect.width > 0 else { return }
-        let factor = framebufferSize.width / rect.width * 1.5
+        let factor = framebufferSize.width / rect.width * pointerSpeed
         let x = min(max(lastPointer.x + translation.x * factor, 0), framebufferSize.width - 1)
         let y = min(max(lastPointer.y + translation.y * factor, 0), framebufferSize.height - 1)
         sendPointer(at: CGPoint(x: x, y: y), buttons: buttons)
@@ -778,3 +806,76 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         }
     }
 }
+
+#if !os(tvOS)
+extension RemoteDesktopViewController: UIPopoverPresentationControllerDelegate {
+    // A popover on iPhone too, so the desktop stays in view while sliding.
+    func adaptivePresentationStyle(for controller: UIPresentationController,
+                                   traitCollection: UITraitCollection) -> UIModalPresentationStyle {
+        .none
+    }
+
+    // Take hardware keyboard presses again.
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        becomeFirstResponder()
+    }
+}
+
+/// The Pointer Speed slider shown from the viewer's speedometer button.
+private final class PointerSpeedViewController: UIViewController {
+    private let slider = UISlider()
+    private let valueLabel = UILabel()
+    private let onChange: (Double) -> Void
+    private var speed: Double
+
+    init(speed: Double, onChange: @escaping (Double) -> Void) {
+        self.speed = speed
+        self.onChange = onChange
+        super.init(nibName: nil, bundle: nil)
+        preferredContentSize = CGSize(width: 300, height: 88)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let title = UILabel()
+        title.text = LocalizationHelper.localizedString(forKey: "Pointer Speed")
+        title.font = .preferredFont(forTextStyle: .headline)
+        valueLabel.font = .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular)
+        valueLabel.textColor = .secondaryLabel
+        valueLabel.text = RemoteDesktopSettings.pointerSpeedText(speed)
+        let header = UIStackView(arrangedSubviews: [title, UIView(), valueLabel])
+
+        let range = RemoteDesktopSettings.pointerSpeedRange
+        slider.minimumValue = Float(range.lowerBound)
+        slider.maximumValue = Float(range.upperBound)
+        slider.value = Float(speed)
+        slider.minimumValueImage = UIImage(systemName: "tortoise")
+        slider.maximumValueImage = UIImage(systemName: "hare")
+        slider.accessibilityLabel = title.text
+        slider.addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
+
+        let stack = UIStackView(arrangedSubviews: [header, slider])
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            stack.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
+        ])
+    }
+
+    @objc private func sliderChanged() {
+        let rounded = RemoteDesktopSettings.roundedPointerSpeed(Double(slider.value))
+        guard rounded != speed else { return }
+        speed = rounded
+        valueLabel.text = RemoteDesktopSettings.pointerSpeedText(rounded)
+        onChange(rounded)
+    }
+}
+#endif
