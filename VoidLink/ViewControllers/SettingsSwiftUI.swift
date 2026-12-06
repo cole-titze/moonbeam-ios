@@ -283,6 +283,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "vncPictureQualityStack": .init(messageKey: "Fewer Colors uses 16-bit color: about a third less data, for slow networks. Used the next time you connect.", learnMoreURLKey: nil),
     "vncClipboardStack": .init(messageKey: "Text the computer copies is copied on this device too. To send this device's clipboard, press ⌘V on a hardware keyboard. Text only; characters outside Western European languages become \"?\".", learnMoreURLKey: nil),
     "vncViewOnlyStack": .init(messageKey: "See the screen without sending taps, typing or scrolling. Unlock Mac still types your password.", learnMoreURLKey: nil),
+    "vncMacEncryptionStack": .init(messageKey: "Encrypts the screen, typing and clipboard with a Mac's own Screen Sharing encryption, and shows a lock in the controls. Beta: if a Mac won't connect, turn this off. Other VNC servers use TLS when they offer it, whatever this setting.", learnMoreURLKey: nil),
     "vncKeepScreenOnStack": .init(messageKey: "This device doesn't dim or lock while connected.", learnMoreURLKey: nil),
     "rdpKeepScreenOnStack": .init(messageKey: "This device doesn't dim or lock while connected.", learnMoreURLKey: nil),
     "vncReconnectStack": .init(messageKey: "If the connection drops, for example after this device sleeps, connect again with the same login (up to 3 tries).", learnMoreURLKey: nil),
@@ -514,6 +515,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case vncPictureQuality = "vncPictureQualityStack"
     case vncClipboard = "vncClipboardStack"
     case vncViewOnly = "vncViewOnlyStack"
+    case vncMacEncryption = "vncMacEncryptionStack"
     case vncKeepScreenOn = "vncKeepScreenOnStack"
     case rdpKeepScreenOn = "rdpKeepScreenOnStack"
     case vncReconnect = "vncReconnectStack"
@@ -528,7 +530,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         switch self {
         case .hostMode, .vncTouchMode, .vncReverseScrolling, .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize,
              .vncPointerSpeed, .rdpPointerSpeed, .vncPictureQuality, .vncClipboard, .vncViewOnly,
-             .vncKeepScreenOn, .rdpKeepScreenOn, .vncReconnect, .rdpReconnect, .rdpDisplayScale,
+             .vncMacEncryption, .vncKeepScreenOn, .rdpKeepScreenOn, .vncReconnect, .rdpReconnect, .rdpDisplayScale,
              .rdpNetwork, .rdpSound, .rdpClipboard: return true
         default: return false
         }
@@ -650,6 +652,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .vncPictureQuality: return "Picture Quality"
         case .vncClipboard, .rdpClipboard: return "Clipboard"
         case .vncViewOnly: return "View Only"
+        case .vncMacEncryption: return "Mac Encryption (Beta)"
         case .vncKeepScreenOn, .rdpKeepScreenOn: return "Keep Screen On"
         case .vncReconnect, .rdpReconnect: return "Reconnect Automatically"
         case .rdpDisplayScale: return "Display Scale"
@@ -1358,6 +1361,7 @@ final class SettingsItemRegistry: ObservableObject {
     let vncPictureQuality = SettingsItemModel<Int>(id: .vncPictureQuality, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("pictureQuality", .VNC)))
     let vncClipboard = SettingsItemModel<Bool>(id: .vncClipboard, value: remoteDesktopFlag("clipboard", .VNC, default: true))
     let vncViewOnly = SettingsItemModel<Bool>(id: .vncViewOnly, value: remoteDesktopFlag("viewOnly", .VNC, default: false))
+    let vncMacEncryption = SettingsItemModel<Bool>(id: .vncMacEncryption, value: remoteDesktopFlag("macEncryption", .VNC, default: false))
     let vncKeepScreenOn = SettingsItemModel<Bool>(id: .vncKeepScreenOn, value: remoteDesktopFlag("keepScreenOn", .VNC, default: true))
     let rdpKeepScreenOn = SettingsItemModel<Bool>(id: .rdpKeepScreenOn, value: remoteDesktopFlag("keepScreenOn", .RDP, default: true))
     let vncReconnect = SettingsItemModel<Bool>(id: .vncReconnect, value: remoteDesktopFlag("reconnect", .VNC, default: true))
@@ -4393,6 +4397,7 @@ final class SettingsSession: NSObject, ObservableObject {
                                distribution: .equal, hasInfo: true),
                     toggleItem(\.vncClipboard, setValue: saving(remoteDesktopDefaultsKey("clipboard", .VNC)), hasInfo: true),
                     toggleItem(\.vncViewOnly, setValue: saving(remoteDesktopDefaultsKey("viewOnly", .VNC)), hasInfo: true),
+                    toggleItem(\.vncMacEncryption, setValue: saving(remoteDesktopDefaultsKey("macEncryption", .VNC)), hasInfo: true),
                     toggleItem(\.vncKeepScreenOn, setValue: saving(remoteDesktopDefaultsKey("keepScreenOn", .VNC)), hasInfo: true),
                     toggleItem(\.vncReconnect, setValue: saving(remoteDesktopDefaultsKey("reconnect", .VNC)), hasInfo: true)
                 ]
@@ -6010,7 +6015,7 @@ final class SettingsSession: NSObject, ObservableObject {
         switch id {
         case .hostMode: return !PublicUtils.isTVOS && !isStreaming
         case .vncTouchMode, .vncReverseScrolling, .vncPointerSpeed, .vncPictureQuality, .vncClipboard,
-             .vncViewOnly, .vncKeepScreenOn, .vncReconnect:
+             .vncViewOnly, .vncMacEncryption, .vncKeepScreenOn, .vncReconnect:
             return remoteDesktopSettingsProtocol == .VNC
         case .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize, .rdpPointerSpeed, .rdpDisplayScale,
              .rdpNetwork, .rdpSound, .rdpClipboard, .rdpKeepScreenOn, .rdpReconnect: return remoteDesktopSettingsProtocol == .RDP
