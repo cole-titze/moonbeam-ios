@@ -8,6 +8,8 @@
 #include <stdatomic.h>
 #include <freerdp/freerdp.h>
 #include <freerdp/client.h>
+#include <freerdp/addin.h>
+#include <freerdp/client/channels.h>
 #include <freerdp/client/cliprdr.h>
 #include <freerdp/client/cmdline.h>
 #include <freerdp/event.h>
@@ -658,6 +660,9 @@ static BOOL Authenticate(freerdp *instance, char **username, char **password, ch
         return;
     }
     ((MBContext *)instance->context)->client = (__bridge void *)self;
+    // Channels are built into the library; without this FreeRDP looks for
+    // plugin files (its own client registers it in freerdp_client_context_new).
+    (void)freerdp_register_addin_provider(freerdp_channels_load_static_addin_entry, 0);
     instance->PreConnect = PreConnect;
     instance->LoadChannels = freerdp_client_load_channels;
     instance->PostConnect = PostConnect;
