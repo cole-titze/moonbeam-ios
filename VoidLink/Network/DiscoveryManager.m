@@ -353,6 +353,9 @@
     Log(LOG_D, @"Found host through MDNS: %@:", host.name);
     // Since this is on a background thread, we do not need to use the opQueue
     DiscoveryWorker* worker = [[DiscoveryWorker alloc] initWithHost:host uniqueId:_uniqueId onHostChanged:nil];
+    // This fresh copy has none of the saved host's user settings (OS) and,
+    // polled over HTTP, a wrong pair state: don't save it over the real host.
+    worker.savesHost = NO;
     [worker discoverHost];
     if ([self addHostToDiscovery:host]) {
         Log(LOG_I, @"Found new host through MDNS: %@:", host.name);
