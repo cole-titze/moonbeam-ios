@@ -43,6 +43,7 @@ static const NSUInteger DISCOVERY_BATCH_SIZE = 3;
     _host = host;
     _uniqueId = uniqueId;
     _onHostChanged = [onHostChanged copy];
+    _savesHost = YES;
     return self;
 }
 
@@ -295,7 +296,7 @@ static BOOL hostAnswersPing(NSString *address, int timeoutMs) {
     }
     if (workingAddress && ![workingAddress isEqualToString:_host.activeAddress]) {
         _host.activeAddress = workingAddress;
-        [[[DataManager alloc] init] updateHost:_host];
+        if (_savesHost) [[[DataManager alloc] init] updateHost:_host];
     }
     State state = workingAddress ? StateOnline : StateOffline;
     if (_host.state != state) {
@@ -354,8 +355,10 @@ static BOOL hostAnswersPing(NSString *address, int timeoutMs) {
             (previousName != _host.name && ![previousName isEqualToString:_host.name]) ||
             (previousMac != _host.mac && ![previousMac isEqualToString:_host.mac]);
 
-        DataManager *dataManager = [[DataManager alloc] init];
-        [dataManager updateHost:_host];
+        if (_savesHost) {
+            DataManager *dataManager = [[DataManager alloc] init];
+            [dataManager updateHost:_host];
+        }
     }
 
     State state = receivedResponse ? StateOnline : StateOffline;
