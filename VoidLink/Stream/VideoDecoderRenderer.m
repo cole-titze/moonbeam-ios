@@ -247,6 +247,8 @@ bool appDidEnterBackgroundWithoutPip = false;
         NSInteger targetFrameRate = [self displayLinkFrameRateForInterpolationEnabled:enabled];
         BOOL shouldRemainPaused = appDidEnterBackgroundWithoutPip;
         self->_displayLink.paused = YES;
+        // Don't count the paused time as missed vsyncs.
+        self->_lastVsyncTimestamp = 0;
         if (@available(iOS 15.0, tvOS 15.0, *)) {
             self->_displayLink.preferredFrameRateRange = CAFrameRateRangeMake(targetFrameRate, targetFrameRate, targetFrameRate);
         }
