@@ -82,15 +82,6 @@ final class RemoteDesktopAddress: NSObject {
         return RemoteDesktopAddress(host: String(host), port: number)
     }
 
-    /// A port typed on its own (Edit Host's port field): blank is the
-    /// default (0), otherwise 1-65535. Returns nil if invalid.
-    static func parsePort(_ text: String) -> Int? {
-        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if input.isEmpty { return 0 }
-        guard let number = parseNumber(Substring(input)), (1...65535).contains(number) else { return nil }
-        return number
-    }
-
     /// host:port for showing, with brackets for IPv6. For VNC, a port below
     /// 100 uses host::port so parsing it back doesn't read a display number.
     @objc(displayStringForHost:port:vnc:)

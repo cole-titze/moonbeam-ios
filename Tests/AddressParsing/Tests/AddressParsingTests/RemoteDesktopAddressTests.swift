@@ -67,14 +67,6 @@ final class RemoteDesktopAddressTests: XCTestCase {
         }
     }
 
-    func testParsePort() {
-        XCTAssertEqual(RemoteDesktopAddress.parsePort(""), 0)
-        XCTAssertEqual(RemoteDesktopAddress.parsePort(" 5901 "), 5901)
-        XCTAssertNil(RemoteDesktopAddress.parsePort("0"))
-        XCTAssertNil(RemoteDesktopAddress.parsePort("70000"))
-        XCTAssertNil(RemoteDesktopAddress.parsePort("x"))
-    }
-
     func testDisplayString() {
         XCTAssertEqual(RemoteDesktopAddress.displayString(host: "10.42.0.50", port: 5901, vnc: true), "10.42.0.50:5901")
         XCTAssertEqual(RemoteDesktopAddress.displayString(host: "2001:db8::1", port: 5901, vnc: true), "[2001:db8::1]:5901")
