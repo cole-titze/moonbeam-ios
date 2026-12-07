@@ -103,6 +103,9 @@ final class VNCClient {
     /// The current record's decrypted body, not yet consumed.
     private var macPlain: [UInt8] = []
     private var macPlainStart = 0
+    /// Apple viewer mode (ClientInit 0xC1) swaps the middle and right button
+    /// bits: 2 is right, 4 is middle.
+    private var appleButtons = false
     private var thread: Thread?
     private let sendQueue = DispatchQueue(label: "moonbeam.vnc.send")
 
@@ -549,6 +552,7 @@ final class VNCClient {
         // ClientInit: share the desktop with other viewers. Apple's viewers
         // also set 0x80 and 0x40, which the encrypted handshake follows.
         try sendNow([macWrapKey == nil ? 1 : 0xC1])
+        appleButtons = macWrapKey != nil
 
         // ServerInit
         let width = Int(try readU16())
@@ -1158,6 +1162,10 @@ final class VNCClient {
 
     /// Mouse buttons: 1 left, 2 middle, 4 right, 8/16 wheel up/down.
     func sendPointer(x: Int, y: Int, buttons: UInt8) {
+        var buttons = buttons
+        if appleButtons {
+            buttons = buttons & ~0x06 | (buttons & 0x04) >> 1 | (buttons & 0x02) << 1
+        }
         let clampedX = UInt16(clamping: min(max(x, 0), max(framebufferWidth - 1, 0)))
         let clampedY = UInt16(clamping: min(max(y, 0), max(framebufferHeight - 1, 0)))
         enqueueSend([5, buttons] + be16(clampedX) + be16(clampedY))
