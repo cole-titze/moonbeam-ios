@@ -11,6 +11,7 @@
 
 #import "Connection.h"
 #import "Plot.h"
+#import "PerfLogger.h"
 #import "Utils.h"
 #import "AppDelegate.h"
 #import "TemporaryHost.h"
@@ -689,6 +690,7 @@ void ClConnectionStarted(void)
 
 void ClConnectionTerminated(int errorCode)
 {
+    [PerfLogger noteEvent:[NSString stringWithFormat:@"connection terminated (error %d)", errorCode]];
     [_callbacks connectionTerminated: errorCode];
 }
 
@@ -696,6 +698,15 @@ void ClLogMessage(const char* format, ...)
 {
     va_list va;
     va_start(va, format);
+    if ([PerfLogger isRecording]) {
+        // The streaming library's own messages (packet loss, FEC, IDR requests).
+        va_list copy;
+        va_copy(copy, va);
+        char line[512];
+        vsnprintf(line, sizeof(line), format, copy);
+        va_end(copy);
+        [PerfLogger appendLogLine:[@"common-c: " stringByAppendingString:[NSString stringWithUTF8String:line] ?: @"?"]];
+    }
     vfprintf(stderr, format, va);
     va_end(va);
 }

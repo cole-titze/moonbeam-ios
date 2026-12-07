@@ -357,6 +357,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "renderingBackendStack": .init(messageKey: "renderingBackendStackTip", learnMoreURLKey: nil),
     "performanceGraphStack": .init(messageKey: "performanceGraphStackTip", learnMoreURLKey: nil),
     "sdrPerformanceWorkaroundStack": .init(messageKey: "sdrPerformanceWorkaroundStackTip", learnMoreURLKey: nil),
+    "perfLogStack": .init(messageKey: "While streaming from Sunshine, saves frame rate, dropped frames, latency, bitrate and decode time once a second, plus the stream's log, on this device. Share them with Performance Logs below. The last 10 streams are kept.", learnMoreURLKey: nil),
 ]
 
 // MARK: - Settings identity
@@ -501,6 +502,8 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case fullColorRange = "fullColorRangeStack"
     case performanceGraph = "performanceGraphStack"
     case sendDummyEvent = "sendDummyEventStack"
+    case perfLog = "perfLogStack"
+    case perfLogActions = "perfLogActionsStack"
 
     // MARK: Mode, VNC and RDP (iOS)
 
@@ -644,6 +647,8 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .fullColorRange: return "Full Color Range"
         case .performanceGraph: return "Performance Graph  "
         case .sendDummyEvent: return "Send Dummy Event"
+        case .perfLog: return "Record Performance Log"
+        case .perfLogActions: return "Performance Logs"
         case .hostMode: return "Mode"
         case .vncTouchMode, .rdpTouchMode: return "Touch Mode"
         case .vncReverseScrolling, .rdpReverseScrolling: return "Reverse Scrolling"
@@ -1510,6 +1515,8 @@ final class SettingsItemRegistry: ObservableObject {
     let fullColorRange = SettingsItemModel<Bool>(id: .fullColorRange, value: false)
     let enableGraphs = SettingsItemModel<Bool>(id: .performanceGraph, value: false)
     let sendDummyEvent = SettingsItemModel<Bool>(id: .sendDummyEvent, value: false)
+    let perfLog = SettingsItemModel<Bool>(id: .perfLog, value: UserDefaults.standard.bool(forKey: PerfLogEnabledDefaultsKey))
+    let perfLogActions = SettingsItemModel<Int>(id: .perfLogActions, value: -1)
 
     @Published private(set) var revision = 0
     private var cancellables = Set<AnyCancellable>()
@@ -4068,8 +4075,74 @@ final class SettingsSession: NSObject, ObservableObject {
                  isVisible: { _ in
                      !self.isStreaming
                  },
+            ),
+            toggleItem(
+                \.perfLog,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    UserDefaults.standard.set(newValue, forKey: PerfLogEnabledDefaultsKey)
+                },
+                isAvailable: !PublicUtils.isTVOS,
+                hasInfo: true
+            ),
+            pickerItem(
+                \.perfLogActions,
+                setValue: { session, _, newValue in
+                    session.runPerfLogAction(newValue)
+                },
+                options: { _ in
+                    [
+                        .init(value: 0, title: "Share…".localized),
+                        .init(value: 1, title: "Delete All".localized)
+                    ]
+                },
+                distribution: .equal,
+                isAvailable: !PublicUtils.isTVOS,
+                isVisible: { !$0.isStreaming }
             )
         ]
+    }
+
+    /// Performance Logs row: share the saved logs, or delete them.
+    fileprivate func runPerfLogAction(_ action: Int) {
+        itemRegistry.perfLogActions.value = -1
+        guard let presenter = presentingController else { return }
+        let files = PerfLogger.logFiles()
+        guard !files.isEmpty else {
+            let alert = UIAlertController(
+                title: "No Performance Logs".localized,
+                message: "Turn on Record Performance Log, then stream from a Sunshine host.".localized,
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "OK".localized, style: .default))
+            presenter.present(alert, animated: true)
+            return
+        }
+        switch action {
+        case 0:
+#if !os(tvOS)
+            let share = UIActivityViewController(activityItems: files, applicationActivities: nil)
+            if let popover = share.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+                popover.permittedArrowDirections = []
+            }
+            presenter.present(share, animated: true)
+#endif
+        case 1:
+            let alert = UIAlertController(
+                title: "Delete All Performance Logs?".localized,
+                message: String(format: "%d files".localized, files.count),
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Delete".localized, style: .destructive) { _ in
+                PerfLogger.deleteAllLogs()
+            })
+            alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+            presenter.present(alert, animated: true)
+        default:
+            break
+        }
     }
 
     fileprivate func renderingBackendChanged() {
