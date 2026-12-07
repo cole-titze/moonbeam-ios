@@ -2887,11 +2887,19 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             sliderItem(
                 \.frameQueueSize,
+                // Whole frames only.
+                setValue: { _, model, newValue in
+                    model.value = min(5, max(0, newValue.rounded()))
+                },
                 range: 0...5,
                 valueText: { session, _ in session.queueSizeText },
                 isVisible: {
                     !$0.usesMetal && !$0.isStreaming &&
                     $0.itemRegistry.framePacing.value == FramePacingMode.queue.rawValue
+                },
+                onNavigate: { session, forward in
+                    let model = session.itemRegistry.frameQueueSize
+                    model.value = min(5, max(0, model.value.rounded() + (forward ? 1 : -1)))
                 }
             ),
             toggleItem(

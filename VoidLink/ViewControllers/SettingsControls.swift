@@ -401,10 +401,24 @@ private struct SettingsIOSSlider: UIViewRepresentable {
             self.parent = parent
         }
 
+        private let snapFeedback = UISelectionFeedbackGenerator()
+
         @objc func valueChanged(_ slider: UISlider) {
             guard parent.isEnabled, parent.isUserInteractionEnabled else { return }
             parent.value = Double(slider.value)
+            // If the setting rounded or clamped the value (e.g. a whole-number
+            // slider), move the thumb to it so the slider clicks between steps.
+            let stored = Float(min(max(parent.value, parent.range.lowerBound), parent.range.upperBound))
+            if abs(slider.value - stored) > .ulpOfOne {
+                if stored != lastSnappedValue {
+                    snapFeedback.selectionChanged()
+                }
+                lastSnappedValue = stored
+                slider.value = stored
+            }
         }
+
+        private var lastSnappedValue: Float?
 
         @objc func editingBegan(_ slider: UISlider) {
             guard parent.isEnabled, parent.isUserInteractionEnabled else { return }
