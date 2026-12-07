@@ -147,16 +147,20 @@
         [NSString stringWithFormat:@"Started: %@", [NSISO8601DateFormatter stringFromDate:[NSDate date] timeZone:[NSTimeZone localTimeZone]
                                                                             formatOptions:NSISO8601DateFormatWithInternetDateTime]],
         [NSString stringWithFormat:@"Host: %@ (Sunshine/GFE %@ / %@)", config.appName ?: @"?", config.appVersion ?: @"?", config.gfeVersion ?: @"-"],
-        [NSString stringWithFormat:@"Requested: %dx%d @ %.2f fps, %d kbps, HDR %@, YUV 4:4:4 %@, full range %@",
-         config.width, config.height, config.frameRateX100 / 100.0, config.bitRate,
+        [NSString stringWithFormat:@"Requested: %dx%d @ %d fps, %d kbps, HDR %@, YUV 4:4:4 %@, full range %@",
+         config.width, config.height, config.frameRate, config.bitRate,
          config.enableHdr ? @"on" : @"off", config.enableYUV444 ? @"on" : @"off", config.fullColorRange ? @"on" : @"off"],
-        [NSString stringWithFormat:@"Frame pacing: %@, rendering: %@", pacingName,
-         [settings.renderingBackend intValue] == RENDER_METAL ? @"Metal" : @"Standard"],
+        [NSString stringWithFormat:@"Frame pacing: %@, frame dequeue: %@, rendering: %@, display max %ld Hz", pacingName,
+         _videoRenderer.usesAsyncFrameDequeue ? @"async" : @"sync",
+         [settings.renderingBackend intValue] == RENDER_METAL ? @"Metal" : @"Standard",
+         (long)_videoRenderer.maxRefreshRate],
+        @"vsync_* (Queue pacing): display link callbacks, vsyncs with no callback, callbacks with no new frame, main-thread ms in callbacks, per row.",
         @"Rows are 1 s stats windows. Decode and frames-buffered are over the renderer's recent window (Queue/Interpolation pacing or Metal only). thermal: 0 nominal, 1 fair, 2 serious, 3 critical.",
     ];
     NSString* columns = @"codec,fps_rendered,fps_received,fps_interpolated,net_dropped_frames,pacing_dropped_pct,"
         "host_lat_min_ms,host_lat_avg_ms,host_lat_max_ms,rtt_ms,rtt_var_ms,mbps_avg,mbps_peak,"
-        "decode_min_ms,decode_avg_ms,decode_max_ms,frames_buffered_avg,thermal,low_power,background";
+        "decode_min_ms,decode_avg_ms,decode_max_ms,frames_buffered_avg,thermal,low_power,background,"
+        "vsync_callbacks,vsync_missed,vsync_empty,vsync_busy_ms";
 
     __weak StreamManager* weakSelf = self;
     __block CFTimeInterval lastWindowStart = 0;
@@ -165,8 +169,10 @@
         StreamManager* strongSelf = weakSelf;
         if (!strongSelf) return nil;
         Connection* connection;
+        VideoDecoderRenderer* renderer;
         @synchronized (strongSelf) {
             connection = strongSelf->_connection;
+            renderer = strongSelf->_videoRenderer;
         }
         video_stats_t stats;
         if (!connection || ![connection getVideoStats:&stats] || stats.startTime == lastWindowStart) {
@@ -206,14 +212,18 @@
 #if !TARGET_OS_TV
         lowPower = [NSProcessInfo processInfo].isLowPowerModeEnabled;
 #endif
-        return [NSString stringWithFormat:@"%@,%.2f,%.2f,%.2f,%d,%.2f,%@,%@,%.2f,%.2f,%@,%ld,%d,%d",
+        int vsyncCallbacks = 0, vsyncMissed = 0, vsyncEmpty = 0;
+        double vsyncBusyMs = 0;
+        [renderer takeVsyncCounters:&vsyncCallbacks missed:&vsyncMissed empty:&vsyncEmpty busyMs:&vsyncBusyMs];
+        return [NSString stringWithFormat:@"%@,%.2f,%.2f,%.2f,%d,%.2f,%@,%@,%.2f,%.2f,%@,%ld,%d,%d,%d,%d,%d,%.1f",
                 [[connection getActiveCodecName] stringByReplacingOccurrencesOfString:@"," withString:@" "],
                 fpsRendered, stats.receivedFrames / interval, stats.interpolatedFrames / interval,
                 stats.networkDroppedFrames, pacingDropped * 100.0,
                 hostLatency, rttText,
                 [connection getBwTracker].averageMbps, [connection getBwTracker].peakMbps,
                 decode,
-                (long)[NSProcessInfo processInfo].thermalState, lowPower, appDidEnterBackgroundWithoutPip ? 1 : 0];
+                (long)[NSProcessInfo processInfo].thermalState, lowPower, appDidEnterBackgroundWithoutPip ? 1 : 0,
+                vsyncCallbacks, vsyncMissed, vsyncEmpty, vsyncBusyMs];
     }];
 }
 
