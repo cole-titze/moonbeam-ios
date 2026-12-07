@@ -7,6 +7,7 @@
 //
 
 #import "Logger.h"
+#import "PerfLogger.h"
 
 #if defined(NDEBUG)
 static LogLevel LoggerLogLevel = LOG_I;
@@ -46,6 +47,12 @@ void LogTagv(LogLevel level, NSString* tag, NSString* fmt, va_list args) {
         prefixedString = [NSString stringWithFormat:@"%@ (%@) %@", levelPrefix, tag, fmt];
     } else {
         prefixedString = [NSString stringWithFormat:@"%@ %@", levelPrefix, fmt];
+    }
+    if ([PerfLogger isRecording]) {
+        va_list copy;
+        va_copy(copy, args);
+        [PerfLogger appendLogLine:[[NSString alloc] initWithFormat:prefixedString arguments:copy]];
+        va_end(copy);
     }
     NSLogv(prefixedString, args);
 }
