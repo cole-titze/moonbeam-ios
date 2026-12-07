@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		7F8C416C05E66D67BD66094B /* HostSettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472CED34C46B5668D3EFD54D /* HostSettingsViewController.swift */; };
+		C0FFEE000000000000000001 /* RemoteDesktopAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000000 /* RemoteDesktopAddress.swift */; };
+		C0FFEE000000000000000002 /* RemoteDesktopAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000000 /* RemoteDesktopAddress.swift */; };
 		4A5E40B685A54E036B6B700E /* HostSettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472CED34C46B5668D3EFD54D /* HostSettingsViewController.swift */; };
 		D536482376ABE7244CBBB608 /* HostResolutionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9257C662D812352EE96D34DB /* HostResolutionStore.swift */; };
 		1FE39038EF969D022CA529C2 /* HostResolutionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9257C662D812352EE96D34DB /* HostResolutionStore.swift */; };
@@ -681,6 +683,7 @@
 		D33F11000000000000000008 /* VoidLinkTopShelf.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = VoidLinkTopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A7D0C0DE0000000000000000 /* VNCCrypto.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VNCCrypto.h; sourceTree = "<group>"; };
 		A7D0C0DE0000000000000002 /* VNCCrypto.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = VNCCrypto.m; sourceTree = "<group>"; };
+		C0FFEE000000000000000000 /* RemoteDesktopAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopAddress.swift; sourceTree = "<group>"; };
 		B11600000000000000000000 /* VNCTLS.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VNCTLS.h; sourceTree = "<group>"; };
 		B11600000000000000000001 /* VNCTLS.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = VNCTLS.m; sourceTree = "<group>"; };
 		A7D0C0DE0000000000000004 /* VNCClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCClient.swift; sourceTree = "<group>"; };
@@ -1315,6 +1318,7 @@
 			children = (
 				A7D0C0DE0000000000000000 /* VNCCrypto.h */,
 				A7D0C0DE0000000000000002 /* VNCCrypto.m */,
+				C0FFEE000000000000000000 /* RemoteDesktopAddress.swift */,
 				B11600000000000000000000 /* VNCTLS.h */,
 				B11600000000000000000001 /* VNCTLS.m */,
 				A7D0C0DE0000000000000004 /* VNCClient.swift */,
@@ -1593,6 +1597,7 @@
 				A70100000000000000000015 /* Connection.m in Sources */,
 				C0DE5A1E2F80000100000042 /* StreamProfiles.swift in Sources */,
 				7F8C416C05E66D67BD66094B /* HostSettingsViewController.swift in Sources */,
+				C0FFEE000000000000000001 /* RemoteDesktopAddress.swift in Sources */,
 				D536482376ABE7244CBBB608 /* HostResolutionStore.swift in Sources */,
 				A70100000000000000000016 /* AppAssetRetriever.m in Sources */,
 				A70100000000000000000017 /* OrientationHelper.swift in Sources */,
@@ -1733,6 +1738,7 @@
 				FB89462F19F646E200339C8A /* Connection.m in Sources */,
 				C0DE5A1E2F80000100000043 /* StreamProfiles.swift in Sources */,
 				4A5E40B685A54E036B6B700E /* HostSettingsViewController.swift in Sources */,
+				C0FFEE000000000000000002 /* RemoteDesktopAddress.swift in Sources */,
 				1FE39038EF969D022CA529C2 /* HostResolutionStore.swift in Sources */,
 				FB9AFD321A7D867C00872C98 /* AppAssetRetriever.m in Sources */,
 				843E93BE2C41528700B1651F /* OrientationHelper.swift in Sources */,
