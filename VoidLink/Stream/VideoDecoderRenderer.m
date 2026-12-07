@@ -82,6 +82,14 @@ bool appDidEnterBackgroundWithoutPip = false;
     BOOL _loggedInterpolatedFrameColorMetadata;
     atomic_uint_fast64_t _renderedInterpolatedFrameCount;
 
+    // Queue-pacing vsync counters for the performance log (read and reset by
+    // takeVsyncCounters: on another thread).
+    atomic_int _vsyncCallbacks;
+    atomic_int _vsyncMissed;
+    atomic_int _vsyncEmpty;
+    atomic_int_fast64_t _vsyncBusyUs;
+    CFTimeInterval _lastVsyncTimestamp;
+
     CADisplayLink *_displayLink;
     NSInteger _maxRefreshRate;
     RenderingBackend _renderingBackend;
@@ -239,6 +247,8 @@ bool appDidEnterBackgroundWithoutPip = false;
         NSInteger targetFrameRate = [self displayLinkFrameRateForInterpolationEnabled:enabled];
         BOOL shouldRemainPaused = appDidEnterBackgroundWithoutPip;
         self->_displayLink.paused = YES;
+        // Don't count the paused time as missed vsyncs.
+        self->_lastVsyncTimestamp = 0;
         if (@available(iOS 15.0, tvOS 15.0, *)) {
             self->_displayLink.preferredFrameRateRange = CAFrameRateRangeMake(targetFrameRate, targetFrameRate, targetFrameRate);
         }
@@ -333,6 +343,8 @@ bool appDidEnterBackgroundWithoutPip = false;
 
 - (void)appWillEnterForeground {
     _appInBackground = NO;
+    // Don't count the time in the background as missed vsyncs.
+    _lastVsyncTimestamp = 0;
 }
 
 # pragma mark DisplayLink vsync callback
@@ -562,6 +574,17 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
     CFTimeInterval targetTime = link.targetTimestamp;
     static CFTimeInterval lastTargetLocal = 0.0f;
     CFTimeInterval dl0 = CACurrentMediaTime();
+
+    // Count callbacks, and vsyncs that went by without one (main thread busy).
+    atomic_fetch_add_explicit(&_vsyncCallbacks, 1, memory_order_relaxed);
+    CFTimeInterval vsyncPeriod = targetTime - start;
+    if (_lastVsyncTimestamp != 0 && vsyncPeriod > 0) {
+        long skipped = lround((start - _lastVsyncTimestamp) / vsyncPeriod) - 1;
+        if (skipped > 0 && skipped < 1000) {
+            atomic_fetch_add_explicit(&_vsyncMissed, (int)skipped, memory_order_relaxed);
+        }
+    }
+    _lastVsyncTimestamp = start;
      
     /*
     static int lateCallbacks = 0;
@@ -588,6 +611,9 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         _needRequeuing = false;
         if(_asyncFrameDequeue){
             [_frameQueue dequeueWithTimeout:waitFor completion:^(Frame *frame) {
+                if (!frame) {
+                    atomic_fetch_add_explicit(&self->_vsyncEmpty, 1, memory_order_relaxed);
+                }
                 if (frame) {
                     // LogOnce(LOG_I, @"Frame pacing: using AVSampleBufferDisplayLayer target %f Hz with %d FPS stream", 1.0f / (deadline - start), self->_frameRate);
                     [self renderFrame:frame atTime:CMTimeMakeWithSeconds(targetTime, NSEC_PER_SEC)];
@@ -596,6 +622,9 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         }
         else{
             Frame *frame = [_frameQueue dequeueWithTimeoutSync:waitFor];
+            if (!frame) {
+                atomic_fetch_add_explicit(&_vsyncEmpty, 1, memory_order_relaxed);
+            }
             if (frame) {
                 // CFTimeInterval dl1 = CACurrentMediaTime();
                 
@@ -627,6 +656,22 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
             }
         }
     }
+    atomic_fetch_add_explicit(&_vsyncBusyUs, (int_fast64_t)((CACurrentMediaTime() - dl0) * 1e6), memory_order_relaxed);
+}
+
+- (void)takeVsyncCounters:(int *)callbacks missed:(int *)missed empty:(int *)empty busyMs:(double *)busyMs {
+    *callbacks = atomic_exchange_explicit(&_vsyncCallbacks, 0, memory_order_relaxed);
+    *missed = atomic_exchange_explicit(&_vsyncMissed, 0, memory_order_relaxed);
+    *empty = atomic_exchange_explicit(&_vsyncEmpty, 0, memory_order_relaxed);
+    *busyMs = atomic_exchange_explicit(&_vsyncBusyUs, 0, memory_order_relaxed) / 1000.0;
+}
+
+- (NSInteger)maxRefreshRate {
+    return _maxRefreshRate;
+}
+
+- (BOOL)usesAsyncFrameDequeue {
+    return _asyncFrameDequeue;
 }
 
 #pragma mark DisplayLink - Legacy Frame Pacing

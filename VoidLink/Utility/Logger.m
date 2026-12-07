@@ -54,7 +54,9 @@ void LogTagv(LogLevel level, NSString* tag, NSString* fmt, va_list args) {
         [PerfLogger appendLogLine:[[NSString alloc] initWithFormat:prefixedString arguments:copy]];
         va_end(copy);
     }
+#ifdef DEBUG
     NSLogv(prefixedString, args);
+#endif
 }
 
 void LogTag(LogLevel level, NSString* tag, NSString* fmt, ...) {
