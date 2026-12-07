@@ -54,7 +54,13 @@ void LogTag(LogLevel level, NSString* tag, NSString* fmt, ...);
     #define Log(level, fmt, ...) \
         LogTag(level, NULL, fmt, ##__VA_ARGS__)
 #else
-    #define Log(level, fmt, ...) do {} while(0)
+    // Off in release, except while Record Performance Log is writing.
+    #ifdef __cplusplus
+    extern "C"
+    #endif
+    bool PerfLogIsRecording(void);
+    #define Log(level, fmt, ...) \
+        do { if (PerfLogIsRecording()) LogTag(level, NULL, fmt, ##__VA_ARGS__); } while(0)
 #endif
 
 // FrameQueue log helpers FQLog() is a no-op unless FRAME_QUEUE_VERBOSE is defined

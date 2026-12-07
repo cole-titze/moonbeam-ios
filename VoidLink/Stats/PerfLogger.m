@@ -34,6 +34,10 @@ static CFTimeInterval sessionStart;
 // Read from any thread, so callers can skip formatting log lines.
 static atomic_bool recording;
 
+bool PerfLogIsRecording(void) {
+    return atomic_load_explicit(&recording, memory_order_relaxed);
+}
+
 @implementation PerfLogger
 
 + (BOOL)isEnabled {

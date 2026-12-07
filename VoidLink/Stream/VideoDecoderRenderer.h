@@ -46,6 +46,11 @@ typedef struct {
 - (void)safeCopyMetricsTo:(PlotMetrics *)dst from:(PlotMetrics *)src;
 - (void)getAllStats:(video_stats_t *)stats;
 - (uint64_t)renderedInterpolatedFrameCount;
+/// Queue pacing, since the last call: display link callbacks, vsyncs with no
+/// callback, callbacks with no frame to show, and main-thread time spent in them.
+- (void)takeVsyncCounters:(int *)callbacks missed:(int *)missed empty:(int *)empty busyMs:(double *)busyMs;
+- (NSInteger)maxRefreshRate;
+- (BOOL)usesAsyncFrameDequeue;
 - (void)optimizeRefreshRate;
 - (void)resetFramePacing;
 
