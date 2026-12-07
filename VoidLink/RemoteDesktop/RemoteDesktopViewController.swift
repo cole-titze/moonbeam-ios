@@ -777,6 +777,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         twoFingerTap.numberOfTouchesRequired = 2
         screenView.addGestureRecognizer(twoFingerTap)
 
+        // A trackpad or mouse right-click (e.g. Magic Keyboard) is a
+        // secondary-button click, which the taps above never see.
+        let secondaryClick = UITapGestureRecognizer(target: self, action: #selector(handleSecondaryClick(_:)))
+        secondaryClick.buttonMaskRequired = .secondary
+        screenView.addGestureRecognizer(secondaryClick)
+
         let drag = UIPanGestureRecognizer(target: self, action: #selector(handleDrag(_:)))
         drag.maximumNumberOfTouches = 1
         screenView.addGestureRecognizer(drag)
@@ -834,6 +840,14 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     @objc private func handleTwoFingerTap(_ gesture: UITapGestureRecognizer) {
         let point = touchMode == .trackpad ? lastPointer : remotePoint(for: gesture.location(in: screenView))
+        sendPointer(at: point, buttons: 0)
+        sendPointer(at: point, buttons: 4)
+        sendPointer(at: point, buttons: 0)
+    }
+
+    @objc private func handleSecondaryClick(_ gesture: UITapGestureRecognizer) {
+        // The pointer's position, in either touch mode.
+        let point = remotePoint(for: gesture.location(in: screenView))
         sendPointer(at: point, buttons: 0)
         sendPointer(at: point, buttons: 4)
         sendPointer(at: point, buttons: 0)
