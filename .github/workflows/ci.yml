@@ -42,6 +42,20 @@ jobs:
           fi
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
 
+  # Swift packages under Tests/ that test app code on its own (no simulator).
+  unit-tests:
+    needs: check
+    if: needs.check.outputs.skip != 'true'
+    name: Unit tests
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Address parsing
+        working-directory: Tests/AddressParsing
+        run: swift test
+
   build:
     needs: check
     if: needs.check.outputs.skip != 'true'

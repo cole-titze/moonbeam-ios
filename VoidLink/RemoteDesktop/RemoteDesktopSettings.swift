@@ -86,6 +86,9 @@ import UIKit
     }
 
     static var vncViewOnly: Bool { flag("viewOnly", .VNC, default: false) }
+    /// macOS Screen Sharing's own login and encryption (security type 33), for
+    /// VNC and Unlock Mac. Also shown in the Sunshine settings (same key).
+    static var vncMacEncryption: Bool { flag("macEncryption", .VNC, default: true) }
     static func syncsClipboard(for hostProtocol: HostProtocol) -> Bool {
         flag("clipboard", hostProtocol, default: true)
     }

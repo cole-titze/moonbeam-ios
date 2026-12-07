@@ -1011,6 +1011,11 @@ static NSMutableSet* hostList;
             [self showOSPickerForHost:host view:view];
         }]];
     }
+    if (!host.isSunshineHost) {
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Edit Host"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self editRemoteDesktopHost:host protocol:host.hostProtocol os:host.hostOS];
+        }]];
+    }
     [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Remove Host"] style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {   // host removed here
         [self->_discMan removeHostFromDiscovery:host];
         [self.hostCollectionVC removeHost:host];
@@ -1108,6 +1113,13 @@ static NSString* const HostModeKey = @"MBHostMode";
 // Called from initHostCollection, which runs on every viewWillAppear with a
 // new host grid: the bar and observer are made once, the grid set up each time.
 - (void)setUpModeSwitcher {
+    // viewDidDisappear removes every observer (e.g. while a VNC/RDP session
+    // or a stream covers this screen), so listen for the settings sidebar's
+    // mode picker again each time.
+    NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
+    [center removeObserver:self name:RemoteDesktopSettings.hostModeRequestedNotification object:nil];
+    [center addObserver:self selector:@selector(hostModeRequested:)
+                   name:RemoteDesktopSettings.hostModeRequestedNotification object:nil];
     if (_modeTabBar) {
         // viewWillAppear removes every subview (e.g. after a VNC/RDP session
         // closes): put the bar back.
@@ -1119,8 +1131,6 @@ static NSString* const HostModeKey = @"MBHostMode";
         [self setHostMode:[self hostMode]];
         return;
     }
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostModeRequested:)
-                                                 name:RemoteDesktopSettings.hostModeRequestedNotification object:nil];
     NSArray<NSArray*>* modes = @[@[@"Sunshine", @"sun.max"], @[@"VNC", @"display"], @[@"RDP", @"pc"]];
     NSMutableArray<UITabBarItem*>* items = [NSMutableArray array];
     for (NSUInteger i = 0; i < modes.count; i++) {
@@ -1224,52 +1234,85 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 
 // VNC and RDP hosts can't be discovered or queried, so the user gives a name and
-// an address (optionally host:port). They are saved straight away; discovery then
-// checks whether they're reachable (see DiscoveryWorker).
+// an address (optionally host:port, or a VNC display like host:1). They are saved
+// straight away; discovery then checks whether they're reachable (see DiscoveryWorker).
 - (void) addRemoteDesktopHost:(HostProtocol)protocol os:(HostOS)os {
-    NSString* protocolName = protocol == HostProtocolRDP ? @"RDP" : @"VNC";
-    unsigned short defaultPort = protocol == HostProtocolRDP ? 3389 : 5900;
+    [self editRemoteDesktopHost:nil protocol:protocol os:os];
+}
+
+// Add (existing == nil) or edit a VNC/RDP host's name, address and port.
+- (void) editRemoteDesktopHost:(TemporaryHost*)existing protocol:(HostProtocol)protocol os:(HostOS)os {
+    BOOL vnc = protocol != HostProtocolRDP;
+    NSString* protocolName = vnc ? @"VNC" : @"RDP";
+    NSInteger defaultPort = vnc ? RemoteDesktopAddress.defaultVNCPort : RemoteDesktopAddress.defaultRDPPort;
+    NSString* title = existing
+        ? [LocalizationHelper localizedStringForKey:@"Edit %@ Host", protocolName]
+        : [LocalizationHelper localizedStringForKey:@"Add %@ Host", protocolName];
+    NSString* message = vnc
+        ? [LocalizationHelper localizedStringForKey:@"Enter a name and address. Add :port if it isn't 5900, or a display number like :1 for 5901."]
+        : [LocalizationHelper localizedStringForKey:@"Enter a name and address. Add :port if it isn't %ld.", (long)defaultPort];
     GenericUtils.autoPopSoftKeyboard = !PublicUtils.isIPhone;
-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Add %@ Host", protocolName]
-                                                                             message:[LocalizationHelper localizedStringForKey:@"Enter a name and address. Add :port if it isn't %u.", defaultPort]
-                                                                      preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
         textField.placeholder = [LocalizationHelper localizedStringForKey:@"Name"];
         textField.autocapitalizationType = UITextAutocapitalizationTypeWords;
+        textField.text = existing.name;
     }];
     [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-        textField.placeholder = @"192.168.0.100 or [2001:db8::1]:5901";
+        textField.placeholder = vnc ? @"192.168.0.100:5901 or [2001:db8::1]:5901" : @"192.168.0.100 or [2001:db8::1]:3390";
         textField.keyboardType = UIKeyboardTypeASCIICapable;
         textField.autocorrectionType = UITextAutocorrectionTypeNo;
         textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
         textField.spellCheckingType = UITextSpellCheckingTypeNo;
+        // Editing shows the port in use, so it's clear which one connects.
+        NSString* address = existing.address ?: existing.activeAddress;
+        if (existing && address.length > 0) {
+            textField.text = [RemoteDesktopAddress displayStringForHost:[Utils addressPortStringToAddress:address] ?: address
+                                                                   port:existing.remoteDesktopPort
+                                                                    vnc:vnc];
+        }
     }];
     [alertController addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Cancel"] style:UIAlertActionStyleCancel handler:nil]];
     __weak UIAlertController* weakAlert = alertController;
-    [alertController addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+    [alertController addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:existing ? @"Save" : @"Ok"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
         UIAlertController* alert = weakAlert;
         NSCharacterSet* whitespace = [NSCharacterSet whitespaceAndNewlineCharacterSet];
         NSString* name = [alert.textFields[0].text stringByTrimmingCharactersInSet:whitespace];
-        NSString* input = [alert.textFields[1].text stringByTrimmingCharactersInSet:whitespace];
-        NSRange addressRange, portRange;
-        BOOL valid = input.length > 0 && [Utils parseAddressPortString:input address:&addressRange port:&portRange] && addressRange.length > 0;
-        int port = 0;
-        if (valid && portRange.location != NSNotFound) {
-            NSString* portString = [input substringWithRange:portRange];
-            NSCharacterSet* nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
-            port = portString.intValue;
-            valid = portString.length > 0 && portString.length <= 5 && [portString rangeOfCharacterFromSet:nonDigits].location == NSNotFound
-                && port >= 1 && port <= 65535;
-        }
-        if (!valid) {
-            UIAlertController* error = [UIAlertController alertControllerWithTitle:alert.title
-                                                                           message:[LocalizationHelper localizedStringForKey:@"Enter a valid address, with a port from 1 to 65535 if you add one."]
-                                                                    preferredStyle:UIAlertControllerStyleAlert];
-            [error addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
-            [[self activeViewController] presentViewController:error animated:YES completion:nil];
+        RemoteDesktopAddress* parsed = [RemoteDesktopAddress parse:alert.textFields[1].text vnc:vnc];
+        if (!parsed) {
+            NSString* error = vnc
+                ? @"Enter a valid address. A port must be from 1 to 65535; :0 to :99 are display numbers (5900 to 5999)."
+                : @"Enter a valid address, with a port from 1 to 65535 if you add one.";
+            UIAlertController* errorAlert = [UIAlertController alertControllerWithTitle:alert.title
+                                                                                message:[LocalizationHelper localizedStringForKey:error]
+                                                                         preferredStyle:UIAlertControllerStyleAlert];
+            [errorAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
+            [[self activeViewController] presentViewController:errorAlert animated:YES completion:nil];
             return;
         }
-        NSString* address = [input substringWithRange:addressRange];
+        NSString* address = parsed.host;
+        // The protocol's default port is stored as "none" so it follows the default.
+        int port = parsed.port == defaultPort ? 0 : (int)parsed.port;
+
+        if (existing) {
+            TemporaryHost* host = existing;
+            NSString* oldAddress = [Utils addressPortStringToAddress:host.address ?: host.activeAddress];
+            host.name = name.length > 0 ? name : address;
+            host.port = port;
+            if (![address isEqualToString:oldAddress]) {
+                host.address = host.activeAddress = address;
+                [host updateAddressPoolAdding:[NSSet setWithObject:address]
+                                     removing:oldAddress ? [NSSet setWithObject:oldAddress] : [NSSet set]];
+            }
+            host.state = StateUnknown;
+            [[[DataManager alloc] init] updateHost:host];
+            // Check the new address/port from scratch.
+            [self->_discMan removeHostFromDiscovery:host];
+            [self->_discMan addHostToDiscovery:host];
+            [self hostCardContentsDidChange:host];
+            [self updateHosts];
+            return;
+        }
 
         TemporaryHost* host = [[TemporaryHost alloc] init];
         host.uuid = [NSUUID UUID].UUIDString;

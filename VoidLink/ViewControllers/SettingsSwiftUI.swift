@@ -36,6 +36,12 @@ private let hostModeDidChangeNotification = Notification.Name("MBHostModeDidChan
 private func remoteDesktopDefaultsKey(_ name: String, _ hostProtocol: HostProtocol) -> String {
     "MBRemoteDesktop.\(hostProtocol == .RDP ? "RDP" : "VNC").\(name)"
 }
+/// Mac Encryption is shown in both the VNC and Sunshine settings; keep both rows in step.
+private func saveMacEncryption(_ session: SettingsSession, _ value: Bool) {
+    session.itemRegistry.vncMacEncryption.value = value
+    session.itemRegistry.sunshineMacEncryption.value = value
+    UserDefaults.standard.set(value, forKey: remoteDesktopDefaultsKey("macEncryption", .VNC))
+}
 /// A VNC/RDP on/off setting with its default when never set.
 private func remoteDesktopFlag(_ name: String, _ hostProtocol: HostProtocol, default defaultValue: Bool) -> Bool {
     let key = remoteDesktopDefaultsKey(name, hostProtocol)
@@ -283,6 +289,8 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "vncPictureQualityStack": .init(messageKey: "Fewer Colors uses 16-bit color: about a third less data, for slow networks. Used the next time you connect.", learnMoreURLKey: nil),
     "vncClipboardStack": .init(messageKey: "Text the computer copies is copied on this device too. To send this device's clipboard, press ⌘V on a hardware keyboard. Text only; characters outside Western European languages become \"?\".", learnMoreURLKey: nil),
     "vncViewOnlyStack": .init(messageKey: "See the screen without sending taps, typing or scrolling. Unlock Mac still types your password.", learnMoreURLKey: nil),
+    "vncMacEncryptionStack": .init(messageKey: "Encrypts the screen, typing and clipboard with a Mac's own Screen Sharing encryption, and shows a lock in the controls. Also used by Unlock Mac. If a Mac won't connect, turn this off. Other VNC servers use TLS when they offer it, whatever this setting.", learnMoreURLKey: nil),
+    "sunshineMacEncryptionStack": .init(messageKey: "Unlock Mac logs in to the Mac over Screen Sharing before the stream starts. This encrypts that connection with the Mac's own Screen Sharing encryption. If Unlock Mac won't connect, turn this off. Same setting as Mac Encryption in the VNC settings.", learnMoreURLKey: nil),
     "vncKeepScreenOnStack": .init(messageKey: "This device doesn't dim or lock while connected.", learnMoreURLKey: nil),
     "rdpKeepScreenOnStack": .init(messageKey: "This device doesn't dim or lock while connected.", learnMoreURLKey: nil),
     "vncReconnectStack": .init(messageKey: "If the connection drops, for example after this device sleeps, connect again with the same login (up to 3 tries).", learnMoreURLKey: nil),
@@ -356,6 +364,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "renderingBackendStack": .init(messageKey: "renderingBackendStackTip", learnMoreURLKey: nil),
     "performanceGraphStack": .init(messageKey: "performanceGraphStackTip", learnMoreURLKey: nil),
     "sdrPerformanceWorkaroundStack": .init(messageKey: "sdrPerformanceWorkaroundStackTip", learnMoreURLKey: nil),
+    "perfLogStack": .init(messageKey: "While streaming from Sunshine, saves frame rate, dropped frames, latency, bitrate and decode time once a second, plus the stream's log, on this device. Share them with Performance Logs below. The last 10 streams are kept.", learnMoreURLKey: nil),
 ]
 
 // MARK: - Settings identity
@@ -500,6 +509,8 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case fullColorRange = "fullColorRangeStack"
     case performanceGraph = "performanceGraphStack"
     case sendDummyEvent = "sendDummyEventStack"
+    case perfLog = "perfLogStack"
+    case perfLogActions = "perfLogActionsStack"
 
     // MARK: Mode, VNC and RDP (iOS)
 
@@ -514,6 +525,8 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case vncPictureQuality = "vncPictureQualityStack"
     case vncClipboard = "vncClipboardStack"
     case vncViewOnly = "vncViewOnlyStack"
+    case vncMacEncryption = "vncMacEncryptionStack"
+    case sunshineMacEncryption = "sunshineMacEncryptionStack"
     case vncKeepScreenOn = "vncKeepScreenOnStack"
     case rdpKeepScreenOn = "rdpKeepScreenOnStack"
     case vncReconnect = "vncReconnectStack"
@@ -528,7 +541,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         switch self {
         case .hostMode, .vncTouchMode, .vncReverseScrolling, .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize,
              .vncPointerSpeed, .rdpPointerSpeed, .vncPictureQuality, .vncClipboard, .vncViewOnly,
-             .vncKeepScreenOn, .rdpKeepScreenOn, .vncReconnect, .rdpReconnect, .rdpDisplayScale,
+             .vncMacEncryption, .sunshineMacEncryption, .vncKeepScreenOn, .rdpKeepScreenOn, .vncReconnect, .rdpReconnect, .rdpDisplayScale,
              .rdpNetwork, .rdpSound, .rdpClipboard: return true
         default: return false
         }
@@ -642,6 +655,8 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .fullColorRange: return "Full Color Range"
         case .performanceGraph: return "Performance Graph  "
         case .sendDummyEvent: return "Send Dummy Event"
+        case .perfLog: return "Record Performance Log"
+        case .perfLogActions: return "Performance Logs"
         case .hostMode: return "Mode"
         case .vncTouchMode, .rdpTouchMode: return "Touch Mode"
         case .vncReverseScrolling, .rdpReverseScrolling: return "Reverse Scrolling"
@@ -650,6 +665,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .vncPictureQuality: return "Picture Quality"
         case .vncClipboard, .rdpClipboard: return "Clipboard"
         case .vncViewOnly: return "View Only"
+        case .vncMacEncryption, .sunshineMacEncryption: return "Mac Encryption"
         case .vncKeepScreenOn, .rdpKeepScreenOn: return "Keep Screen On"
         case .vncReconnect, .rdpReconnect: return "Reconnect Automatically"
         case .rdpDisplayScale: return "Display Scale"
@@ -1358,6 +1374,8 @@ final class SettingsItemRegistry: ObservableObject {
     let vncPictureQuality = SettingsItemModel<Int>(id: .vncPictureQuality, value: UserDefaults.standard.integer(forKey: remoteDesktopDefaultsKey("pictureQuality", .VNC)))
     let vncClipboard = SettingsItemModel<Bool>(id: .vncClipboard, value: remoteDesktopFlag("clipboard", .VNC, default: true))
     let vncViewOnly = SettingsItemModel<Bool>(id: .vncViewOnly, value: remoteDesktopFlag("viewOnly", .VNC, default: false))
+    let vncMacEncryption = SettingsItemModel<Bool>(id: .vncMacEncryption, value: remoteDesktopFlag("macEncryption", .VNC, default: true))
+    let sunshineMacEncryption = SettingsItemModel<Bool>(id: .sunshineMacEncryption, value: remoteDesktopFlag("macEncryption", .VNC, default: true))
     let vncKeepScreenOn = SettingsItemModel<Bool>(id: .vncKeepScreenOn, value: remoteDesktopFlag("keepScreenOn", .VNC, default: true))
     let rdpKeepScreenOn = SettingsItemModel<Bool>(id: .rdpKeepScreenOn, value: remoteDesktopFlag("keepScreenOn", .RDP, default: true))
     let vncReconnect = SettingsItemModel<Bool>(id: .vncReconnect, value: remoteDesktopFlag("reconnect", .VNC, default: true))
@@ -1506,6 +1524,8 @@ final class SettingsItemRegistry: ObservableObject {
     let fullColorRange = SettingsItemModel<Bool>(id: .fullColorRange, value: false)
     let enableGraphs = SettingsItemModel<Bool>(id: .performanceGraph, value: false)
     let sendDummyEvent = SettingsItemModel<Bool>(id: .sendDummyEvent, value: false)
+    let perfLog = SettingsItemModel<Bool>(id: .perfLog, value: UserDefaults.standard.bool(forKey: PerfLogEnabledDefaultsKey))
+    let perfLogActions = SettingsItemModel<Int>(id: .perfLogActions, value: -1)
 
     @Published private(set) var revision = 0
     private var cancellables = Set<AnyCancellable>()
@@ -3843,6 +3863,10 @@ final class SettingsSession: NSObject, ObservableObject {
                 distribution: .equal,
                 isVisible: { $0.itemRegistry.statsOverlay.value != StatsOverlayLevel.off.rawValue }
             ),
+            // Same value as the VNC settings' Mac Encryption, for people who
+            // only use Unlock Mac before a Sunshine stream.
+            toggleItem(\.sunshineMacEncryption, setValue: { session, _, newValue in saveMacEncryption(session, newValue) },
+                       isAvailable: !PublicUtils.isTVOS, hasInfo: true),
             pickerItem(
                 \.unlockDisplayOrientation,
                 options: { $0.unlockDisplayOrientationOptions },
@@ -4064,8 +4088,74 @@ final class SettingsSession: NSObject, ObservableObject {
                  isVisible: { _ in
                      !self.isStreaming
                  },
+            ),
+            toggleItem(
+                \.perfLog,
+                setValue: { _, model, newValue in
+                    model.value = newValue
+                    UserDefaults.standard.set(newValue, forKey: PerfLogEnabledDefaultsKey)
+                },
+                isAvailable: !PublicUtils.isTVOS,
+                hasInfo: true
+            ),
+            pickerItem(
+                \.perfLogActions,
+                setValue: { session, _, newValue in
+                    session.runPerfLogAction(newValue)
+                },
+                options: { _ in
+                    [
+                        .init(value: 0, title: "Share…".localized),
+                        .init(value: 1, title: "Delete All".localized)
+                    ]
+                },
+                distribution: .equal,
+                isAvailable: !PublicUtils.isTVOS,
+                isVisible: { !$0.isStreaming }
             )
         ]
+    }
+
+    /// Performance Logs row: share the saved logs, or delete them.
+    fileprivate func runPerfLogAction(_ action: Int) {
+        itemRegistry.perfLogActions.value = -1
+        guard let presenter = presentingController else { return }
+        let files = PerfLogger.logFiles()
+        guard !files.isEmpty else {
+            let alert = UIAlertController(
+                title: "No Performance Logs".localized,
+                message: "Turn on Record Performance Log, then stream from a Sunshine host.".localized,
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "OK".localized, style: .default))
+            presenter.present(alert, animated: true)
+            return
+        }
+        switch action {
+        case 0:
+#if !os(tvOS)
+            let share = UIActivityViewController(activityItems: files, applicationActivities: nil)
+            if let popover = share.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+                popover.permittedArrowDirections = []
+            }
+            presenter.present(share, animated: true)
+#endif
+        case 1:
+            let alert = UIAlertController(
+                title: "Delete All Performance Logs?".localized,
+                message: String(format: "%d files".localized, files.count),
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Delete".localized, style: .destructive) { _ in
+                PerfLogger.deleteAllLogs()
+            })
+            alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+            presenter.present(alert, animated: true)
+        default:
+            break
+        }
     }
 
     fileprivate func renderingBackendChanged() {
@@ -4393,6 +4483,7 @@ final class SettingsSession: NSObject, ObservableObject {
                                distribution: .equal, hasInfo: true),
                     toggleItem(\.vncClipboard, setValue: saving(remoteDesktopDefaultsKey("clipboard", .VNC)), hasInfo: true),
                     toggleItem(\.vncViewOnly, setValue: saving(remoteDesktopDefaultsKey("viewOnly", .VNC)), hasInfo: true),
+                    toggleItem(\.vncMacEncryption, setValue: { session, _, newValue in saveMacEncryption(session, newValue) }, hasInfo: true),
                     toggleItem(\.vncKeepScreenOn, setValue: saving(remoteDesktopDefaultsKey("keepScreenOn", .VNC)), hasInfo: true),
                     toggleItem(\.vncReconnect, setValue: saving(remoteDesktopDefaultsKey("reconnect", .VNC)), hasInfo: true)
                 ]
@@ -6010,7 +6101,7 @@ final class SettingsSession: NSObject, ObservableObject {
         switch id {
         case .hostMode: return !PublicUtils.isTVOS && !isStreaming
         case .vncTouchMode, .vncReverseScrolling, .vncPointerSpeed, .vncPictureQuality, .vncClipboard,
-             .vncViewOnly, .vncKeepScreenOn, .vncReconnect:
+             .vncViewOnly, .vncMacEncryption, .vncKeepScreenOn, .vncReconnect:
             return remoteDesktopSettingsProtocol == .VNC
         case .rdpTouchMode, .rdpReverseScrolling, .rdpDesktopSize, .rdpPointerSpeed, .rdpDisplayScale,
              .rdpNetwork, .rdpSound, .rdpClipboard, .rdpKeepScreenOn, .rdpReconnect: return remoteDesktopSettingsProtocol == .RDP

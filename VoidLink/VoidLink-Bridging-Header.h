@@ -8,6 +8,7 @@
 #import "HttpManager.h"
 #import "ServerInfoResponse.h"
 #import "RemoteDesktop/VNCCrypto.h"
+#import "RemoteDesktop/VNCTLS.h"
 #import "RemoteDesktop/RDPClient.h"
 #endif
 #import "MainFrameViewController.h"
@@ -33,3 +34,4 @@
 #import "opus.h"
 #import "opus_defines.h"
 // #import "RelativeTouchHandler.h"
+#import "PerfLogger.h"

@@ -60,6 +60,7 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     private let screenView = UIView()
     private let cursorLayer = CALayer()
     private let statusLabel = UILabel()
+    private let encryptionBadge = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .large)
     private let controls = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
     private var framebufferSize = CGSize.zero
@@ -215,7 +216,8 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
     private func startVNC(credentials: VNCCredentials?) {
         let port = unlockingMac ? (linkedVNCHost?.remoteDesktopPort ?? host.remoteDesktopPort) : host.remoteDesktopPort
         let client = VNCClient(host: hostAddress, port: port, credentials: credentials,
-                               fewerColors: RemoteDesktopSettings.vncFewerColors)
+                               fewerColors: RemoteDesktopSettings.vncFewerColors,
+                               macEncryption: RemoteDesktopSettings.vncMacEncryption)
         client.delegate = self
         session = client
         client.connect()
@@ -251,7 +253,15 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
             buttons.append(makeButton("play.fill", "Start Stream", #selector(startStreamTapped)))
         }
         buttons.append(makeButton("xmark", "Disconnect", #selector(disconnectTapped)))
-        let stack = UIStackView(arrangedSubviews: buttons)
+        // Shown once a VNC session turns out to be encrypted (VeNCrypt).
+        encryptionBadge.image = UIImage(systemName: "lock.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))
+        encryptionBadge.tintColor = UIColor.white.withAlphaComponent(0.7)
+        encryptionBadge.contentMode = .center
+        encryptionBadge.isAccessibilityElement = true
+        encryptionBadge.accessibilityLabel = LocalizationHelper.localizedString(forKey: "Encrypted")
+        encryptionBadge.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        encryptionBadge.isHidden = true
+        let stack = UIStackView(arrangedSubviews: [encryptionBadge] + buttons)
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .horizontal
         stack.spacing = 4
@@ -500,10 +510,16 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     func vncClient(_ client: VNCClient, didConnectWithName name: String, width: Int, height: Int) {
         showConnected(width: width, height: height)
+        encryptionBadge.isHidden = !client.isEncrypted
         if let credentials = client.usedCredentials,
            !(credentials.username == borrowedCredentials?.username && credentials.password == borrowedCredentials?.password) {
             RemoteDesktopCredentialStore.save(credentials, hostUUID: host.uuid)
         }
+    }
+
+    func vncClient(_ client: VNCClient, shouldTrustCertificateWithFingerprint fingerprint: String,
+                   completion: @escaping (Bool) -> Void) {
+        askToTrustCertificate(fingerprint: fingerprint, completion: completion)
     }
 
     func vncClient(_ client: VNCClient, didUpdateFramebuffer image: CGImage) {
@@ -607,6 +623,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     func rdpClient(_ client: RDPClient, shouldTrustCertificateWithFingerprint fingerprint: String,
                    subject: String, issuer: String, completion: @escaping (Bool) -> Void) {
+        askToTrustCertificate(fingerprint: fingerprint, completion: completion)
+    }
+
+    /// Trust on first use: connects silently when the fingerprint matches the
+    /// saved one, otherwise asks (and saves it if the user connects).
+    private func askToTrustCertificate(fingerprint: String, completion: @escaping (Bool) -> Void) {
         let trusted = RemoteDesktopCredentialStore.trustedCertificateFingerprint(hostUUID: host.uuid)
         if trusted?.caseInsensitiveCompare(fingerprint) == .orderedSame {
             completion(true)
@@ -755,6 +777,12 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         twoFingerTap.numberOfTouchesRequired = 2
         screenView.addGestureRecognizer(twoFingerTap)
 
+        // A trackpad or mouse right-click (e.g. Magic Keyboard) is a
+        // secondary-button click, which the taps above never see.
+        let secondaryClick = UITapGestureRecognizer(target: self, action: #selector(handleSecondaryClick(_:)))
+        secondaryClick.buttonMaskRequired = .secondary
+        screenView.addGestureRecognizer(secondaryClick)
+
         let drag = UIPanGestureRecognizer(target: self, action: #selector(handleDrag(_:)))
         drag.maximumNumberOfTouches = 1
         screenView.addGestureRecognizer(drag)
@@ -812,6 +840,14 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     @objc private func handleTwoFingerTap(_ gesture: UITapGestureRecognizer) {
         let point = touchMode == .trackpad ? lastPointer : remotePoint(for: gesture.location(in: screenView))
+        sendPointer(at: point, buttons: 0)
+        sendPointer(at: point, buttons: 4)
+        sendPointer(at: point, buttons: 0)
+    }
+
+    @objc private func handleSecondaryClick(_ gesture: UITapGestureRecognizer) {
+        // The pointer's position, in either touch mode.
+        let point = remotePoint(for: gesture.location(in: screenView))
         sendPointer(at: point, buttons: 0)
         sendPointer(at: point, buttons: 4)
         sendPointer(at: point, buttons: 0)
