@@ -1113,6 +1113,13 @@ static NSString* const HostModeKey = @"MBHostMode";
 // Called from initHostCollection, which runs on every viewWillAppear with a
 // new host grid: the bar and observer are made once, the grid set up each time.
 - (void)setUpModeSwitcher {
+    // viewDidDisappear removes every observer (e.g. while a VNC/RDP session
+    // or a stream covers this screen), so listen for the settings sidebar's
+    // mode picker again each time.
+    NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
+    [center removeObserver:self name:RemoteDesktopSettings.hostModeRequestedNotification object:nil];
+    [center addObserver:self selector:@selector(hostModeRequested:)
+                   name:RemoteDesktopSettings.hostModeRequestedNotification object:nil];
     if (_modeTabBar) {
         // viewWillAppear removes every subview (e.g. after a VNC/RDP session
         // closes): put the bar back.
@@ -1124,8 +1131,6 @@ static NSString* const HostModeKey = @"MBHostMode";
         [self setHostMode:[self hostMode]];
         return;
     }
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(hostModeRequested:)
-                                                 name:RemoteDesktopSettings.hostModeRequestedNotification object:nil];
     NSArray<NSArray*>* modes = @[@[@"Sunshine", @"sun.max"], @[@"VNC", @"display"], @[@"RDP", @"pc"]];
     NSMutableArray<UITabBarItem*>* items = [NSMutableArray array];
     for (NSUInteger i = 0; i < modes.count; i++) {
