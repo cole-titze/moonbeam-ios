@@ -343,6 +343,8 @@ bool appDidEnterBackgroundWithoutPip = false;
 
 - (void)appWillEnterForeground {
     _appInBackground = NO;
+    // Don't count the time in the background as missed vsyncs.
+    _lastVsyncTimestamp = 0;
 }
 
 # pragma mark DisplayLink vsync callback
