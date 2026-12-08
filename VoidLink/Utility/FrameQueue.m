@@ -15,6 +15,7 @@
 @import VideoToolbox;
 
 #import <os/lock.h>
+#import <stdatomic.h>
 #import <Limelight.h>
 #import "Logger.h"
 #import "FloatBuffer.h"
@@ -37,6 +38,10 @@
     int _currentSoftCap;
     dispatch_queue_t _sq;
     dispatch_semaphore_t _frameSemaphore;
+    // Wakes dequeueWithTimeoutSync: when a frame arrives. Only signalled while
+    // someone is waiting, so its count can't build up between waits.
+    dispatch_semaphore_t _dequeueSemaphore;
+    atomic_int _dequeueWaiters;
 
     // The renderer session currently consuming from the queue. A stale session's
     // async stop must not pause a newer session's queue.
@@ -90,6 +95,8 @@
         _sq = dispatch_queue_create("com.moonlight.FrameQueue",
             dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
         _frameSemaphore = dispatch_semaphore_create(0);
+        _dequeueSemaphore = dispatch_semaphore_create(0);
+        atomic_init(&_dequeueWaiters, 0);
 
         // ping estimatedFramerate to set initial last value
         [self estimatedFramerate];
@@ -106,6 +113,9 @@
     // I think it's ok to signal the cond from within the unfair lock, the render
     // loop will just end up waiting on it in a call to dequeue.
     dispatch_semaphore_signal(_frameSemaphore);
+    if (atomic_load(&_dequeueWaiters) > 0) {
+        dispatch_semaphore_signal(_dequeueSemaphore);
+    }
 
 	FQLog(LOG_I, @"[-> %@ %d / %f] enqueue frame, queue size %d / %d",
 		frame.frameType == FRAME_TYPE_IDR ? @"IDR" : @"P",
@@ -283,26 +293,38 @@
 - (Frame *)dequeueWithTimeoutSync:(CFTimeInterval)timeout {
     CFTimeInterval start = CACurrentMediaTime();
     CFTimeInterval deadline = start + timeout;
-    int round = 0;
 
     if (self.paused) {
         return nil;
     }
 
     // Always attempt to dequeue at least once
-    do {
-        if (round > 0) {
-            usleep(100); // 0.1ms
-        }
-        Frame *frame = [self dequeue];
-        if (frame) {
-            return frame;
-        }
-        round++;
-    } while (CACurrentMediaTime() < deadline);
+    Frame *frame = [self dequeue];
+    if (frame) {
+        return frame;
+    }
 
-    FQLog(LOG_I, @"dequeueWithTimeout timed out after %.3f ms", (CACurrentMediaTime() - start) * 1000.0);
-    return nil;
+    // Sleep until a frame is enqueued (or the deadline), instead of polling.
+    // Register as a waiter before checking again, so a frame pushed in
+    // between still signals us.
+    atomic_fetch_add(&_dequeueWaiters, 1);
+    for (;;) {
+        frame = [self dequeue];
+        if (frame || self.paused) {
+            break;
+        }
+        CFTimeInterval remaining = deadline - CACurrentMediaTime();
+        if (remaining <= 0) {
+            break;
+        }
+        dispatch_semaphore_wait(_dequeueSemaphore, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(remaining * NSEC_PER_SEC)));
+    }
+    atomic_fetch_sub(&_dequeueWaiters, 1);
+
+    if (!frame) {
+        FQLog(LOG_I, @"dequeueWithTimeout timed out after %.3f ms", (CACurrentMediaTime() - start) * 1000.0);
+    }
+    return frame;
 }
 
 - (NSUInteger)count {
@@ -374,6 +396,9 @@
     self.paused = YES;
     Log(LOG_I, @"FrameQueue stopped");
     dispatch_semaphore_signal(_frameSemaphore);
+    if (atomic_load(&_dequeueWaiters) > 0) {
+        dispatch_semaphore_signal(_dequeueSemaphore);
+    }
     // Don't keep the previous session's frames (and their pixel buffers) alive
     [self clear];
 }
