@@ -1055,6 +1055,13 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
     [opQueue addOperation:_streamMan];
     
+#if !TARGET_OS_TV
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(powerStateDidChange:)
+                                                 name:NSProcessInfoPowerStateDidChangeNotification
+                                               object:nil];
+#endif
+
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(applicationWillResignActive:)
                                                  name:UIApplicationWillResignActiveNotification
@@ -1559,6 +1566,37 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
         [_overlayView setHidden:YES];
     }
 }
+
+#if !TARGET_OS_TV
+// Low Power Mode changed mid-stream. Stock Sunshine can't change fps during a
+// stream, so just say what reconnecting would do.
+- (void)powerStateDidChange:(NSNotification *)notification {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        BOOL lowPower = [NSProcessInfo processInfo].isLowPowerModeEnabled;
+        int streamFps = self.streamConfig.frameRate;
+        int settingFps = self->_settings.framerate.intValue;
+        NSString *text = nil;
+        if (lowPower && streamFps > 60) {
+            text = [LocalizationHelper localizedStringForKey:@"Low Power Mode is on. Reconnect to stream at 60 fps and save battery."];
+        } else if (!lowPower && streamFps == 60 && settingFps > 60) {
+            text = [LocalizationHelper localizedStringForKey:@"Low Power Mode is off. Reconnect to stream at %d fps.", settingFps];
+        }
+        if (text == nil) {
+            return;
+        }
+        Log(LOG_I, @"%@", text);
+        [self updateTransientHUDText:text];
+        __weak StreamFrameViewController *weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            StreamFrameViewController *strongSelf = weakSelf;
+            // Only hide our own message, not a newer one.
+            if (strongSelf && [strongSelf->_transientHUDView.text isEqualToString:text]) {
+                [strongSelf updateTransientHUDText:nil];
+            }
+        });
+    });
+}
+#endif
 
 - (void)updateTransientHUDText:(NSString*)text {
     if (![NSThread isMainThread]) {
