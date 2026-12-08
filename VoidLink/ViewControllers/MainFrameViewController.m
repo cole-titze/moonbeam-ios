@@ -1452,6 +1452,14 @@ static NSString* const HostModeKey = @"MBHostMode";
             Log(LOG_W, @"Clamping FPS to maximum refresh rate: %d", _streamConfig.frameRate);
         }
     }
+#if !TARGET_OS_TV
+    // Low Power Mode caps the display at 60 Hz, so frames above that would be
+    // decoded and then dropped. Ask the host for 60 instead (setting unchanged).
+    if ([NSProcessInfo processInfo].isLowPowerModeEnabled && _streamConfig.frameRate > 60) {
+        _streamConfig.frameRate = 60;
+        Log(LOG_I, @"Low Power Mode: streaming at 60 fps");
+    }
+#endif
     
     _streamConfig.height = streamSettings.height.intValue;
     _streamConfig.width = streamSettings.width.intValue;
