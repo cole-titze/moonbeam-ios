@@ -326,6 +326,13 @@ bool appDidEnterBackgroundWithoutPip = false;
     NSInteger normalQueueSize = settings.frameQueueSize.integerValue;
 
     dispatch_async(self->_vtq, ^{
+        // Closing Settings calls this whenever interpolation is off. If it
+        // isn't running and the queue is already its normal size, there's
+        // nothing to stop: don't clear the queue, reset the decoder and
+        // restart the display link (that drops frames).
+        if (self->_frameInterpolator == nil && self->_queueSize == (int32_t)normalQueueSize) {
+            return;
+        }
         FrameInterpolator *oldInterpolator = self->_frameInterpolator;
         self->_frameInterpolator = nil;
         self->_frameInterpolationPaused = NO;
