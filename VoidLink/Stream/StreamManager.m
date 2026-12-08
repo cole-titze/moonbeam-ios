@@ -155,7 +155,7 @@
          _videoRenderer.usesAsyncFrameDequeue ? @"async" : @"sync",
          [settings.renderingBackend intValue] == RENDER_METAL ? @"Metal" : @"Standard",
          (long)_videoRenderer.maxRefreshRate],
-        @"vsync_* (Queue pacing): display link callbacks, vsyncs with no callback, callbacks with no new frame, ms spent in callbacks, per row.",
+        @"vsync_* (Queue pacing): display link callbacks, vsyncs with no callback, callbacks with no new frame, ms spent in callbacks (includes sleeping until the next frame), per row.",
         @"Rows are 1 s stats windows. Decode and frames-buffered are over the renderer's recent window (Queue/Interpolation pacing or Metal only). thermal: 0 nominal, 1 fair, 2 serious, 3 critical.",
     ];
     NSString* columns = @"codec,fps_rendered,fps_received,fps_interpolated,net_dropped_frames,pacing_dropped_pct,"
