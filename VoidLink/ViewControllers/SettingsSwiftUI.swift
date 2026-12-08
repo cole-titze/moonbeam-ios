@@ -4153,7 +4153,7 @@ final class SettingsSession: NSObject, ObservableObject {
         case 1:
             let alert = UIAlertController(
                 title: "Delete All Performance Logs?".localized,
-                message: String(format: "%d files".localized, files.count),
+                message: LocalizationHelper.localizedString(forKey: "%d files", files.count),
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: "Delete".localized, style: .destructive) { _ in
