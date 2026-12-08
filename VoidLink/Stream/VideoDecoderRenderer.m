@@ -401,7 +401,8 @@ bool appDidEnterBackgroundWithoutPip = false;
         else {
             _displayLink.preferredFramesPerSecond = targetFrameRate;
         }
-        [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSDefaultRunLoopMode];
+        // Common modes, so it keeps firing while something on screen is scrolled or dragged.
+        [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
     } else {
         _renderingBackend = RENDER_METAL;
         // RENDER_METAL begins in StreamFrameViewController.
