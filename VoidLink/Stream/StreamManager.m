@@ -150,11 +150,12 @@
         [NSString stringWithFormat:@"Requested: %dx%d @ %d fps, %d kbps, HDR %@, YUV 4:4:4 %@, full range %@",
          config.width, config.height, config.frameRate, config.bitRate,
          config.enableHdr ? @"on" : @"off", config.enableYUV444 ? @"on" : @"off", config.fullColorRange ? @"on" : @"off"],
-        [NSString stringWithFormat:@"Frame pacing: %@, frame dequeue: %@, rendering: %@, display max %ld Hz", pacingName,
+        [NSString stringWithFormat:@"Frame pacing: %@, display link: %@, frame dequeue: %@, rendering: %@, display max %ld Hz", pacingName,
+         _videoRenderer.displayLinkOnOwnThread ? @"own thread" : @"main thread",
          _videoRenderer.usesAsyncFrameDequeue ? @"async" : @"sync",
          [settings.renderingBackend intValue] == RENDER_METAL ? @"Metal" : @"Standard",
          (long)_videoRenderer.maxRefreshRate],
-        @"vsync_* (Queue pacing): display link callbacks, vsyncs with no callback, callbacks with no new frame, main-thread ms in callbacks, per row.",
+        @"vsync_* (Queue pacing): display link callbacks, vsyncs with no callback, callbacks with no new frame, ms spent in callbacks, per row.",
         @"Rows are 1 s stats windows. Decode and frames-buffered are over the renderer's recent window (Queue/Interpolation pacing or Metal only). thermal: 0 nominal, 1 fair, 2 serious, 3 critical.",
     ];
     NSString* columns = @"codec,fps_rendered,fps_received,fps_interpolated,net_dropped_frames,pacing_dropped_pct,"
