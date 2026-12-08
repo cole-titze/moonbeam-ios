@@ -51,6 +51,7 @@ typedef struct {
 - (void)takeVsyncCounters:(int *)callbacks missed:(int *)missed empty:(int *)empty busyMs:(double *)busyMs;
 - (NSInteger)maxRefreshRate;
 - (BOOL)usesAsyncFrameDequeue;
+- (BOOL)displayLinkOnOwnThread;
 - (void)optimizeRefreshRate;
 - (void)resetFramePacing;
 

@@ -89,8 +89,17 @@ bool appDidEnterBackgroundWithoutPip = false;
     atomic_int _vsyncEmpty;
     atomic_int_fast64_t _vsyncBusyUs;
     CFTimeInterval _lastVsyncTimestamp;
+    // Set from any thread; the display link callback clears _lastVsyncTimestamp.
+    atomic_bool _vsyncResetRequested;
 
     CADisplayLink *_displayLink;
+    // Queue pacing runs its display link on its own thread, so a busy main
+    // thread can't make it miss vsyncs. Nil for other pacing modes (main).
+    NSThread *_displayLinkThread;
+    CFRunLoopRef _displayLinkRunLoop;
+    // Decided from settings at init, so the perf log header (written before
+    // the video stream starts) can report it.
+    BOOL _usesDisplayLinkThread;
     NSInteger _maxRefreshRate;
     RenderingBackend _renderingBackend;
 
@@ -197,6 +206,8 @@ bool appDidEnterBackgroundWithoutPip = false;
 
     _framePacingMode = tempSettings.framePacingMode.integerValue;
     _asyncFrameDequeue = tempSettings.asyncFrameDequeue;
+    _usesDisplayLinkThread = tempSettings.renderingBackend.integerValue == RENDER_AVSB &&
+        _framePacingMode != FramePacingModeLegacy && _framePacingMode != FramePacingModeOff;
     NSLog(@"_asyncFrameDequeue %d", _asyncFrameDequeue);
     _enableTimebase = false;
     _queueSize = kEnableFrameInterpolation ? 8 : tempSettings.frameQueueSize.intValue;
@@ -248,7 +259,7 @@ bool appDidEnterBackgroundWithoutPip = false;
         BOOL shouldRemainPaused = appDidEnterBackgroundWithoutPip;
         self->_displayLink.paused = YES;
         // Don't count the paused time as missed vsyncs.
-        self->_lastVsyncTimestamp = 0;
+        atomic_store(&self->_vsyncResetRequested, true);
         if (@available(iOS 15.0, tvOS 15.0, *)) {
             self->_displayLink.preferredFrameRateRange = CAFrameRateRangeMake(targetFrameRate, targetFrameRate, targetFrameRate);
         }
@@ -260,12 +271,7 @@ bool appDidEnterBackgroundWithoutPip = false;
             (long)targetFrameRate, enabled ? @"enabled" : @"disabled");
     };
 
-    if ([NSThread isMainThread]) {
-        restartBlock();
-    }
-    else {
-        dispatch_async(dispatch_get_main_queue(), restartBlock);
-    }
+    [self performOnDisplayLinkThread:restartBlock];
 }
 
 - (void)invalidateDecompressionSession {
@@ -344,7 +350,85 @@ bool appDidEnterBackgroundWithoutPip = false;
 - (void)appWillEnterForeground {
     _appInBackground = NO;
     // Don't count the time in the background as missed vsyncs.
-    _lastVsyncTimestamp = 0;
+    atomic_store(&_vsyncResetRequested, true);
+}
+
+#pragma mark Display link thread
+
+// Runs the block on the thread the display link is scheduled on: its own
+// thread for Queue pacing, otherwise the main thread.
+- (void)performOnDisplayLinkThread:(dispatch_block_t)block {
+    NSThread *thread = _displayLinkThread;
+    CFRunLoopRef runLoop = _displayLinkRunLoop;
+    if (thread == nil || runLoop == NULL) {
+        if ([NSThread isMainThread]) {
+            block();
+        } else {
+            dispatch_async(dispatch_get_main_queue(), block);
+        }
+        return;
+    }
+    if ([NSThread currentThread] == thread) {
+        block();
+        return;
+    }
+    CFRunLoopPerformBlock(runLoop, kCFRunLoopCommonModes, block);
+    CFRunLoopWakeUp(runLoop);
+}
+
+// Invalidates the display link on its own thread and waits (briefly) for
+// that, so no callback is still running when the caller tears down.
+- (void)invalidateDisplayLink {
+    CADisplayLink *link;
+    @synchronized (self) {
+        // Take it, so a second call (stop and cleanup both do) is a no-op
+        // instead of waiting on a thread that has already exited.
+        link = _displayLink;
+        _displayLink = nil;
+    }
+    if (link == nil) {
+        return;
+    }
+    NSThread *thread = _displayLinkThread;
+    if (thread == nil || [NSThread currentThread] == thread || thread.isFinished) {
+        [link invalidate];
+        return;
+    }
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    [self performOnDisplayLinkThread:^{
+        [link invalidate];
+        dispatch_semaphore_signal(done);
+    }];
+    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC)) != 0) {
+        Log(LOG_W, @"Display link thread didn't answer; invalidating from this thread");
+        [link invalidate];
+    }
+}
+
+- (void)startDisplayLinkThread {
+    CADisplayLink *link = _displayLink;
+    __block CFRunLoopRef runLoop = NULL;
+    dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+    NSThread *thread = [[NSThread alloc] initWithBlock:^{
+        runLoop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
+        [link addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
+        dispatch_semaphore_signal(ready);
+        // Returns once the display link is invalidated (no sources left).
+        CFRunLoopRun();
+    }];
+    thread.name = @"Moonbeam display link";
+    thread.qualityOfService = NSQualityOfServiceUserInteractive;
+    [thread start];
+    dispatch_semaphore_wait(ready, DISPATCH_TIME_FOREVER);
+    if (_displayLinkRunLoop != NULL) {
+        CFRelease(_displayLinkRunLoop);
+    }
+    _displayLinkRunLoop = runLoop;
+    _displayLinkThread = thread;
+}
+
+- (BOOL)displayLinkOnOwnThread {
+    return _usesDisplayLinkThread;
 }
 
 # pragma mark DisplayLink vsync callback
@@ -391,6 +475,7 @@ bool appDidEnterBackgroundWithoutPip = false;
             displayLinkSelector = @selector(renderModeAVSB:);
         }
         
+        [self invalidateDisplayLink];
         _displayLink = [CADisplayLink displayLinkWithTarget:self selector:displayLinkSelector];
 
         NSInteger targetFrameRate = [self displayLinkFrameRateForInterpolationEnabled:self->_frameInterpolator != nil];
@@ -401,8 +486,13 @@ bool appDidEnterBackgroundWithoutPip = false;
         else {
             _displayLink.preferredFramesPerSecond = targetFrameRate;
         }
-        // Common modes, so it keeps firing while something on screen is scrolled or dragged.
-        [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+        if (_usesDisplayLinkThread) {
+            // Its own thread, so main-thread work can't delay vsync callbacks.
+            [self startDisplayLinkThread];
+        } else {
+            // Common modes, so it keeps firing while something on screen is scrolled or dragged.
+            [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+        }
     } else {
         _renderingBackend = RENDER_METAL;
         // RENDER_METAL begins in StreamFrameViewController.
@@ -576,8 +666,11 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
     static CFTimeInterval lastTargetLocal = 0.0f;
     CFTimeInterval dl0 = CACurrentMediaTime();
 
-    // Count callbacks, and vsyncs that went by without one (main thread busy).
+    // Count callbacks, and vsyncs that went by without one (display link thread busy).
     atomic_fetch_add_explicit(&_vsyncCallbacks, 1, memory_order_relaxed);
+    if (atomic_exchange(&_vsyncResetRequested, false)) {
+        _lastVsyncTimestamp = 0;
+    }
     CFTimeInterval vsyncPeriod = targetTime - start;
     if (_lastVsyncTimestamp != 0 && vsyncPeriod > 0) {
         long skipped = lround((start - _lastVsyncTimestamp) / vsyncPeriod) - 1;
@@ -610,7 +703,9 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
     if(_needRequeuing ? _frameQueue.count>MAX(_queueSize-1,0) : true){
     // if(true){
         _needRequeuing = false;
-        if(_asyncFrameDequeue){
+        // Async dequeue only keeps a main-thread display link from blocking; on
+        // its own thread, waiting here is fine and avoids a hop to main.
+        if(_asyncFrameDequeue && _displayLinkThread == nil){
             [_frameQueue dequeueWithTimeout:waitFor completion:^(Frame *frame) {
                 if (!frame) {
                     atomic_fetch_add_explicit(&self->_vsyncEmpty, 1, memory_order_relaxed);
@@ -672,7 +767,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
 }
 
 - (BOOL)usesAsyncFrameDequeue {
-    return _asyncFrameDequeue;
+    return _asyncFrameDequeue && !_usesDisplayLinkThread;
 }
 
 #pragma mark DisplayLink - Legacy Frame Pacing
@@ -842,11 +937,14 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
  
 - (void)stop{
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    [_displayLink invalidate];
+    [self invalidateDisplayLink];
 }
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+    if (_displayLinkRunLoop != NULL) {
+        CFRelease(_displayLinkRunLoop);
+    }
     if (_formatDesc != NULL) {
         CFRelease(_formatDesc);
     }
@@ -866,7 +964,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         [self->_frameQueue stopForOwner:self];
         
         if (self->_renderingBackend == RENDER_AVSB) {
-            [self->_displayLink invalidate];
+            [self invalidateDisplayLink];
         }
         @synchronized(self) {
             if (self->_decompressionSession != NULL) {
