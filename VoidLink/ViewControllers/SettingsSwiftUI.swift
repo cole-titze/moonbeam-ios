@@ -291,6 +291,7 @@ private let settingsLegacyHelpByStackIdentifier: [String: SettingsLegacyHelpCont
     "vncViewOnlyStack": .init(messageKey: "See the screen without sending taps, typing or scrolling. Unlock Mac still types your password.", learnMoreURLKey: nil),
     "vncMacEncryptionStack": .init(messageKey: "Encrypts the screen, typing and clipboard with a Mac's own Screen Sharing encryption, and shows a lock in the controls. Also used by Unlock Mac. If a Mac won't connect, turn this off. Other VNC servers use TLS when they offer it, whatever this setting.", learnMoreURLKey: nil),
     "sunshineMacEncryptionStack": .init(messageKey: "Unlock Mac logs in to the Mac over Screen Sharing before the stream starts. This encrypts that connection with the Mac's own Screen Sharing encryption. If Unlock Mac won't connect, turn this off. Same setting as Mac Encryption in the VNC settings.", learnMoreURLKey: nil),
+    "quitAppOnDisconnectStack": .init(messageKey: "When you disconnect, also quit the app on the host, as Quit App does: Sunshine runs its end-of-stream commands at once (on a Mac, the screen sized to this device goes away). Losing the connection or leaving Moonbeam doesn't quit, so you can still resume.", learnMoreURLKey: nil),
     "vncKeepScreenOnStack": .init(messageKey: "This device doesn't dim or lock while connected.", learnMoreURLKey: nil),
     "rdpKeepScreenOnStack": .init(messageKey: "This device doesn't dim or lock while connected.", learnMoreURLKey: nil),
     "vncReconnectStack": .init(messageKey: "If the connection drops, for example after this device sleeps, connect again with the same login (up to 3 tries).", learnMoreURLKey: nil),
@@ -486,6 +487,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case unlockDisplayOrientation = "unlockDisplayOrientationStack"
     case portraitStreamOffset = "portraitStreamOffsetStack"
     case backgroundSessionTimer = "backgroundSessionTimerStack"
+    case quitAppOnDisconnect = "quitAppOnDisconnectStack"
     case appTheme = "appThemeStack"
     case colorTheme = "colorThemeStack"
     case colorThemeAnimations = "colorThemeAnimationsStack"
@@ -638,6 +640,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .unlockDisplayOrientation: return "90° Display Rotation"
         case .portraitStreamOffset: return "Portrait Stream Position"
         case .backgroundSessionTimer: return "Background Session"
+        case .quitAppOnDisconnect: return "Quit App on Disconnect"
         case .appTheme: return "Theme"
         case .colorTheme: return "Color Theme"
         case .colorThemeAnimations: return "Theme Animations"
@@ -1205,7 +1208,8 @@ private let defaultFavoriteSettingIdentifiers = [
 
     // Others
     "statsOverlayStack",
-    "backgroundSessionTimerStack"
+    "backgroundSessionTimerStack",
+    "quitAppOnDisconnectStack"
 ]
 
 private func migratedFavoriteSettingIdentifiers(_ identifiers: [String]) -> [String] {
@@ -1266,6 +1270,27 @@ private func favoriteIdentifiersApplyingDefaultsOnce(_ identifiers: [String]) ->
     defaults.set(true, forKey: settingsFavoritesDefaultsAppliedKey)
     defaults.set(defaultFavoriteSettingIdentifiers, forKey: settingsFavoriteIdentifiersKey)
     return defaultFavoriteSettingIdentifiers
+}
+
+/// Read by StreamFrameViewController's disconnectRemoteSession. On when never set.
+private let quitAppOnDisconnectKey = "MBQuitAppOnDisconnect"
+private func quitAppOnDisconnectEnabled() -> Bool {
+    UserDefaults.standard.object(forKey: quitAppOnDisconnectKey) == nil || UserDefaults.standard.bool(forKey: quitAppOnDisconnectKey)
+}
+
+private let settingsFavoritesQuitOnDisconnectAddedKey = "FavoriteSettingsQuitAppOnDisconnectAdded"
+
+/// Adds Quit App on Disconnect to a favorites list saved before it was a
+/// default, once; removing it later sticks.
+private func favoriteIdentifiersAddingQuitOnDisconnectOnce(_ identifiers: [String]) -> [String] {
+    let defaults = UserDefaults.standard
+    guard !defaults.bool(forKey: settingsFavoritesQuitOnDisconnectAddedKey) else { return identifiers }
+    defaults.set(true, forKey: settingsFavoritesQuitOnDisconnectAddedKey)
+    let id = SettingsItemID.quitAppOnDisconnect.rawValue
+    guard !identifiers.contains(id) else { return identifiers }
+    let updated = identifiers + [id]
+    defaults.set(updated, forKey: settingsFavoriteIdentifiersKey)
+    return updated
 }
 
 // MARK: - Settings enum values
@@ -1505,6 +1530,7 @@ final class SettingsItemRegistry: ObservableObject {
     let unlockDisplayOrientation = SettingsItemModel<Int>(id: .unlockDisplayOrientation, value: 1)
     let portraitStreamOffset = SettingsItemModel<Double>(id: .portraitStreamOffset, value: 0)
     let backgroundSessionTimer = SettingsItemModel<Double>(id: .backgroundSessionTimer, value: 0)
+    let quitAppOnDisconnect = SettingsItemModel<Bool>(id: .quitAppOnDisconnect, value: quitAppOnDisconnectEnabled())
     let appTheme = SettingsItemModel<Int>(id: .appTheme, value: UIUserInterfaceStyle.light.rawValue)
     let colorTheme = SettingsItemModel<Int>(id: .colorTheme, value: 0)
     let colorThemeAnimations = SettingsItemModel<Bool>(id: .colorThemeAnimations, value: true)
@@ -2259,7 +2285,7 @@ final class SettingsSession: NSObject, ObservableObject {
         let savedFavoriteIdentifiers = (UserDefaults.standard.array(forKey: settingsFavoriteIdentifiersKey) as? [String])
             ?? defaultFavoriteSettingIdentifiers
         favoriteSettingIdentifiers = migratedFavoriteSettingIdentifiers(
-            favoriteIdentifiersApplyingDefaultsOnce(savedFavoriteIdentifiers)
+            favoriteIdentifiersAddingQuitOnDisconnectOnce(favoriteIdentifiersApplyingDefaultsOnce(savedFavoriteIdentifiers))
         )
         draggedFavoriteID = nil
         loadedRenderingBackend = snapshot.renderingBackend.intValue
@@ -3915,6 +3941,10 @@ final class SettingsSession: NSObject, ObservableObject {
                     return labelString
                 }
             ),
+            toggleItem(\.quitAppOnDisconnect, setValue: { session, model, newValue in
+                model.value = newValue
+                UserDefaults.standard.set(newValue, forKey: quitAppOnDisconnectKey)
+            }, hasInfo: true),
             toggleItem(
                 \.optimizeGames,
                  isVisible: { _ in

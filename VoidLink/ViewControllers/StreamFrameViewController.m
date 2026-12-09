@@ -1898,8 +1898,18 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     [self expandSettingsView];  // expand settings view in other cases;
 }
 
+// Every Disconnect the user taps lands here (settings menu, radial menu,
+// on-screen widget). Leaving the app, the background timer and connection
+// errors call returnToMainFrame directly, so they never quit the app.
 - (void)disconnectRemoteSession {
     Log(LOG_I, @"Settings view disconnect the session in stream view");
+    // Quit App on Disconnect (Settings, on unless turned off): quitting makes
+    // Sunshine run its prep-cmd undo now instead of waiting for a resume.
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults objectForKey:@"MBQuitAppOnDisconnect"] == nil || [defaults boolForKey:@"MBQuitAppOnDisconnect"]) {
+        [self disconnectAndQuitApp];
+        return;
+    }
     [self returnToMainFrame];
 }
 
