@@ -60,6 +60,8 @@
 - (void)quitApp:(TemporaryApp *)app completion:(void (^)(BOOL success))completion;
 - (void)quitApp:(TemporaryApp* )app;
 - (void)quitLaunchedApp;
+/// Quits the app that was just streamed without the loading screen; an alert only if it fails.
+- (void)quitLaunchedAppInBackground;
 // Completion is delivered on the main queue after exit is confirmed or fails.
 - (void)quitApp:(TemporaryApp *)app completion:(void (^)(BOOL success))completion NS_SWIFT_NAME(quitApp(_:completion:));
 - (void)launchApp:(TemporaryApp *)app;

@@ -1907,7 +1907,9 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     // Sunshine run its prep-cmd undo now instead of waiting for a resume.
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     if ([defaults objectForKey:@"MBQuitAppOnDisconnect"] == nil || [defaults boolForKey:@"MBQuitAppOnDisconnect"]) {
-        [self disconnectAndQuitApp];
+        // Quietly: back to the app list at once, no loading screen.
+        [self returnToMainFrame];
+        [self.mainFrameViewcontroller quitLaunchedAppInBackground];
         return;
     }
     [self returnToMainFrame];
