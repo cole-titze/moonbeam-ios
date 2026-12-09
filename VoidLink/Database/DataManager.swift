@@ -190,6 +190,23 @@ final class DataManager: NSObject {
         return settings
     }
 
+    /// 90° Display Rotation is on by default on the iPhone (12-09): the UI
+    /// follows how the phone is held, and a stream locks to the orientation it
+    /// started in. Turns it on once, for new and existing installs; turning it
+    /// off later sticks. Not on iPad, where the setting is hidden.
+    @objc func applyDisplayRotationDefaultOnce() {
+        let key = "MBDisplayRotationDefaultApplied"
+        guard PublicUtils.isIPhone, !UserDefaults.standard.bool(forKey: key) else { return }
+        managedObjectContext.performAndWait {
+            let settings = retrieveSettings()!
+            if !settings.unlockDisplayOrientation {
+                settings.unlockDisplayOrientation = true
+                saveData()
+            }
+        }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
     // Callers edit this managed object on its main queue, then call saveData().
     func retrieveSettings() -> Settings! {
         let records: [Settings] = fetchRecords("Settings")

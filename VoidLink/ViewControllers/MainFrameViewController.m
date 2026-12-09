@@ -3482,6 +3482,9 @@ static ThemeEffectsView* themeEffectsView;
     CGPoint locationInSuperView = [gesture locationInView:self.revealViewController.view];
     CGFloat screenHeight = [PublicUtils screenForView:self.viewIfLoaded].bounds.size.height;
     CGFloat screenWidth = [PublicUtils screenForView:self.viewIfLoaded].bounds.size.width;
+    // iPhone portrait: the menu fills the screen, so there's no width to drag
+    // (and saving one here would change the landscape width).
+    if (PublicUtils.isIPhone && screenHeight > screenWidth) return;
 
     menuSeparator = [self findMenuSeparator];
     if(menuSeparator.hidden || menuSeparator == nil) return;
