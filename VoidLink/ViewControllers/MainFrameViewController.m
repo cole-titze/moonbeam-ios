@@ -1681,6 +1681,32 @@ static NSString* const HostModeKey = @"MBHostMode";
     [self quitApp:launchedApp];
 }
 
+// For Quit App on Disconnect: the user is already back on the app list, so
+// don't cover it with the loading screen while the quit request and the wait
+// for the host to report free (up to 12 s) run.
+- (void)quitLaunchedAppInBackground {
+    TemporaryApp *app = launchedApp;
+    if (!app) return;
+    // The same 2 s as disconnectAndQuitApp, so the stream has closed on this
+    // side before Sunshine ends it; nothing is shown meanwhile.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        // Streaming again already (a quick relaunch): quitting now would end it.
+        if (self.revealViewController.isStreaming) return;
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            HttpResponse *response = [self requestToQuitApp:app];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (response.statusCode == 200) return;
+                [self updateAppsForHost:app.host];
+                NSString *message = response.statusCode == NSURLErrorTimedOut ? response.statusMessage :
+                    [LocalizationHelper localizedStringForKey:@"Failed to quit app. If this app was started by another device, you'll need to quit from that device."];
+                UIAlertController *alert = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Quitting App Failed"] message:message preferredStyle:UIAlertControllerStyleAlert];
+                [alert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:nil]];
+                [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+            });
+        });
+    });
+}
+
 - (void)quitRunningAppAndStart:(TemporaryApp *)app {
     TemporaryApp *current = [self findRunningApp:app.host];
     [self quitApp:app completion:^(BOOL success) {
