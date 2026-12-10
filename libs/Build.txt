@@ -13,7 +13,7 @@ SDL2 (lib/{iOS,iOS-Sim,tvOS,tvOS-Sim}/libSDL2.a and include/):
   include/ is the release's include/ directory.
 
 FreeRDP (lib/{iOS,iOS-Sim}/{libfreerdp,libfreerdp-client,libwinpr}.a and include/):
-  FreeRDP 3.34.1 (Apache-2.0, see FreeRDP/LICENSE), from https://github.com/FreeRDP/FreeRDP/releases/tag/3.34.1.
+  FreeRDP 3.34.2 (Apache-2.0, see FreeRDP/LICENSE), from https://github.com/FreeRDP/FreeRDP/releases/tag/3.34.2.
   Built with BuildScripts/build-freerdp.sh (CMake + Ninja, static, MinSizeRel, iOS 15.0) against the
   OpenSSL.xcframework the app gets from Swift Package Manager:
     BuildScripts/build-freerdp.sh <FreeRDP-src> <OpenSSL.xcframework> ios     <out>   # device, arm64
