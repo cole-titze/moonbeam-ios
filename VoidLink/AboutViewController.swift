@@ -1,6 +1,6 @@
 //
 //  AboutViewController.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by Weimin on 2025/7/14.
 //  Copyright © 2025 True砖家 @ Bilibili. All rights reserved.
@@ -55,7 +55,7 @@ import SwiftUI
             hostingVC.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
 
-        preferredContentSize = PublicUtils.isTVOS ? CGSize(width: 770, height: PublicUtils.isZhHans ? 556 : 520) : CGSize(width: 530, height: 470)
+        preferredContentSize = PublicUtils.isTVOS ? CGSize(width: 770, height: 520) : CGSize(width: 530, height: 470)
 
 #if os(tvOS)
         modalPresentationStyle = .fullScreen

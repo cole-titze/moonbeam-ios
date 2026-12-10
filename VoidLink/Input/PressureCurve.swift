@@ -1,6 +1,6 @@
 //
 //  PressureCurve.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026/1/5.
 //  Copyright © 2025 True砖家 on Bilibili. All rights reserved.
@@ -23,7 +23,7 @@ final class PressureCurve {
     private var curveCutPoints: [CGPoint] {
         guard polylinePoints.count >= 2 else { return polylinePoints }
         var cuts: [CGPoint] = []
-        cuts.append(polylinePoints[0]) // 起点
+        cuts.append(polylinePoints[0]) // start point
         for i in 0..<(polylinePoints.count - 2) {
             let mid = CGPoint(
                 x: (polylinePoints[i+1].x + polylinePoints[i+2].x)/2,
@@ -33,7 +33,7 @@ final class PressureCurve {
                 cuts.append(mid)
             }
         }
-        cuts.append(polylinePoints.last!) // 终点
+        cuts.append(polylinePoints.last!) // end point
         return cuts
     }
     
@@ -86,13 +86,13 @@ final class PressureCurve {
         cachedSegments = segments
     }
 
-    /// 采样  曲线
+    /// Samples the curve as points.
     func sampleCurve(stepsPerSegment: Int = 50) -> [CGPoint] {
         var points: [CGPoint] = []
         buildCurveSegments()
         for seg in cachedSegments {
             let sampled = sampleCurve(p0: seg.p0, c1: seg.c1, c2: seg.c2, p1: seg.p1, steps: stepsPerSegment)
-            if !points.isEmpty { points.removeLast() } // 避免重复点
+            if !points.isEmpty { points.removeLast() } // avoid duplicating the shared point
             points.append(contentsOf: sampled)
         }
         return points
@@ -253,7 +253,7 @@ final class PressureCurveView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     public var showGraph: Bool = false {
-        didSet { setNeedsDisplay() } // 改变开关立即刷新
+        didSet { setNeedsDisplay() } // redraw right away
     }
 
     override func draw(_ rect: CGRect) {
@@ -261,7 +261,7 @@ final class PressureCurveView: UIView {
 
         ctx.saveGState()
         
-        // 缩放和平移
+        // scale and translate
         let scale: CGFloat = 0.95
         let dx = (bounds.width - bounds.width * scale) / 2
         let dy = (bounds.height - bounds.height * scale) / 2
@@ -532,7 +532,7 @@ class PressureCurveViewController: UIViewController, UIGestureRecognizerDelegate
         super.viewDidLoad()
     
         self.view.isOpaque = false
-        self.view.backgroundColor = UIColor.clear // 半透明遮罩
+        self.view.backgroundColor = UIColor.clear
         
         let curveWidth: CGFloat = 530
         let curveHeight: CGFloat = 530
@@ -741,7 +741,7 @@ class PressureCurveViewController: UIViewController, UIGestureRecognizerDelegate
 
     
     public func setupNavigationBar() {
-        // 1. 创建 UINavigationBar
+        // 1. Navigation bar
         navBar.removeFromSuperview()
         navBar = UINavigationBar()
         navBar.translatesAutoresizingMaskIntoConstraints = false
@@ -751,25 +751,25 @@ class PressureCurveViewController: UIViewController, UIGestureRecognizerDelegate
         
         if #available(iOS 13.0, *) {
             let appearance = UINavigationBarAppearance()
-            // appearance.configureWithTransparentBackground() // 透明背景
-            appearance.shadowColor = nil // 去掉底部细线
-            appearance.backgroundColor = .white // 可以额外设置完全透明
+            // appearance.configureWithTransparentBackground()
+            appearance.shadowColor = nil // no bottom hairline
+            appearance.backgroundColor = .white
             
             navBar.standardAppearance = appearance
             navBar.scrollEdgeAppearance = appearance
         } else {
             navBar.setBackgroundImage(UIImage(), for: .default)
-            navBar.shadowImage = UIImage() // 去掉底部线
+            navBar.shadowImage = UIImage() // no bottom hairline
             navBar.isTranslucent = true
             navBar.backgroundColor = .clear
         }
         
-        // 2. 添加约束 (顶部，左右)
+        // 2. Constraints (top, leading, trailing)
         NSLayoutConstraint.activate([
             navBar.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor),
             navBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             navBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            navBar.heightAnchor.constraint(equalToConstant: 50) // 导航栏标准高度
+            navBar.heightAnchor.constraint(equalToConstant: 50)
         ])
         
         if curveView.testStage == .curveStage {

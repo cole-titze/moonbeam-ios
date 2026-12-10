@@ -1286,8 +1286,8 @@ static float L3_Y;
         button.borderWidth = 20; // Width of the outline
         button.cornerRadius = button.bounds.size.width/2;
         
-        // 使用 shadowPath 定义阴影形状和扩展范围
-        CGFloat spread = 15;  // 扩散的大小
+        // The shadow path sets the shadow's shape and how far it spreads
+        CGFloat spread = 15;
         if([button.name isEqualToString:@"leftStick"] || [button.name isEqualToString:@"rightStick"]) spread = 12;
         CGRect largerRect = CGRectInset(button.bounds, -spread, -spread);
         UIBezierPath *shadowPath = [UIBezierPath bezierPathWithRoundedRect:largerRect cornerRadius:button.cornerRadius];

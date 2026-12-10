@@ -1,42 +1,31 @@
-# VoidLink 已上架App Store.
-# VoidLink is available on App Store
-### [https://apps.apple.com/app/voidlink/id6747717070](https://apps.apple.com/cn/app/voidlink/id6747717070)
+# Moonbeam
 
-<br>
+Moonbeam is a remote desktop and game streaming app for iPhone, iPad and Apple TV. It streams from [Sunshine](https://github.com/LizardByte/Sunshine) hosts and has built-in VNC and RDP clients, so one app covers games and desktops.
 
-# 代码 Coding
-- 代码提交在`Integration`分支。
-- For latest coding commits, go to branch `Integration`.
+## Features
 
-<br>
+- **Sunshine streaming** with H.264, HEVC and AV1, HDR, up to 120 fps, and a 60 fps cap in Low Power Mode.
+- **VNC and RDP** clients built in, picked per host with the mode switcher.
+- **Touch and input**: touchpad and direct-touch modes, a floating keyboard button, customizable on-screen widgets, game controllers, Apple Pencil, and mouse and keyboard.
+- **Settings** you can search, with Favorites for the ones you change most.
+- **iPhone portrait** for the app, and portrait streams with 90° Display Rotation.
+- **Quit App on Disconnect** quits the host app quietly when you disconnect.
+- **Apple TV** app with Top Shelf shortcuts to your hosts and apps.
+- **Shortcuts and deep links** (`moonbeam://`) to open a host or app directly.
+- **Themes** with matching app icons.
 
-# 关于VoidLink. About VoidLink
-- 本项目最初基于开源项目 [moonlight-iOS] fork 而来。在此基础上，True砖家（True Zhuanjia）@ Bilibili 及其他社区开发者对项目进行了大量重构、重新设计与功能扩展，包括全新的用户界面和显著增强的功能特性。<br>我们对 moonlight-iOS 开发者的开创性工作表示衷心感谢。 <br><br>
-- VoidLink was originally forked from the open-source project [moonlight-iOS], but has since been extensively reworked, redesigned, and expanded by True砖家 (True Zhuanjia) @ Bilibili and other community developers. These contributions include a completely new user interface and significant enhancements to the application's functionality.<br>We gratefully acknowledge the foundational work of the moonlight-iOS developers.
+## Building
 
-<br>
+1. Clone with submodules: `git clone --recursive https://github.com/cole-titze/moonbeam-ios.git`
+2. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and set your Apple Developer Team ID.
+3. Open `VoidLink.xcodeproj` in Xcode and build the `VoidLink` scheme (iOS and iPadOS) or `VoidLink TV` (tvOS).
 
-# App Store 分发一次性收费声明. 
-# Statement on One-Time App Store Distribution Fee. 
-- VoidLink 的 App Store 安装费用用于覆盖通过 Apple 框架进行安全可靠应用分发的成本。同时也支持项目维护者进行持续的开发、维护，以及公众用户访问并下载官方签名版本。感谢您对项目的支持，帮助我们持续改进和优化。<br><br>
-- The App Store fee for VoidLink covers the cost of secure and trusted distribution using Apple's infrastructure. It supports ongoing development, maintenance, and access to the official signed build. Thank you for supporting the project and helping sustain ongoing improvements.  
+The Xcode project and targets still carry their original names.
 
- <br>
+## Credits
 
-# 开发者B站号. Developer on Bilibili
+Moonbeam is a fork of [VoidLink](https://github.com/The-Fried-Fish/VoidLink-previously-moonlight-zwm) by True Zhuanjia and its contributors, which is itself built on [Moonlight for iOS](https://github.com/moonlight-stream/moonlight-ios) and [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c). Thanks to everyone who worked on those projects. The full list of open-source licenses is in the app under About → Licenses.
 
-如果你在用Bilibili， 请关注`True砖家`，了解该fork的最新消息。 <br>
-If you are on Bilibili, subscribe `True砖家` to get the latest news of this fork: <br>
-https://b23.tv/A0F9v7n
+## License
 
-<br>
-
-# 贡献者 Contributors
-[@TrueZhuangJia](https://github.com/TrueZhuangJia) <br>
-[@All contributors from moonlight-iOS](https://github.com/moonlight-stream/moonlight-ios/graphs/contributors) <br>
-[@stefanilijev97](https://github.com/stefanilijev97/stefanilijev97) <br>
-[@Acaki](https://github.com/Acaki) <br>
-[@seastwood](https://github.com/seastwood) <br>
-[@Danos0100](https://github.com/Danos0100) <br>
-[@xzzpig](https://github.com/xzzpig) <br>
-[@King0fSpace](https://github.com/King0fSpace) <br>
+Moonbeam is free software under the [GNU General Public License v3](LICENSE.txt).

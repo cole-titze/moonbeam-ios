@@ -1,6 +1,6 @@
 //
 //  VirtualKeyboardView.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026/3/25.
 //  Copyright © 2026 True砖家 @ Bilibili. All rights reserved.
@@ -154,7 +154,7 @@ struct VirtualKeyboardView: View {
     
     let keyHeight: CGFloat = 36
     let spacing: CGFloat = 6
-    let unit: CGFloat = 36 // 1u = 正方形边长
+    let unit: CGFloat = 36 // 1u = the side of a square key
 
     static var tappedKeyLabels: [String] = []
     static var selectedCmd: String = ""
@@ -291,7 +291,7 @@ struct VirtualKeyboardView: View {
         .frame(width: mainBlockWidth, height: totalHeight, alignment: .topLeading)
     }
     
-    // MARK: - 主键区
+    // MARK: - Main keys
     var mainBlock: some View {
         VStack(spacing: spacing) {
             ForEach(mainRows) { row in
@@ -787,7 +787,7 @@ struct VirtualKeyboardView: View {
         ]
     }
     
-    // MARK: - 导航区
+    // MARK: - Navigation keys
     var navBlock: some View {
         VStack(spacing: spacing) {
             VStack(spacing: spacing) {
@@ -824,8 +824,7 @@ struct VirtualKeyboardView: View {
         .frame(height: totalHeight, alignment: .top)
     }
     
-    // MARK: - 小键盘
-    // MARK: - 小键盘 / 鼠标控件区
+    // MARK: - Numpad / mouse controls
     var numpadBlock: some View {
         VStack(spacing: spacing) {
             if usesPickerLayout {

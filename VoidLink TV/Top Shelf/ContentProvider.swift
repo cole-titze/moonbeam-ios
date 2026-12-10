@@ -19,7 +19,7 @@ final class ContentProvider: TVTopShelfContentProvider {
             return
         }
         let section = TVTopShelfItemCollection(items: items)
-        section.title = "VoidLink"
+        section.title = "Moonbeam"
         completionHandler(TVTopShelfSectionedContent(sections: [section]))
     }
 }

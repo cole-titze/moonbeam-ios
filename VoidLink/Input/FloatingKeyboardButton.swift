@@ -1,6 +1,6 @@
 //
 //  FloatingKeyboardButton.swift
-//  VoidLink
+//  Moonbeam
 //
 //  A small, semi-transparent on-screen keyboard button, independent of the custom
 //  on-screen widgets. Tap to open/close the soft keyboard. Hold it briefly, then drag

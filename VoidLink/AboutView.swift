@@ -1,6 +1,6 @@
 //
 //  AboutView.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 5/18/25.
 //  Copyright © 2025 True砖家 @ Bilibili. All rights reserved.
@@ -45,14 +45,14 @@ public struct AboutView: View {
     
     public var body: some View {
         VStack(spacing: PublicUtils.isTVOS ? 15 : 7) {
-            // App 图标
+            // App icon
             Image(uiImage: AboutView.currentIcon)
                 // .resizable()
                 .resizable(capInsets:EdgeInsets(top: 3.5, leading: 3.5, bottom: 3.5, trailing: 3.5))
                 .frame(width: iconSize, height: iconSize)
                 .clipShape(RoundedRectangle(cornerRadius: 28))
 
-            // App 名称
+            // App name
             #if os(tvOS)
             Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "App Name")
                 .font(.title3)
@@ -64,19 +64,19 @@ public struct AboutView: View {
             #endif
             
 
-            // 版本号
+            // Version
             if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
                 Text("Version \(version)")
                     .font(.subheadline)
                     .foregroundColor(.gray)
             }
             
-            // 说明文字
+            // Credits
             Text("Based on VoidLink and Moonlight\nBuilt for base Sunshine")
                 .multilineTextAlignment(.center)
                 .font(Font.caption.italic())
                 .lineLimit(nil)
-                .frame(maxWidth:PublicUtils.isTVOS ? 760 : 570) // ✅ 避免 Text 被拉得太宽无法换行
+                .frame(maxWidth:PublicUtils.isTVOS ? 760 : 570) // keep the text narrow enough to wrap
                 .paddingWhenNotTVOS()
 
             Button(LocalizationHelper.localizedString(forKey: "Licenses"), action: showLicenses)

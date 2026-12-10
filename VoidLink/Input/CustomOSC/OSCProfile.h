@@ -13,8 +13,6 @@
 #import "OnScreenButtonState.h"
 
 NS_ASSUME_NONNULL_BEGIN
-#define DEFAULT_TEMPLATE_NAME1 @"控件模板 / Widget templates"
-#define DEFAULT_TEMPLATE_NAME2 @"旧版控件 / Legacy widgets"
 
 typedef NS_ENUM(NSInteger, MapGyroTo) {
     mapGyroToMouse,

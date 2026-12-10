@@ -32,6 +32,7 @@
 
 - (NSComparisonResult)compareName:(TemporaryApp *)other {
     // Keep desktop entries ahead of all other apps, regardless of their names.
+    // Also matches the Chinese names Sunshine gives the desktop app (Simplified and Traditional).
     BOOL isDesktop = [[self.name lowercaseString] isEqualToString:@"desktop"] ||
         [self.name isEqualToString:@"桌面"] || [self.name isEqualToString:@"桌麵"];
     BOOL otherIsDesktop = [[other.name lowercaseString] isEqualToString:@"desktop"] ||

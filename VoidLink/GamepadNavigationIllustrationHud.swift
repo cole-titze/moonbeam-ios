@@ -1,6 +1,6 @@
 //
 //  GamepadNavigationIllustrationHud.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True Zhuanjia on 2026/7/14.
 //  Copyright 2026 True Zhuanjia @ Bilibili. All rights reserved.

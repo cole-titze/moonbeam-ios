@@ -270,15 +270,11 @@ typedef NS_ENUM(NSUInteger, DecelerationRateSliderMode) {
     
     self.undoButton.alpha = 0.3;    // no changes to undo yet, so fade out the undo button a bit
     
-    NSMutableArray* allProfiles = [profilesManager getAllProfiles];
     /*
      if ([allProfiles count] == 0) { // if no saved OSC profiles exist yet then create one called 'Default' and associate it with Moonlight's legacy 'Full' OSC layout that's already been laid out on the screen at this point
      [profilesManager saveProfileWithName:@"Default" andButtonLayers:self.layoutOSC.OSCButtonLayers];
      [profilesManager importDefaultTemplates];
      }*/
-    if (![profilesManager findProfileByName:DEFAULT_TEMPLATE_NAME1 inProfileArray:allProfiles]){
-        // [profilesManager updateDefaultTemplates];
-    }
         
     /* This will animate the toolbar with a subtle up and down motion intended to telegraph to the user that they can hide the toolbar if they wish*/
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -1014,7 +1010,6 @@ typedef NS_ENUM(NSUInteger, DecelerationRateSliderMode) {
     /*
     OSCProfile* targetProfile = [profilesManager getAllProfiles][0];
     OSCProfile* currentProfile = [profilesManager getSelectedProfile];
-    // currentProfile.name = @"RPG游戏示例 / RPG example (ZZZ in Genshin style)";
     currentProfile.name = @"Default";
     [profilesManager replaceProfile:targetProfile withProfile:currentProfile];
     */
@@ -1785,7 +1780,7 @@ typedef NS_ENUM(NSUInteger, DecelerationRateSliderMode) {
         self.widgetPanelStack.clipsToBounds = YES;
 
         CAShapeLayer *maskLayer = [CAShapeLayer layer];
-        CGRect visibleRect = CGRectInset(self.widgetPanelStack.bounds, 40, 0); // 左右各裁掉
+        CGRect visibleRect = CGRectInset(self.widgetPanelStack.bounds, 40, 0); // trim 40 pt on each side
         UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:visibleRect cornerRadius:12];
         maskLayer.path = path.CGPath;
 
@@ -1802,7 +1797,7 @@ typedef NS_ENUM(NSUInteger, DecelerationRateSliderMode) {
 // UITextFieldDelegate
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
     if(textField == _autoTapField){
-        [textField resignFirstResponder]; // 收起键盘
+        [textField resignFirstResponder]; // hide the keyboard
         [selectedWidgetView setAutoTapIntervalByTextWithStr:textField.text];
     }
     return YES;
@@ -1854,7 +1849,7 @@ typedef NS_ENUM(NSUInteger, DecelerationRateSliderMode) {
     if([self isIPhone]){
         CAShapeLayer *maskLayer = [CAShapeLayer layer];
         view.layer.mask = nil;
-        CGRect visibleRect = CGRectInset(view.bounds, 40, 0); // 左右各裁掉 20pt
+        CGRect visibleRect = CGRectInset(view.bounds, 40, 0); // trim 40 pt on each side
         UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:visibleRect cornerRadius:12];
         maskLayer.path = path.CGPath;
         view.layer.mask = maskLayer;
@@ -2008,7 +2003,7 @@ typedef NS_ENUM(NSUInteger, DecelerationRateSliderMode) {
 }
 
 - (bool)layerIsOverlappingWithTrashcanButton:(CALayer* )layer{
-    CALayer *commonLayer = self.view.layer; // 假设它们在同一个 superview 下
+    CALayer *commonLayer = self.view.layer; // assumes both share this view as an ancestor
 
     CGRect rect1 = [layer convertRect:layer.bounds toLayer:commonLayer];
     CGRect rect2 = [trashCanButton.layer convertRect:trashCanButton.layer.bounds toLayer:commonLayer];
