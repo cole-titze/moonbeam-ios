@@ -13,7 +13,7 @@ import UIKit
 
     private static let buttonSize: CGFloat = 48
     private static let positionDefaultsKey = "floatingKeyboardButtonNormalizedCenter"
-    private static let defaultNormalizedCenter = CGPoint(x: 0.92, y: 0.72)
+    private static let defaultNormalizedCenter = CGPoint(x: 1.0, y: 1.0) // bottom-right corner (clamped to the safe area)
 
     @objc var onTap: (() -> Void)?
 

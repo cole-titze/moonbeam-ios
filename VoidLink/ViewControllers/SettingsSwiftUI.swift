@@ -1210,7 +1210,8 @@ private let defaultFavoriteSettingIdentifiers = [
     "statsOverlayStack",
     "backgroundSessionTimerStack",
     "quitAppOnDisconnectStack",
-    "unlockDisplayOrientationStack"
+    "unlockDisplayOrientationStack",
+    "floatingKeyboardButtonStack"
 ]
 
 private func migratedFavoriteSettingIdentifiers(_ identifiers: [String]) -> [String] {
@@ -1295,6 +1296,7 @@ private func favoriteIdentifiersAddingOnce(_ identifiers: [String], _ id: Settin
 private func favoriteIdentifiersAddingNewDefaults(_ identifiers: [String]) -> [String] {
     var ids = favoriteIdentifiersAddingOnce(identifiers, .quitAppOnDisconnect, flagKey: "FavoriteSettingsQuitAppOnDisconnectAdded")
     ids = favoriteIdentifiersAddingOnce(ids, .unlockDisplayOrientation, flagKey: "FavoriteSettingsDisplayRotationAdded")
+    ids = favoriteIdentifiersAddingOnce(ids, .floatingKeyboardButton, flagKey: "FavoriteSettingsFloatingKeyboardButtonAdded")
     return ids
 }
 
@@ -1452,7 +1454,7 @@ final class SettingsItemRegistry: ObservableObject {
     let ctrlDownForPinch = SettingsItemModel<Bool>(id: .ctrlDownForPinch, value: true)
     let scrollSensitivity = SettingsItemModel<Double>(id: .scrollSensitivity, value: 1)
     let pinchSensitivity = SettingsItemModel<Double>(id: .pinchSensitivity, value: 1)
-    let floatingKeyboardButton = SettingsItemModel<Bool>(id: .floatingKeyboardButton, value: false)
+    let floatingKeyboardButton = SettingsItemModel<Bool>(id: .floatingKeyboardButton, value: true)
     let onScreenWidget = SettingsItemModel<Int>(id: .onScreenWidget, value: 0)
     let buttonVisualFeedback = SettingsItemModel<Bool>(id: .buttonVisualFeedback, value: true)
     let trackTouchPoint = SettingsItemModel<Bool>(id: .trackTouchPoint, value: false)
