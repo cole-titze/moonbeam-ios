@@ -11,10 +11,10 @@ import UIKit
 
 @objc class FloatingKeyboardButton: UIView {
 
-    private static let buttonSize: CGFloat = 36
+    private static let buttonSize: CGFloat = 48
     private static let edgeMargin: CGFloat = 10
     private static let positionDefaultsKey = "floatingKeyboardButtonNormalizedCenterV2"
-    private static let defaultNormalizedCenter = CGPoint(x: 1.0, y: 1.0) // bottom-right corner (clamped to the safe area)
+    private static let defaultNormalizedCenter = CGPoint(x: 1.0, y: 1.0) // bottom-right corner (see clampedCenter)
 
     @objc var onTap: (() -> Void)?
 
@@ -27,18 +27,18 @@ import UIKit
         let size = FloatingKeyboardButton.buttonSize
         super.init(frame: CGRect(x: 0, y: 0, width: size, height: size))
 
-        backgroundColor = UIColor(white: 0.1, alpha: 0.35)
-        layer.cornerRadius = 10
+        backgroundColor = UIColor(white: 0.1, alpha: 0.45)
+        layer.cornerRadius = 14
         layer.borderWidth = 1
-        layer.borderColor = UIColor(white: 0.9, alpha: 0.18).cgColor
+        layer.borderColor = UIColor(white: 0.9, alpha: 0.25).cgColor
         isExclusiveTouch = true
         layer.zPosition = 1000 // drawn above on-screen widgets
 
         if #available(iOS 13.0, tvOS 13.0, *) {
             iconView.image = UIImage(systemName: "keyboard",
-                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .regular))
+                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .regular))
         }
-        iconView.tintColor = UIColor(white: 1.0, alpha: 0.7)
+        iconView.tintColor = UIColor(white: 1.0, alpha: 0.85)
         iconView.contentMode = .center
         iconView.frame = bounds
         iconView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -66,7 +66,7 @@ import UIKit
     private func flashHighlight() {
         backgroundColor = UIColor(white: 0.9, alpha: 0.45)
         UIView.animate(withDuration: 0.2) {
-            self.backgroundColor = UIColor(white: 0.1, alpha: 0.35)
+            self.backgroundColor = UIColor(white: 0.1, alpha: 0.45)
         }
     }
 
