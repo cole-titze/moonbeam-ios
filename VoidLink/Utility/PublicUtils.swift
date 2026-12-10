@@ -1,6 +1,6 @@
 //
 //  PublicUtils.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026/2/26.
 //  Copyright © 2026 True砖家@Bilibili. All rights reserved.
@@ -301,11 +301,6 @@ import VideoToolbox
         else {return false}
     }()
     
-    @objc public static var isZhHans: Bool = {
-        if Locale.preferredLanguages.first!.hasPrefix("zh-Hans") { return true }
-        else { return false }
-    }()
-        
     @objc public static var sessionStartTimestamp: TimeInterval = 0
     
     @objc public static var touchSectionAvailable: Bool = {

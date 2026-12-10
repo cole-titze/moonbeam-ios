@@ -1,6 +1,6 @@
 //
 //  NativeTouchHandler.m
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2024/6/1.
 //  Copyright © 2024 True砖家 on Bilibili. All rights reserved.
@@ -26,7 +26,7 @@
     unsigned int touchMoveQos;
     unsigned int touchEndQos;
     
-    // Use a Dictionary to store UITouch object's memory address as key, and pointerId as value,字典存放UITouch对象地址和pointerId映射关系
+    // Use a Dictionary to store UITouch object's memory address as key, and pointerId as value
     // pointerId will be generated from a pre-defined pool
     // Use a NSSet store active pointerId,
     NSMutableDictionary *pointerIdDict; //pointerId Dict for active touches.
@@ -50,7 +50,7 @@
     self->streamView = view;
     self->activateCoordSelector = profile.pointerVelocityModeDivider != 1.0;
 
-    self->touchQueue = dispatch_queue_create("com.voidlink.native-touch",
+    self->touchQueue = dispatch_queue_create("com.half-built.moonbeam.native-touch",
         dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
     self->pointerIdDict = [NSMutableDictionary dictionary];
     self->pointerIdPool = [NSMutableSet set];
@@ -183,7 +183,7 @@
     }
 }
 
-// 从字典中获取UITouch事件对应的pointerId
+// Returns the pointerId stored for a UITouch
 // called in method of sendTouchEvent
 - (NSNumber *)retrievePointerIdFromDict:(UITouch *)touch {
     return pointerIdDict[@((uintptr_t)touch)];

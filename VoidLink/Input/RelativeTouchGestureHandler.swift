@@ -1,5 +1,5 @@
 //  RelativeTouchGestureHandler.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2025/11/5.
 //  Also contributed by seastwood@github

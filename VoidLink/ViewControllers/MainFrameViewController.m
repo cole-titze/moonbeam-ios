@@ -73,7 +73,6 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
 }
 
 @implementation MainFrameViewController {
-    UILabel* waterMark;
     UIBarButtonItem* _addHostButton;
 #if !TARGET_OS_TV
     UITabBar* _modeTabBar;
@@ -277,7 +276,7 @@ static NSMutableSet* hostList;
         UINavigationBarAppearance* appearance = navBarAppearanceStandard;
         NSDictionary* titleTextAttributes = @{
             NSFontAttributeName: [UIFont systemFontOfSize:20 weight:UIFontWeightMedium],
-            NSForegroundColorAttributeName: ThemeManager.textColor // 可选，设置标题颜色
+            NSForegroundColorAttributeName: ThemeManager.textColor
         };
         appearance.titleTextAttributes = titleTextAttributes;
         navBarAppearanceStandard = appearance;
@@ -302,7 +301,7 @@ static NSMutableSet* hostList;
             UINavigationBarAppearance* appearance = navBarAppearanceStandard;
             NSDictionary* titleTextAttributes = @{
                 NSFontAttributeName: [UIFont systemFontOfSize:20 weight:UIFontWeightMedium],
-                NSForegroundColorAttributeName: ThemeManager.textColor // 可选，设置标题颜色
+                NSForegroundColorAttributeName: ThemeManager.textColor
             };
             appearance.titleTextAttributes = titleTextAttributes;
             navBarAppearanceStandard = appearance;
@@ -311,7 +310,7 @@ static NSMutableSet* hostList;
         /*
         self.navigationController.navigationBar.titleTextAttributes = @{
             NSFontAttributeName: [UIFont systemFontOfSize:24 weight:UIFontWeightSemibold],
-            NSForegroundColorAttributeName: ThemeManager.textColor // 可选，设置标题颜色
+            NSForegroundColorAttributeName: ThemeManager.textColor
         };*/
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             self.title = [LocalizationHelper localizedStringForKey:
@@ -557,7 +556,6 @@ static NSMutableSet* hostList;
 
     // [self.collectionView setContentOffset:CGPointZero animated:NO];
     
-    [self attachWaterMark];
     // Host Settings is iOS only (no button on tvOS)
     self.navigationItem.rightBarButtonItems = PublicUtils.isTVOS
         ? VLBarButtonItems(PublicUtils.tvOS26Aavailable ? _upButton : nil, nil)
@@ -802,8 +800,6 @@ static NSMutableSet* hostList;
     [self.view addSubview:self.collectionView]; //for new scroll host view reloading mechanism
     [self constrainIPhoneAppViewToSafeArea];
     [self refreshAppNavigationHighlight];
-    
-    // 若未在线或未配对, 有以下:
     
     [self showLoadingFrame: ^{
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -1342,7 +1338,7 @@ static NSString* const HostModeKey = @"MBHostMode";
                                                                       preferredStyle:UIAlertControllerStyleAlert];
 
     [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-        textField.placeholder = PublicUtils.isTVOS ? @"Enter host IP for VoidLink TV from iPhone/iPad" : @"192.168.0.100 or [2001:db8::1]";
+        textField.placeholder = PublicUtils.isTVOS ? @"Enter host IP for Moonbeam TV from iPhone/iPad" : @"192.168.0.100 or [2001:db8::1]";
         textField.keyboardType = UIKeyboardTypeASCIICapable;
         textField.autocorrectionType = UITextAutocorrectionTypeNo;
         textField.spellCheckingType = UITextSpellCheckingTypeNo;
@@ -2203,53 +2199,6 @@ static NSString* const HostModeKey = @"MBHostMode";
     [self adjustScrollViewForSafeArea:self.collectionView];
 }
 
-- (void)waterMarkTapped {
-    // The watermark used to open VoidLink's support wiki; Moonbeam has no support site.
-}
-
-- (BOOL)isFullScreenRequired {
-    NSDictionary *infoDictionary = [[NSBundle mainBundle] infoDictionary];
-    NSNumber *requiresFullScreen = infoDictionary[@"UIRequiresFullScreen"];
-    
-    if (requiresFullScreen != nil) {
-        return [requiresFullScreen boolValue];
-    }
-    // Default behavior if the key is not set
-    return YES;
-}
-
-
-- (void)attachWaterMark {
-    // Create and configure the label
-    if (@available(iOS 13.0, *)) return;
-    else {
-        [self->waterMark removeFromSuperview]; // removed before activate contraint
-        self->waterMark = [[UILabel alloc] init];
-        self->waterMark.translatesAutoresizingMaskIntoConstraints = NO;
-        self->waterMark.numberOfLines = 1;
-        self->waterMark.font = [UIFont systemFontOfSize:22];
-        self->waterMark.text = [LocalizationHelper localizedStringForKey:@"waterMarkText"];
-        CGFloat labelHeight = 60;
-        // the app is unable to automatically lock screen orientation in app window resizable mode(aka. not require fullscreen)
-        self->waterMark.textColor = UIColor.whiteColor;
-        self->waterMark.alpha = 0.2;
-        self->waterMark.textAlignment = NSTextAlignmentCenter;
-        self->waterMark.backgroundColor = [UIColor clearColor];
-        self->waterMark.userInteractionEnabled = YES; // Enable user interaction for tap gesture
-        // Add tap gesture recognizer to handle hyperlink action
-        UITapGestureRecognizer *tapGesture = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(waterMarkTapped)];
-        [self->waterMark addGestureRecognizer:tapGesture];
-        // Add the label to the view hierarchy
-        [self.view addSubview:self->waterMark];
-        // Set up constraints
-        [NSLayoutConstraint activateConstraints:@[
-            [self->waterMark.centerXAnchor constraintEqualToAnchor:self.view.rightAnchor constant:-210], // Aligns the horizontal center of label to the horizontal center of view
-            [self->waterMark.centerYAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-(labelHeight+10)], // Aligns the vertical center of label to the vertical center of view
-            [self->waterMark.widthAnchor constraintEqualToConstant:500],                     // Sets the width of label to 200 points
-            [self->waterMark.heightAnchor constraintEqualToConstant:labelHeight]                      // Sets the height of label to 50 points
-        ]];
-    }
-}
 
 - (BOOL)needPopupAboutView {
     if(PublicUtils.isTVOS) return false;
@@ -2259,7 +2208,7 @@ static NSString* const HostModeKey = @"MBHostMode";
 
     if (!keyExists) {
         [[NSUserDefaults standardUserDefaults] setBool:YES forKey:key];
-        [[NSUserDefaults standardUserDefaults] synchronize]; // iOS 12+ 可省略
+        [[NSUserDefaults standardUserDefaults] synchronize]; // not needed on iOS 12+
         return YES;
     }
     return NO;
@@ -2276,7 +2225,7 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 
 - (UIBarButtonItem *)createAddHostButton{
-    // 创建按钮
+    // Button
     
     bool liquidGlassEnabled = PublicUtils.liquidGlassEnabled;
     // bool liquidGlassEnabled = false;
@@ -2288,7 +2237,7 @@ static NSString* const HostModeKey = @"MBHostMode";
     if (@available(iOS 13.0, *)) button.layer.cornerCurve = kCACornerCurveContinuous;
     button.clipsToBounds = !liquidGlassEnabled;
 
-    // 设置图标（SF Symbol）
+    // Icon (SF Symbol)
 
     if (@available(iOS 13.0, *)) {
         UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration
@@ -2300,14 +2249,14 @@ static NSString* const HostModeKey = @"MBHostMode";
         NSString* buttonStringHead = liquidGlassEnabled ? @"  " : @"";
         [button setTitle: [buttonStringHead stringByAppendingString:
                            [LocalizationHelper localizedStringForKey:@" Add Host"]]
-                forState:UIControlStateNormal]; // 注意空格用于间隔
+                forState:UIControlStateNormal];
     } else {
-        [button setTitle:[LocalizationHelper localizedStringForKey:@"Add Host"] forState:UIControlStateNormal]; // 注意空格用于间隔
+        [button setTitle:[LocalizationHelper localizedStringForKey:@"Add Host"] forState:UIControlStateNormal];
     }
     // [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
 
     button.titleLabel.font = [UIFont systemFontOfSize:liquidGlassEnabled ? 16 : 16 weight:UIFontWeightMedium];
-    // 文字颜色设置为 tintColor 控制
+    // Title color follows tintColor
     if(liquidGlassEnabled) {
         button.contentEdgeInsets = UIEdgeInsetsMake(0, 0, 0, 10);
         button.titleEdgeInsets = UIEdgeInsetsMake(0, 0, 0.9, 0);
@@ -2317,18 +2266,18 @@ static NSString* const HostModeKey = @"MBHostMode";
     // button.tintColor = UIColor.whiteColor;
     // [button setTitleColor:button.tintColor forState:UIControlStateNormal];
 
-    // 设置按下时的 tintColor（变灰或淡）
+    // Dimmed title color while pressed
     UIColor *highlightColor = ThemeManager.textColorGray;
     [button setTitleColor:highlightColor forState:UIControlStateHighlighted];
-    button.adjustsImageWhenHighlighted = YES; // 图标自动变淡
+    button.adjustsImageWhenHighlighted = YES; // dims the icon while pressed
 
-    // 手动设定大小（如图中大约宽118高40）
+    // Fixed size
     button.frame = CGRectMake(0, 0, 130, buttonHeight);
 
-    // 添加点击事件
+    // Tap action
     [button addTarget:self action:@selector(addHostTapped) forControlEvents:UIControlEventTouchUpInside];
 
-    // 创建 UIBarButtonItem
+    // Wrap in a UIBarButtonItem
     UIBarButtonItem *barItem = [[UIBarButtonItem alloc] initWithCustomView:button];
 #if !TARGET_OS_TV
     if (@available(iOS 26.0, *)) barItem.sharesBackground = false;
@@ -2337,14 +2286,14 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 
 - (UIBarButtonItem *)createHelpButton{
-    // 创建按钮
+    // Button
     CGFloat buttonHeight = 30;
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     button.backgroundColor = [UIColor clearColor]; // #0A85FF
     // button.layer.cornerRadius = buttonHeight/2;
     button.clipsToBounds = YES;
     
-    // 设置图标（SF Symbol）
+    // Icon (SF Symbol)
     if (@available(iOS 13.0, *)) {
         CGFloat symbolSize = PublicUtils.isTVOS
         ? buttonHeight*0.95
@@ -2353,23 +2302,23 @@ static NSString* const HostModeKey = @"MBHostMode";
                                             weight:UIImageSymbolWeightRegular];
         UIImage *image = [UIImage systemImageNamed:@"questionmark.circle" withConfiguration:config];
         [button setImage:image forState:UIControlStateNormal];
-        [button setTitle:@"" forState:UIControlStateNormal]; // 注意空格用于间隔
+        [button setTitle:@"" forState:UIControlStateNormal];
     } else {
-        [button setTitle:[LocalizationHelper localizedStringForKey:@"About"] forState:UIControlStateNormal]; // 注意空格用于间隔
+        [button setTitle:[LocalizationHelper localizedStringForKey:@"About"] forState:UIControlStateNormal];
     }
     // [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
 
     button.titleLabel.font = [UIFont systemFontOfSize:buttonHeight*0.6 weight:UIFontWeightMedium];
-    // 文字颜色设置为 tintColor 控制
+    // Title color follows tintColor
     button.tintColor = ThemeManager.appPrimaryColor;
     [button setTitleColor:button.tintColor forState:UIControlStateNormal];
 
     button.frame = CGRectMake(0, 0, buttonHeight*1.3, buttonHeight*1.05);
 
-    // 添加点击事件
+    // Tap action
     [button addTarget:self action:@selector(helpButtonTapped) forControlEvents:UIControlEventTouchUpInside];
 
-    // 创建 UIBarButtonItem
+    // Wrap in a UIBarButtonItem
     UIBarButtonItem *barItem = [[UIBarButtonItem alloc] initWithCustomView:button];
     if(PublicUtils.isTVOS) barItem.style = UIBarButtonItemStyleBordered;
 
@@ -2817,7 +2766,7 @@ static ThemeEffectsView* themeEffectsView;
     #if !TARGET_OS_TV
     UIStoryboard *storyboard = [UIStoryboard storyboardWithName:PublicUtils.isIPhone?@"iPhone":@"iPad" bundle:nil];
     SettingsViewController *viewController = [storyboard instantiateViewControllerWithIdentifier:@"settingsViewController"];
-    // 强制加载视图
+    // Force the view to load
     __unused UIView *view = viewController.view;
     #endif
     
@@ -3072,7 +3021,6 @@ static ThemeEffectsView* themeEffectsView;
 
     // [self setupHostViewTitle];
     // [self reloadScrollHostView]; //remove this for proper test
-    [self attachWaterMark];
     if (@available(iOS 13.0, *)) [GamepadNavigationIllustrationHud showInKeyWindow];
 
 // #if !TARGET_OS_TV
@@ -3174,7 +3122,7 @@ static ThemeEffectsView* themeEffectsView;
     
     if(!_settingsViewExpanded){
         for (UIView *subview in self.view.subviews) {
-            [subview removeFromSuperview]; // 暂时移除所有子视图
+            [subview removeFromSuperview]; // remove all subviews for now
         }
     }
     
@@ -3621,13 +3569,13 @@ static ThemeEffectsView* themeEffectsView;
 }
 
 - (void)initHostCollection{
-    // 初始化 HostCollectionViewController
+    // Host grid
     self.hostCollectionVC = [[HostCollectionViewController alloc] init];
     self.hostCollectionVC.deeplinkCoordinator = self.deeplinkCoordinator;
     self.hostCollectionVC.cellSize = [self getHostCardSize];
     self.hostCollectionVC.interItemMinimumSpacing = 25;
     self.hostCollectionVC.minimumLineSpacing = PublicUtils.isTVOS ? 49 : 25;
-    // 添加为子控制器
+    // Add as a child view controller
     [self addChildViewController:self.hostCollectionVC];
     
     if(self.hostCollectionVC.view.superview == nil){
@@ -3646,7 +3594,7 @@ static ThemeEffectsView* themeEffectsView;
         ]];
     }
     
-    // 通知子控制器已添加完成
+    // Finish adding the child view controller
     [self.hostCollectionVC didMoveToParentViewController:self];
 #if !TARGET_OS_TV
     [self setUpModeSwitcher];

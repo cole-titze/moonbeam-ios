@@ -1,6 +1,6 @@
 //
 //  DeeplinkCoordinator.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026/11/7.
 //  Copyright © 2026 True砖家@Bilibili. All rights reserved.
@@ -21,9 +21,9 @@ final class DeeplinkCoordinator: NSObject {
         static let current: String = {
             // Read the scheme iOS or tvOS actually registered for this bundle.
             let types = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
-            let type = types?.first { $0["CFBundleURLName"] as? String == "com.voidlink.deeplink" }
+            let type = types?.first { $0["CFBundleURLName"] as? String == "com.half-built.moonbeam.deeplink" }
             let schemes = type?["CFBundleURLSchemes"] as? [String]
-            return schemes?.first?.lowercased() ?? "voidlinkwild"
+            return schemes?.first?.lowercased() ?? "moonbeam"
         }()
     }
 
@@ -546,7 +546,7 @@ private enum ShortcutCatalog {
 }
 
 private struct ShortcutTargetUnavailable: LocalizedError {
-    var errorDescription: String? { "This VoidLink shortcut target is no longer available.".localized }
+    var errorDescription: String? { "This Moonbeam shortcut target is no longer available.".localized }
 }
 
 @available(iOS 16.0, *)
@@ -588,7 +588,7 @@ struct VoidLinkShortcutTargetQuery: EntityQuery {
 
 @available(iOS 16.0, *)
 struct OpenVoidLinkShortcutTarget: OpenIntent {
-    static let title: LocalizedStringResource = "Open VoidLink Target"
+    static let title: LocalizedStringResource = "Open Moonbeam Target"
     static var openAppWhenRun: Bool { true }
 
     @Parameter(title: "Streaming Target")
@@ -608,7 +608,7 @@ struct VoidLinkAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: OpenVoidLinkShortcutTarget(),
                     phrases: ["Open \(\.$target) in \(.applicationName)"],
-                    shortTitle: "Open VoidLink Target",
+                    shortTitle: "Open Moonbeam Target",
                     systemImageName: "play.rectangle")
     }
 }

@@ -1448,9 +1448,6 @@
 			knownRegions = (
 				en,
 				Base,
-				"zh-Hans",
-				"zh-Hant",
-				"zh-HK",
 			);
 			mainGroup = FB290CE519B2C406004C83CF;
 			packageReferences = (
@@ -2059,7 +2056,7 @@
 				MARKETING_VERSION = 0.0.1;
 				"OTHER_LDFLAGS[sdk=appletvos*]" = "$(PROJECT_DIR)/libs/opus/lib/tvOS/libopus.a";
 				"OTHER_LDFLAGS[sdk=appletvsimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/tvOS-Sim/libopus.a";
-				PRODUCT_BUNDLE_IDENTIFIER = "$(VOIDLINK_TV_BUNDLE_ID)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(MOONBEAM_TV_BUNDLE_ID)";
 				CODE_SIGN_ENTITLEMENTS = "VoidLink TV/Top Shelf/TopShelf.entitlements";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
@@ -2131,7 +2128,7 @@
 				MARKETING_VERSION = 0.0.1;
 				"OTHER_LDFLAGS[sdk=appletvos*]" = "$(PROJECT_DIR)/libs/opus/lib/tvOS/libopus.a";
 				"OTHER_LDFLAGS[sdk=appletvsimulator*]" = "$(PROJECT_DIR)/libs/opus/lib/tvOS-Sim/libopus.a";
-				PRODUCT_BUNDLE_IDENTIFIER = "$(VOIDLINK_TV_BUNDLE_ID)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(MOONBEAM_TV_BUNDLE_ID)";
 				CODE_SIGN_ENTITLEMENTS = "VoidLink TV/Top Shelf/TopShelf.entitlements";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
@@ -2154,7 +2151,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = AA11BB22CC33DD44EE55FF11 /* Signing.xcconfig */;
 			buildSettings = {
-				VOIDLINK_TV_BUNDLE_ID = "com.half-built.moonbeam.tv";
+				MOONBEAM_TV_BUNDLE_ID = "com.half-built.moonbeam.tv";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES = YES;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++0x";
@@ -2213,7 +2210,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = AA11BB22CC33DD44EE55FF11 /* Signing.xcconfig */;
 			buildSettings = {
-				VOIDLINK_TV_BUNDLE_ID = "com.half-built.moonbeam.tv";
+				MOONBEAM_TV_BUNDLE_ID = "com.half-built.moonbeam.tv";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES = YES;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++0x";
@@ -2424,7 +2421,7 @@
 				INFOPLIST_FILE = "VoidLink TV/Top Shelf/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(VOIDLINK_TV_BUNDLE_ID).topshelf";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(MOONBEAM_TV_BUNDLE_ID).topshelf";
 				PRODUCT_NAME = VoidLinkTopShelf;
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;
@@ -2447,7 +2444,7 @@
 				INFOPLIST_FILE = "VoidLink TV/Top Shelf/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(VOIDLINK_TV_BUNDLE_ID).topshelf";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(MOONBEAM_TV_BUNDLE_ID).topshelf";
 				PRODUCT_NAME = VoidLinkTopShelf;
 				SDKROOT = appletvos;
 				SKIP_INSTALL = YES;

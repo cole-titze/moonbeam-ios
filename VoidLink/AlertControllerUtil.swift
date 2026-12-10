@@ -1,6 +1,6 @@
 //
 //  AlertControllerUtil.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by Weimin on 2025/10/6.
 //  Copyright © 2025 True砖家 @ Bilibili. All rights reserved.
@@ -132,14 +132,14 @@ import UIKit
         }
     }
 
-    /// 类方法，直接在任何 UIViewController 上显示倒计时弹窗
+    /// Shows an alert with a countdown on any view controller.
     /// - Parameters:
-    ///   - viewController: 要显示弹窗的控制器
-    ///   - title: 弹窗标题
-    ///   - message: 弹窗内容
-    ///   - buttonTitle: 按钮文字；非 Mac-as-iPad 环境会在倒计时期间一同显示剩余秒数
-    ///   - countdown: 倒计时秒数
-    ///   - completion: 点击确认或倒计时结束的回调
+    ///   - viewController: the view controller to present on
+    ///   - title: alert title
+    ///   - message: alert message
+    ///   - buttonTitle: button title; except when running on a Mac as an iPad app, it also shows the seconds left
+    ///   - countdown: countdown length in seconds
+    ///   - completion: called when the button is tapped or the countdown ends
     
     @objc public static var actionCancelled:Bool = false
     @objc public static var alertController:UIAlertController = UIAlertController()
@@ -212,7 +212,7 @@ import UIKit
         
         if(countdown == 0) {return}
 
-        // 倒计时
+        // Countdown
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
         timer.schedule(deadline: .now() + (autoCompletion ? 0.5 : 1.0), repeating: autoCompletion ? 0.1: 1.0, leeway: .milliseconds(50))
         timer.setEventHandler {

@@ -1,6 +1,6 @@
 //
 //  FixedTintImageView.m
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2025/6/1.
 //  Copyright © 2025 True砖家 @ Bilibili. All rights reserved.
@@ -17,7 +17,7 @@
 
 - (void)tintColorDidChange {
     [super tintColorDidChange];
-    // 强制 tint 保持固定颜色
+    // Keep the fixed tint color
     if (self.fixedTintColor) {
         [self setImage:[self.imageView.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] forState:UIControlStateNormal];
         self.tintColor = self.fixedTintColor;
@@ -42,7 +42,7 @@
 - (instancetype)initWithImage:(UIImage *)image {
     self = [super initWithImage:[image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
     if (self) {
-        // _fixedTintColor = [UIColor systemBlueColor]; // 默认颜色
+        // _fixedTintColor = [UIColor systemBlueColor]; // default color
         if(_fixedTintColor != nil) [super setTintColor:_fixedTintColor];
     }
     return self;
@@ -56,7 +56,7 @@
 }
 
 - (void)tintColorDidChange {
-    // 保持你固定的颜色，忽略系统的暗淡变更
+    // Keep the fixed color; ignore the system dimming it
     if(_fixedTintColor != nil) [super setTintColor:_fixedTintColor];
 }
 

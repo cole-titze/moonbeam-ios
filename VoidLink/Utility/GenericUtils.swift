@@ -1,6 +1,6 @@
 //
 //  GenericUtils.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026/2/26.
 //  Copyright © 2026 True砖家@Bilibili. All rights reserved.
@@ -801,7 +801,7 @@ import UIKit
     
     static var kScaleLayerKey: UInt8 = 0
     @objc public static func setVerticalScale(view: UIView, show: Bool) {
-        // 移除旧的
+        // Remove the previous scale
         if let oldLayer = objc_getAssociatedObject(view, &kScaleLayerKey) as? CALayer {
             oldLayer.removeFromSuperlayer()
             objc_setAssociatedObject(view, &kScaleLayerKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -825,11 +825,11 @@ import UIKit
             let isMajor = i % 2 == 0
             let lineLength: CGFloat = isMajor ? 10 : 5
 
-            // 刻度线
+            // Tick mark
             path.move(to: CGPoint(x: 0, y: y))
             path.addLine(to: CGPoint(x: lineLength, y: y))
 
-            // 数值
+            // Value label
             if true {
                 let t = CATextLayer()
                 t.contentsScale = PublicUtils.screen(for: view).scale

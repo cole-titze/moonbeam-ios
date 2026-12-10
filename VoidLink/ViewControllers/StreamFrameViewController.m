@@ -234,7 +234,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 
     if (!streamedBefore) {
         [[NSUserDefaults standardUserDefaults] setBool:YES forKey:key];
-        [[NSUserDefaults standardUserDefaults] synchronize]; // iOS 12+ 可省略
+        [[NSUserDefaults standardUserDefaults] synchronize]; // not needed on iOS 12+
         return YES;
     }
     return NO;
@@ -924,12 +924,10 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 }
 
 - (void)popFirstStreamingTip {
-    // 初始化倒计时秒数
-    
     NSString* settingsEdgeSide = _settings.slideToSettingsScreenEdge.intValue == UIRectEdgeLeft ? [LocalizationHelper localizedStringForKey:@"left"] : [LocalizationHelper localizedStringForKey:@"right"];
     NSString* cmdToolEdgeSide = _settings.slideToSettingsScreenEdge.intValue == UIRectEdgeLeft ? [LocalizationHelper localizedStringForKey:@"right"] : [LocalizationHelper localizedStringForKey:@"left"];
     uint8_t slideDist = (uint8_t)(_settings.slideToSettingsDistance.floatValue * 100);
-    // 创建弹窗
+    // Tip text
     NSString* tipText = (PublicUtils.isRunningOnMacAsiPadApp
     ? [LocalizationHelper localizedStringForKey:@"keyboard&MouseStreamingTip"]
     : [LocalizationHelper localizedStringForKey:@"firstLaunchTip", settingsEdgeSide, slideDist, cmdToolEdgeSide, slideDist]);

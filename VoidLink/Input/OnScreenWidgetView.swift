@@ -1,6 +1,6 @@
 //
 //  OnScreenWidgetView.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2024/8/4.
 //  Copyright © 2024 True砖家 on Bilibili. All rights reserved.
@@ -440,7 +440,6 @@ import ObjectiveC.runtime
     // border & visual effect
     private var minimumBorderAlpha: CGFloat = 0.19
     private var defaultBorderColor: CGColor = UIColor(white: 0.2, alpha: 0.3).cgColor
-    // private let voidlinkPurple: CGColor = UIColor(red: 0.5, green: 0.5, blue: 1.0, alpha: 0.86).cgColor
     private let standardHighlightColor: UIColor = UIColor(
         red: 0.46,
         green: 0.74,
@@ -488,7 +487,6 @@ import ObjectiveC.runtime
         self.touchPadString = ""
         
         if !self.cmdString.contains("+"){
-            // 安全解包并处理 `comboKeyStrings`
             if let comboStrings = CommandManager.shared.extractCmdStrings(from: self.cmdString) {
                 
                 if CommandManager.touchPadCmds.contains(comboStrings.first ?? "") {self.widgetType = WidgetTypeEnum.touchPad}
@@ -512,7 +510,7 @@ import ObjectiveC.runtime
                 default: break
                 }
             }
-            else {print("无法从 keyString 提取 comboKeyStrings")}
+            else {print("Couldn't extract combo keys from \(self.cmdString)")}
         }
         else {
             self.widgetType = WidgetTypeEnum.button // legacy combo button connected by "+"
@@ -1155,7 +1153,7 @@ import ObjectiveC.runtime
         }
     }
 
-    // 仅在加载控件时调用
+    // Converts a saved (normalized) size factor to points.
     private func denormalizeSize(sizeFactor:CGFloat) -> CGFloat {
         let referenceLen = sizeReferenceLength
         // return CGFloat(Int(sizeFactor/10000*screenWidthInPoints/2)*2);
@@ -1219,11 +1217,11 @@ import ObjectiveC.runtime
                 self.widthAnchor.constraint(equalToConstant: diameter),
                 self.heightAnchor.constraint(equalToConstant: diameter),])
             autoDockOriginalBoundsSize = CGSize(width: diameter, height: diameter)
-            // 实时调整大小时isNormalized 为 false。加载数据时 isNormalized 为 true
-            // baselineDiameter 仅在 实时调整大小时生效，从存储恢复时总是会恢复denormalizeSize()尺寸
+            // While resizing live the factor is relative to baselineDiameter; a loaded
+            // (normalized) factor goes through denormalizeSize() instead.
             self.denormalizedWidthFactor = diameter/baselineDiameter;
             self.denormalizedHeightFactor = diameter/baselineDiameter;
-            //此处的 deNormalized 用于slider显示值
+            // The denormalized factors drive the size slider's displayed value.
         }
         if self.shape == "square" {
             let widgetSize = getRecSize(widthFactor: self.widthFactor, heightFactor: self.heightFactor)
@@ -1384,9 +1382,9 @@ import ObjectiveC.runtime
         let attr = NSAttributedString(
             string: (self.isFolder && self.folded) ? "[\(text)]" : (self.isFolder ? " 🟡 \(text)" : "\(text)"),
             attributes: [
-                .foregroundColor: UIColor(white:labelAlpha>0 ? 1.0 : 0, alpha: abs(labelAlpha)),     // 填充色
-                .strokeColor: (labelAlpha>0 ? UIColor.black : UIColor.white).withAlphaComponent(abs(labelAlpha)*0.43),          // 描边色
-                .strokeWidth: widgetType == .touchPad ? 7 : (containsNonLatin(text) ? -1 : -4)                   // 负值 = 同时填充
+                .foregroundColor: UIColor(white:labelAlpha>0 ? 1.0 : 0, alpha: abs(labelAlpha)),     // fill
+                .strokeColor: (labelAlpha>0 ? UIColor.black : UIColor.white).withAlphaComponent(abs(labelAlpha)*0.43),          // stroke
+                .strokeWidth: widgetType == .touchPad ? 7 : (containsNonLatin(text) ? -1 : -4)                   // negative = stroke and fill
             ]
         )
         label.attributedText = attr
@@ -2703,7 +2701,6 @@ import ObjectiveC.runtime
     private func moveByTouch(touch: UITouch){
         let currentLocation: CGPoint
         if OnScreenWidgetView.editMode {
-            // self.layer.borderColor = voidlinkPurple
             OnScreenWidgetView.capturer = nil
             currentLocation = touch.location(in: superview)
             forEachWidget { (widget) in
@@ -3423,12 +3420,7 @@ import ObjectiveC.runtime
             eraserShortcut = eraserShortcut.replacingOccurrences(of: "ERASER", with: "")
             self.functionalWidgetDelegate?.replaceEraser(shortcut: eraserShortcut)
         case "PRESSURECURVE":
-            if ["com.voidlink.iOS"
-                , "com.voidlinkextreme.iOS"
-                , "com.voidlink.tf.debug10.iOS"
-            ].contains(Bundle.main.bundleIdentifier) && PublicUtils.isIPad {
-                self.functionalWidgetDelegate?.presentPressureCurveVC()
-            }
+            break // The pressure curve editor isn't enabled in Moonbeam.
 #endif
         default:
             break
@@ -3781,10 +3773,9 @@ import ObjectiveC.runtime
     }
     
     private func parseTimeToMilliseconds(_ input: String) -> Int {
-        // 最大值：24小时对应的毫秒数
+        // Accepts "250", "250ms", "2s" or "1m". Under 50 ms means off (0); capped at 24 hours.
         let maxMilliseconds = 24 * 60 * 60 * 1000
         
-        // 去除前后空白
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         
         let pattern = #"^(\d+)(ms|s|m)?$"#
@@ -3814,12 +3805,10 @@ import ObjectiveC.runtime
             return 0
         }
         
-        // 小于 50 ms 的情况返回 0
         if milliseconds < 50 {
             return 0
         }
         
-        // 限制最大值
         if milliseconds > maxMilliseconds {
             milliseconds = maxMilliseconds
         }
@@ -3828,7 +3817,7 @@ import ObjectiveC.runtime
     }
 
     @objc public func getAutoTapIntervalStr() -> String {
-        // 边界限制：小于50ms的当作0，超过24小时的限制为24小时
+        // Under 50 ms is off (empty string); capped at 24 hours.
         let maxMilliseconds = 24 * 60 * 60 * 1000
         if autoTapInterval < 50 {
             return ""
@@ -3836,13 +3825,13 @@ import ObjectiveC.runtime
         let ms = min(autoTapInterval, maxMilliseconds)
         
         if ms % (60 * 1000) == 0 {
-            // 整分钟
+            // whole minutes
             return "\(ms / (60 * 1000))m"
         } else if ms % 1000 == 0 {
-            // 整秒
+            // whole seconds
             return "\(ms / 1000)s"
         } else {
-            // 毫秒
+            // milliseconds
             return "\(ms)ms"
         }
     }
@@ -4362,7 +4351,7 @@ import ObjectiveC.runtime
         }
     }
     
-    @objc static func set(folded:Bool, for folder:OnScreenWidgetView) { // folder综合逻辑
+    @objc static func set(folded:Bool, for folder:OnScreenWidgetView) { // folds or unfolds a folder widget
         guard folder.isFolder else {return}
         
         if !folded {

@@ -926,9 +926,7 @@ static NSString *HostTypableText(NSString *text) {
     OnScreenWidgetView.isTweakingHighlight = false;
     [OnScreenWidgetView clearMappings];
     for (UIView *subview in self->_streamFrameTopLayerView.subviews) {
-        // 检查子视图是否是特定类型的实例
         if ([subview isKindOfClass:[OnScreenWidgetView class]]) {
-            // 如果是，就添加到将要被移除的数组中
             [subview removeFromSuperview];
         }
     }

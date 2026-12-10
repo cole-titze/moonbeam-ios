@@ -1,6 +1,6 @@
 //
 //  PencilHandler.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2025/11/17.
 //  Copyright © 2025 True砖家 on Bilibili. All rights reserved.
@@ -12,7 +12,7 @@ import UIKit
 @objc class PencilHandler: UIResponder, UIPencilInteractionDelegate {
     @objc static var shared: PencilHandler?
     
-    /// 用来处理所有 touch 事件的宿主视图
+    /// The view that receives the touch events
     weak var streamView: UIView?
     // private var tickTimer: SafeTimer
     private var pencilInteraction: Any?
@@ -291,7 +291,7 @@ import UIKit
             y += 1
         }
 
-        let videoSize = getVideoAreaSize() // 返回 CGSize
+        let videoSize = getVideoAreaSize()
         let videoOrigin = CGPoint(
             x: streamView.bounds.width / 2 - videoSize.width / 2,
             y: streamView.bounds.height / 2 - videoSize.height / 2
@@ -305,7 +305,7 @@ import UIKit
 
     
     func getRotation(fromAzimuthAngle azimuthAngle: Float) -> UInt16 {
-        var rotationAngle = (azimuthAngle - .pi / 2) * (180.0 / .pi)  // 弧度转角度
+        var rotationAngle = (azimuthAngle - .pi / 2) * (180.0 / .pi)  // radians to degrees
         if rotationAngle < 0 {
             rotationAngle += 360
         }

@@ -1,6 +1,6 @@
 //
 //  ProfileSelectorViewController.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026.7.28
 //  Copyright © 2026 True砖家 on Bilibili. All rights reserved.
@@ -967,7 +967,7 @@ final class ProfileSelectorViewController: UIViewController, UICollectionViewDat
             }
             try data.write(to: destinationURL, options: .atomic)
         } catch {
-            // NSLog("写入失败: \(error)")
+            // NSLog("Write failed: \(error)")
         }
     }
 
@@ -1064,7 +1064,7 @@ final class ProfileSelectorViewController: UIViewController, UICollectionViewDat
             failedAlert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "OK"), style: .default))
             present(failedAlert, animated: true)
             profileViewRefresh()
-            // NSLog("解码失败: \(error)")
+            // NSLog("Decode failed: \(error)")
         }
     }
 

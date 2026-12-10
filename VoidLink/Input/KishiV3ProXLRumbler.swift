@@ -1,6 +1,6 @@
 //
 //  KishiV3ProXLRumbler.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by nicobatalla on 2026/09/10
 //  Copyright © 2026 nicobatalla@github. All rights reserved.

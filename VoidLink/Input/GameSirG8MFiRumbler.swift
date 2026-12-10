@@ -1,6 +1,6 @@
 //
 //  GameSirG8MFiRumble.m -> GameSirG8MFiRumbler.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by chrisnch on 2026/08/22
 //  Copyright © 2026 chrisnch@github. All rights reserved.
