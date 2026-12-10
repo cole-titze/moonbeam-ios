@@ -694,6 +694,10 @@ void ClConnectionTerminated(int errorCode)
     [_callbacks connectionTerminated: errorCode];
 }
 
+static void ClLogMessageNone(const char* format, ...)
+{
+}
+
 void ClLogMessage(const char* format, ...)
 {
     va_list va;
@@ -942,8 +946,11 @@ void ClSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlags,
     _clCallbacks.stageFailed = ClStageFailed;
     _clCallbacks.connectionStarted = ClConnectionStarted;
     _clCallbacks.connectionTerminated = ClConnectionTerminated;
+    // The library logs to stdout when no callback is set, so Release builds pass a no-op.
 #ifdef DEBUG
-    _clCallbacks.logMessage = ClLogMessage;
+    LiSetLoggingCallback(ClLogMessage);
+#else
+    LiSetLoggingCallback(ClLogMessageNone);
 #endif
     _clCallbacks.rumble = ClRumble;
     _clCallbacks.connectionStatusUpdate = ClConnectionStatusUpdate;
