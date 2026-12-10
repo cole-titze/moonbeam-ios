@@ -12,8 +12,9 @@ import UIKit
 @objc class FloatingKeyboardButton: UIView {
 
     private static let buttonSize: CGFloat = 48
-    private static let positionDefaultsKey = "floatingKeyboardButtonNormalizedCenter"
-    private static let defaultNormalizedCenter = CGPoint(x: 0.92, y: 0.72)
+    private static let edgeMargin: CGFloat = 10
+    private static let positionDefaultsKey = "floatingKeyboardButtonNormalizedCenterV2"
+    private static let defaultNormalizedCenter = CGPoint(x: 1.0, y: 1.0) // bottom-right corner (see clampedCenter)
 
     @objc var onTap: (() -> Void)?
 
@@ -100,7 +101,12 @@ import UIKit
 
     private func clampedCenter(_ point: CGPoint) -> CGPoint {
         guard let superview = superview else { return point }
-        let area = superview.bounds.inset(by: superview.safeAreaInsets)
+        // Keep clear of notches on the sides, but sit low at the bottom like other remote apps:
+        // the bottom safe area (home indicator) is ignored apart from a small margin.
+        let insets = superview.safeAreaInsets
+        let margin = FloatingKeyboardButton.edgeMargin
+        let area = superview.bounds.inset(by: UIEdgeInsets(top: insets.top + margin, left: insets.left + margin,
+                                                           bottom: margin, right: insets.right + margin))
         let half = FloatingKeyboardButton.buttonSize / 2
         return CGPoint(x: min(max(point.x, area.minX + half), area.maxX - half),
                        y: min(max(point.y, area.minY + half), area.maxY - half))

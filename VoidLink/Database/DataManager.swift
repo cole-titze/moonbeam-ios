@@ -207,6 +207,20 @@ final class DataManager: NSObject {
         UserDefaults.standard.set(true, forKey: key)
     }
 
+    /// Turns on the floating keyboard button once (new default), so later changes stick.
+    @objc func applyFloatingKeyboardButtonDefaultOnce() {
+        let key = "MBFloatingKeyboardButtonDefaultApplied"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        managedObjectContext.performAndWait {
+            let settings = retrieveSettings()!
+            if !settings.floatingKeyboardButton {
+                settings.floatingKeyboardButton = true
+                saveData()
+            }
+        }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
     // Callers edit this managed object on its main queue, then call saveData().
     func retrieveSettings() -> Settings! {
         let records: [Settings] = fetchRecords("Settings")
