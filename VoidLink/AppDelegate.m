@@ -73,6 +73,7 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
     [CommandManager presetDefaultCommands];
     [GenericUtils installSegmentedControlPreviousSelectionTracking];
     [[[DataManager alloc] init] applyDisplayRotationDefaultOnce];
+    [[[DataManager alloc] init] applyFloatingKeyboardButtonDefaultOnce];
     [IAPManager shared];
     [IAPManager refreshPurchaseCache];
     
