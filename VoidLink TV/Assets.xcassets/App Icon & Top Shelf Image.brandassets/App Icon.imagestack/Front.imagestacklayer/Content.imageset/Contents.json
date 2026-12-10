@@ -2,10 +2,12 @@
   "images" : [
     {
       "idiom" : "tv",
+      "filename" : "moon.png",
       "scale" : "1x"
     },
     {
       "idiom" : "tv",
+      "filename" : "moon@2x.png",
       "scale" : "2x"
     }
   ],

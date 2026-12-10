@@ -11,7 +11,7 @@ import GameController
 import Combine
 import CoreGraphics
 import Foundation
-#if os(iOS) && !VOIDLINK_PREVIEW
+#if os(iOS)
 import SwiftUI
 import UIKit
 #endif
@@ -277,7 +277,6 @@ import UIKit
 @objc class ControllerUtil: NSObject {
     @objc static weak var delegate: ControllerUtilDelegate?
 
-#if !VOIDLINK_PREVIEW
     @objc static func hasControllerAccelerometer(_ controller: GCController) -> Bool {
         guard let motion = controller.motion else { return false }
 
@@ -300,7 +299,6 @@ import UIKit
         return false
     }
     
-#endif
     
     static private let stickMaxOffset:CGFloat = 0x7FFE
     @objc static var navigationActionTriggered:Bool = false

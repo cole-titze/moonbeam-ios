@@ -2,12 +2,12 @@
   "images" : [
     {
       "idiom" : "tv",
-      "filename" : "voidlink-logo.png",
+      "filename" : "waves.png",
       "scale" : "1x"
     },
     {
       "idiom" : "tv",
-      "filename" : "voidlink-logo@2.png",
+      "filename" : "waves@2x.png",
       "scale" : "2x"
     }
   ],
