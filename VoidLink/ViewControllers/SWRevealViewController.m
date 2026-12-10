@@ -966,7 +966,7 @@ const int FrontViewPositionNone = 0xff;
 
 - (void)setupNavigationBar {
     CGFloat trailingInset = (PublicUtils.isIPhone && PublicUtils.iOS27_1Available) ? 16.0 : 0.0;
-    CGFloat dockedNavBarWidth = _rearViewRevealWidth - trailingInset;
+    CGFloat dockedNavBarWidth = self.rearViewRevealWidth - trailingInset;
 
     // 创建导航栏
     if (_dockedNavBar == nil || dockedNavBarWidth != _dockedNavBar.bounds.size.width) _dockedNavBar = [[UINavigationBar alloc] init];
@@ -1223,7 +1223,7 @@ const int FrontViewPositionNone = 0xff;
             [actionSheet addAction:enterRemoveItemsAction];break;
     }
     actionSheet.popoverPresentationController.sourceView = _contentView.rearNavView; // center of the view;
-    actionSheet.popoverPresentationController.sourceRect = CGRectMake(_rearViewRevealWidth + _moreButton.imageInsets.right - _moreButton.image.size.width/2, _contentView.rearNavView.bounds.size.height+_contentView.safeAreaInsets.top, 1.0, 1.0);
+    actionSheet.popoverPresentationController.sourceRect = CGRectMake(self.rearViewRevealWidth + _moreButton.imageInsets.right - _moreButton.image.size.width/2, _contentView.rearNavView.bounds.size.height+_contentView.safeAreaInsets.top, 1.0, 1.0);
     [self presentViewController:actionSheet animated:NO completion:nil];
 }
 
@@ -1275,6 +1275,28 @@ const int FrontViewPositionNone = 0xff;
     [[NSNotificationCenter defaultCenter] postNotificationName:@"SessionDisconnectedBySettingsMenuNotification" object:self];
 
     // 以上两段没有执行顺序要求，因为第一段放后面的话， 也能保证stack不会在hidden状态下被转移到新的superView
+}
+
+// iPhone in portrait: the settings menu is too narrow to share the screen, so
+// it fills it (Collapse closes it). Elsewhere it uses the saved width
+// (settingsMenuWidth), which this never changes.
+- (CGFloat)rearViewRevealWidth {
+    if (PublicUtils.isIPhone && _contentView) {
+        CGSize size = _contentView.bounds.size;
+        if (size.height > size.width) return size.width;
+    }
+    return _rearViewRevealWidth;
+}
+
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    if (!PublicUtils.isIPhone) return;
+    // The menu's width changes between portrait and landscape; the docked nav
+    // bar is built at a fixed width.
+    [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        [self setupNavigationBar];
+        [self.view setNeedsLayout];
+    }];
 }
 
 -(void)deviceOrientationDidChange{
@@ -1550,7 +1572,7 @@ const int FrontViewPositionNone = 0xff;
     }
     else
     {
-        *pRevealWidth = _rearViewRevealWidth;
+        *pRevealWidth = self.rearViewRevealWidth;
         *pRevealOverdraw = _rearViewRevealOverdraw;
     }
     
@@ -1583,7 +1605,7 @@ const int FrontViewPositionNone = 0xff;
 
     int symetry = *xLocation<0 ? -1 : 1;
     
-    CGFloat xWidth = symetry < 0 ? _rightViewRevealWidth : _rearViewRevealWidth;
+    CGFloat xWidth = symetry < 0 ? _rightViewRevealWidth : self.rearViewRevealWidth;
     if ( xWidth < 0 ) xWidth = _contentView.bounds.size.width + xWidth;
     
     *progress = *xLocation/xWidth * symetry;
@@ -1596,7 +1618,7 @@ const int FrontViewPositionNone = 0xff;
 
     int symetry = *xLocation<0 ? -1 : 1;
     
-    CGFloat xWidth = symetry < 0 ? _rightViewRevealWidth : _rearViewRevealWidth;
+    CGFloat xWidth = symetry < 0 ? _rightViewRevealWidth : self.rearViewRevealWidth;
     CGFloat xOverWidth = symetry < 0 ? _rightViewRevealOverdraw : _rearViewRevealOverdraw;
     
     if ( xWidth < 0 ) xWidth = _contentView.bounds.size.width + xWidth;
