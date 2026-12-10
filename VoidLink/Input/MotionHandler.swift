@@ -1,6 +1,6 @@
 //
 //  MotionHandler.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2025/9/28.
 //  Copyright © 2025 True砖家 on Bilibili. All rights reserved.
@@ -264,7 +264,7 @@ private typealias VLDeviceMotion = CMDeviceMotion
 #endif
     }
     
-    /// 停止更新
+    /// Stops motion updates.
     // private var interruptNoneGyroInput:Bool = false
 
     @objc public func stopMotionUpdate(interruptNoneGyroInput:Bool=false) {
@@ -379,9 +379,9 @@ private typealias VLDeviceMotion = CMDeviceMotion
     }
 #endif
 
-    // MARK: - 私有方法处理数据
+    // MARK: - Motion data
     private func handleAccelerometerData(x: Double, y: Double, z: Double) {
-        // 在这里处理加速度数据，比如计算方向、存储或驱动逻辑
+        // Accelerometer-only data isn't used yet.
     }
 
     private func handleMotionData(deviceMotion: VLDeviceMotion? = nil, gcMotion:GCMotion? = nil) {

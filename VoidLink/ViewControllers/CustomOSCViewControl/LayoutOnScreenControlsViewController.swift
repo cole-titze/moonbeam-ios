@@ -1597,7 +1597,6 @@ final class LayoutOnScreenControlsViewController: UIViewController, OnScreenWidg
         if false {
             let targetProfile = profilesManager.getAllProfiles()[0]
             let currentProfile = profilesManager.getSelectedProfile()
-            // currentProfile.name = "RPG游戏示例 / RPG example (ZZZ in Genshin style)"
             currentProfile.name = "Default"
             // currentProfile.name = "Editable default";
             profilesManager.replace(targetProfile as! OSCProfile, with: currentProfile)

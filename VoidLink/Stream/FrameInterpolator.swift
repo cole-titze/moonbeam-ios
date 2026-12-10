@@ -1,6 +1,6 @@
 //
 //  FrameInterpolator.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026/8/6.
 //  Copyright © 2026 True砖家 @ Bilibili. All rights reserved.
@@ -50,7 +50,7 @@ final class FrameInterpolator: NSObject {
         let completion: Completion
     }
 
-    private let queue = DispatchQueue(label: "com.voidlink.FrameInterpolator", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "com.half-built.moonbeam.FrameInterpolator", qos: .userInteractive)
     private var processor: AnyObject?
     private var pixelTransferSession: AnyObject?
     private var interpolationSourcePixelBufferPool: CVPixelBufferPool?

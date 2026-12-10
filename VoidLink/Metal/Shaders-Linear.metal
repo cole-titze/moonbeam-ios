@@ -2,7 +2,7 @@
 //  Shaders-Linear.metal
 //
 //  Created by Andy Grundman.
-//  Ported to VoidLink by Acaki.
+//  Ported by Acaki.
 //  Copyright (c) 2025 Moonlight Stream. All rights reserved.
 //
 

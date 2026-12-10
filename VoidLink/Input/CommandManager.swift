@@ -1,6 +1,6 @@
 //
 //  CommandManager.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2024/7/23.
 //  Copyright © 2024 True砖家 on Bilibili. All rights reserved.
@@ -55,6 +55,8 @@ import UIKit
 @objc public class CommandManager: NSObject {
     @objc public static let shared = CommandManager()
 
+    // Labels older versions saved for preset commands (some bilingual), mapped
+    // to their current aliases. Keep them so old saved commands still migrate.
     private static let defaultCommandAliasMigrationMap: [String: String] = [
         "任务管理器(Task Manager)": "=taskManager",
         "Task Manager": "=taskManager",
@@ -604,8 +606,8 @@ import UIKit
                                     CommandManager.touchPadCmds.map { $0 as String }
             ]
                 .lazy
-                .flatMap { $0 }  // 三维展开
-                .map(String.init(describing:)) // 安全类型转换
+                .flatMap { $0 }  // flatten the lists
+                .map(String.init(describing:))
             
             let keys = combinedStrings.joined(separator: "|")
             let pattern = "^(?:\(keys))(?:-(?:\(keys)))*(?:-\\d+MS)?$"
@@ -735,7 +737,8 @@ import UIKit
     }
     
     @objc public func sendAutoReleaseComboCommand(cmdStrings: [String]?, delay: TimeInterval = 0.2, index: Int = 0, pressOnly: Bool = false, releaseOnly:Bool = false) { // we need a large delay for WAN streaming
-        // 如果已处理完所有按键，则开始释放按键
+        // Presses each key in turn, `delay` apart, then releases them all in reverse order.
+        // pressOnly / releaseOnly do just one half.
         guard var cmdStrings = cmdStrings else { return }
         
         cmdStrings = cmdStrings.filter { !CommandManager.shortcutAllowedFunctionalButtonMappings.keys.contains($0)}
@@ -743,7 +746,7 @@ import UIKit
         if releaseOnly {
             for keyStr in cmdStrings.reversed() {
                 if let keyCode = CommandManager.keyboardButtonMappings[keyStr] {
-                    LiSendKeyboardEvent(keyCode, Int8(KEY_ACTION_UP), 0)  // 释放按键
+                    LiSendKeyboardEvent(keyCode, Int8(KEY_ACTION_UP), 0)
                 }
                 if let mouseButtonCode = CommandManager.mouseButtonMappings[keyStr]{
                     LiSendMouseButtonEvent(CChar(BUTTON_ACTION_RELEASE), mouseButtonCode)
@@ -753,12 +756,12 @@ import UIKit
         }
         
         guard index < cmdStrings.count else {
-            // 释放按键
+            // All keys pressed: release them
             DispatchQueue.main.asyncAfter(deadline: .now()) {
                 if pressOnly {return}
-                for keyStr in cmdStrings.reversed() { // 从后往前释放按键
+                for keyStr in cmdStrings.reversed() { // last pressed, first released
                     if let keyCode = CommandManager.keyboardButtonMappings[keyStr] {
-                        LiSendKeyboardEvent(keyCode, Int8(KEY_ACTION_UP), 0)  // 释放按键
+                        LiSendKeyboardEvent(keyCode, Int8(KEY_ACTION_UP), 0)
                     }
                     if let mouseButtonCode = CommandManager.mouseButtonMappings[keyStr]{
                         LiSendMouseButtonEvent(CChar(BUTTON_ACTION_RELEASE), mouseButtonCode)
@@ -767,16 +770,14 @@ import UIKit
             }
             return
         }
-        // 获取当前按键的映射值
         if let keyCode = CommandManager.keyboardButtonMappings[cmdStrings[index]] {
-            // 发送当前按键的按下事件
             LiSendKeyboardEvent(keyCode, Int8(KEY_ACTION_DOWN), 0)
         } else if let mouseButtonCode = CommandManager.mouseButtonMappings[cmdStrings[index]]{
             LiSendMouseButtonEvent(CChar(BUTTON_ACTION_PRESS), mouseButtonCode)
         } else {
             print("No mapping found for \(cmdStrings[index])")
         }
-        // 延迟后递归处理下一个按键
+        // Press the next key after the delay
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             self.sendAutoReleaseComboCommand(cmdStrings: cmdStrings, delay: delay, index: index + 1, pressOnly: pressOnly, releaseOnly: releaseOnly)
         }
@@ -785,7 +786,7 @@ import UIKit
     @objc public func sendKeyComboDown(keyboardCmdStrings: [String]) { // we need a large delay for WAN streaming
         for keyStr in keyboardCmdStrings {
             if let keyCode = CommandManager.keyboardButtonMappings[keyStr] {
-                LiSendKeyboardEvent(keyCode, Int8(KEY_ACTION_DOWN), 0)  // 释放按键
+                LiSendKeyboardEvent(keyCode, Int8(KEY_ACTION_DOWN), 0)
             }
         }
     }
@@ -793,7 +794,7 @@ import UIKit
     @objc public func sendKeyComboUp(keyboardCmdStrings: [String]) { // we need a large delay for WAN streaming
         for keyStr in keyboardCmdStrings {
             if let keyCode = CommandManager.keyboardButtonMappings[keyStr] {
-                LiSendKeyboardEvent(keyCode, Int8(KEY_ACTION_UP), 0)  // 释放按键
+                LiSendKeyboardEvent(keyCode, Int8(KEY_ACTION_UP), 0)
             }
         }
         return

@@ -1,6 +1,6 @@
 //
 //  IAPManager.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026/1/9.
 //  Copyright © 2026 True砖家@Bilibili. All rights reserved.
@@ -338,7 +338,7 @@ import UIKit
             if case .verified(let transaction) = verificationResult,
                let adp = AddOnProduct.from(productId: transaction.productID) {
                 await MainActor.run {
-                    // 这里把支付成功回调出来
+                    // Report the successful purchase
                     self.delegate?.iapManagerDidPurchase(adp)
                 }
                 await transaction.finish()
@@ -391,7 +391,7 @@ import UIKit
                     if case .verified(let transaction) = verificationResult,
                        transaction.productID == productID {
                         
-                        // 有退款 / 撤销
+                        // Refunded or revoked
                         if transaction.revocationDate != nil {
                             status = .revoked
                         } else {

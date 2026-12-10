@@ -1,6 +1,6 @@
 //
 //  SafeTimer.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2025/9/9.
 //  Copyright © 2025 True砖家@Bilibili. All rights reserved.
@@ -12,14 +12,14 @@ import QuartzCore
 @objc(SafeTimer)
 final class SafeTimer: NSObject {
     private var timer: DispatchSourceTimer?
-    private let timerQueue: DispatchQueue       // 私有串行队列
+    private let timerQueue: DispatchQueue       // private serial queue
     private let timerQueueKey = DispatchSpecificKey<UInt8>()
     private let userHandler: () -> Void
     private let interval: TimeInterval
     private let delay: TimeInterval
 
-    private var shouldRunHandler: Bool = false  // 控制逻辑上的暂停/恢复
-    private var isCleaned: Bool = false         // 是否已经 clean
+    private var shouldRunHandler: Bool = false  // logical pause/resume (the timer keeps ticking)
+    private var isCleaned: Bool = false         // clean() has run
     @objc private(set) var remainingMinimumRunCount: Int = 0
     private var shouldCleanAfterMinimumRuns: Bool = false
 
@@ -51,7 +51,7 @@ final class SafeTimer: NSObject {
             }
         }
 
-        t.resume()  // timer 一开始就 resume，避免 suspend/resume 的计数问题
+        t.resume()  // resume once up front; pausing is logical, which avoids unbalanced suspend/resume
         self.timer = t
     }
 
@@ -59,7 +59,7 @@ final class SafeTimer: NSObject {
         cleanForDeinit()
     }
 
-    /// 开始逻辑上的计时
+    /// Starts running the handler on each tick.
     @objc func start() {
         timerQueue.async { [weak self] in
             guard let self = self, !self.isCleaned else { return }
@@ -67,7 +67,7 @@ final class SafeTimer: NSObject {
         }
     }
 
-    /// 暂停逻辑上的计时
+    /// Stops running the handler (the timer keeps ticking).
     @objc func pause() {
         timerQueue.async { [weak self] in
             guard let self = self, !self.isCleaned else { return }
@@ -75,12 +75,13 @@ final class SafeTimer: NSObject {
         }
     }
 
-    /// 重置下一次触发时间，并开始执行 handler
+    /// Reschedules the next tick and starts running the handler.
     @objc func restart() {
         restart(minimumRunCount: 1)
     }
 
-    /// 重置下一次触发时间，并保证 clean 前至少执行 minimumRunCount 次 handler
+    /// Reschedules the next tick, and makes sure the handler runs at least
+    /// minimumRunCount times before a clean() takes effect.
     @objc(restartWithMinimumRunCount:)
     func restart(minimumRunCount: Int = 1) {
         timerQueue.async { [weak self] in
@@ -102,14 +103,15 @@ final class SafeTimer: NSObject {
         }
     }
 
-    /// 彻底清理 timer；如果 restart(minimumRunCount:) 尚未跑够次数，则延后到最低次数满足后清理
+    /// Cancels the timer for good. If restart(minimumRunCount:) hasn't run its
+    /// minimum yet, the cleanup waits until it has.
     @objc func clean() {
         if DispatchQueue.getSpecific(key: timerQueueKey) != nil {
             cleanOnTimerQueue()
             return
         }
 
-        // 同步在 timerQueue 执行，保证已排队事件全部处理完（或跳过）
+        // Run synchronously on timerQueue so already-queued events finish (or are skipped) first.
         timerQueue.sync {
             cleanOnTimerQueue()
         }
@@ -139,8 +141,8 @@ final class SafeTimer: NSObject {
         shouldCleanAfterMinimumRuns = false
 
         if let t = timer {
-            t.setEventHandler {}  // 清空 handler
-            t.cancel()            // 取消 timer
+            t.setEventHandler {}
+            t.cancel()
             timer = nil
         }
     }

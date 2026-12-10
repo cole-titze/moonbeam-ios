@@ -3,7 +3,7 @@
 //  Moonlight
 //
 //  Created by Andy Grundman.
-//  Ported to VoidLink by Acaki.
+//  Ported by Acaki.
 //  Copyright (c) 2025 Moonlight Stream. All rights reserved.
 //
 //  Modified by True砖家 since 2026/8/12.

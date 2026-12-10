@@ -154,20 +154,18 @@ static CGFloat scaledValue( CGFloat v1, CGFloat min2, CGFloat max2, CGFloat min1
 
 
 - (void)setupRearNavView {
-    // 初始化 rearNavView
+    // Background behind the settings menu's navigation bar.
     _rearNavView = [[UIView alloc] init];
     _rearNavView.hidden = YES;
     _safeAreaPadding = [[UIView alloc] init];
     _rearNavView.translatesAutoresizingMaskIntoConstraints = NO;
     _safeAreaPadding.translatesAutoresizingMaskIntoConstraints = NO;
-    // _rearNavView.backgroundColor = [UIColor lightGrayColor]; // 设置背景色以便查看
+    // _rearNavView.backgroundColor = [UIColor lightGrayColor]; // debug: make it visible
     _safeAreaPadding.backgroundColor = ThemeManager.menuBackgroundColor;
     
     // NSLog(@"_c.rearViewRevealWidth: %f", _c.rearViewRevealWidth);
     // _rearNavView.frame = CGRectMake(0, 0, _c.rearViewRevealWidth, 100);
-    // 添加到主视图
     
-    // 设置约束 - 这里只是一个示例，你可以根据需要调整
     
     if(!PublicUtils.isTVOS) {
         [self insertSubview:_rearNavView belowSubview:_frontView];
@@ -926,9 +924,7 @@ const int FrontViewPositionNone = 0xff;
     if(_frontViewPosition != FrontViewPositionLeft){
         [self updateTheme];
         [self setupMoreButtonMenu];
-        [self layoutSettingsView]; //注意， 该方法在菜单展开前又运行了一次， 会执行按清单隐藏stack的任务,此时直接使用.hidden = false 的方式，将stack从hiddenstacks清单中移除，导致stack保持隐藏无法恢复;
-        //而此willMoveToPosition内部方法，发生在 delegate的willMoveToPosition之后（由mainFrameVC执行的委托）
-        //因此应在mainFrameVC中的willMoveToPosition委托方法中先行setHidden:false，更新hiddenStack清单, 再在此内部方法中运行layoutSettingsView，确保因串流中展开而隐藏的stack可以正确恢复
+        [self layoutSettingsView]; // Runs after the delegate's willMoveToPosition (MainFrameViewController), so the settings layout reflects any changes the delegate made.
     }
     else{
         // _rearViewRevealWidth = _rearViewRevealWidth + 20;
@@ -938,7 +934,7 @@ const int FrontViewPositionNone = 0xff;
 
 
 - (void)setupMenuSeparator{
-    // 分隔线
+    // Separator line between the menu and the content
     _separatorLine = [[UIView alloc] init];
     _separatorLine.accessibilityIdentifier = @"menuSeparator";
     _separatorLine.backgroundColor = ThemeManager.separatorColor;
@@ -968,7 +964,7 @@ const int FrontViewPositionNone = 0xff;
     CGFloat trailingInset = (PublicUtils.isIPhone && PublicUtils.iOS27_1Available) ? 16.0 : 0.0;
     CGFloat dockedNavBarWidth = self.rearViewRevealWidth - trailingInset;
 
-    // 创建导航栏
+    // Navigation bar
     if (_dockedNavBar == nil || dockedNavBarWidth != _dockedNavBar.bounds.size.width) _dockedNavBar = [[UINavigationBar alloc] init];
 
     //_dockedNavBar = [[UINavigationBar alloc] init];
@@ -984,9 +980,9 @@ const int FrontViewPositionNone = 0xff;
 #else
     if (@available(iOS 13.0, *)) {
         UINavigationBarAppearance *navBarAppearanceStandard = [[UINavigationBarAppearance alloc] init];
-        [navBarAppearanceStandard configureWithOpaqueBackground]; // 不透明
-        navBarAppearanceStandard.backgroundColor =ThemeManager.menuBackgroundColor;; // 设置你需要的背景色
-        navBarAppearanceStandard.shadowColor = nil; // 去掉底部分割线（可选）
+        [navBarAppearanceStandard configureWithOpaqueBackground];
+        navBarAppearanceStandard.backgroundColor =ThemeManager.menuBackgroundColor;
+        navBarAppearanceStandard.shadowColor = nil; // no bottom hairline
         navBarAppearanceStandard.titleTextAttributes = @{
             NSForegroundColorAttributeName: ThemeManager.textColor
         };
@@ -1003,7 +999,7 @@ const int FrontViewPositionNone = 0xff;
 #endif
 
     
-    // 创建导航项
+    // Navigation item
     if (@available(iOS 13.0, *)) _navItem = [[UINavigationItem alloc] initWithTitle:[LocalizationHelper localizedStringForKey:@"Settings"]];
     else _navItem = [[UINavigationItem alloc] initWithTitle:@""];
     
@@ -1020,7 +1016,7 @@ const int FrontViewPositionNone = 0xff;
     [_dockedNavBar removeFromSuperview]; // removed before activate contraints
     [_contentView.rearNavView addSubview:_dockedNavBar];
 
-    // 设置导航栏约束
+    // Navigation bar constraints
     [NSLayoutConstraint activateConstraints:@[
         [_dockedNavBar.topAnchor constraintEqualToAnchor:_contentView.rearNavView.topAnchor constant:GenericUtils.dockedNavBarTopAnchorOffset],
         [_dockedNavBar.bottomAnchor constraintEqualToAnchor:_contentView.rearNavView.bottomAnchor],
@@ -1265,16 +1261,14 @@ const int FrontViewPositionNone = 0xff;
 }
 
 - (void)disconnectRemoteSession{
-    //先不要运行foldRearView, 以确保在断开时可以捕获 hiddenStacks （在串流中展开时已被设置了setHidden）,执行临时hidden = false,并重新计算heightContraint, 因此可确保substacks发生转移前恢复原有高度。以下切换all/favorite的方法内置了layoutSettingsView方法，该方法会在新的superView根据额外维护的清单隐藏stack，从而避免stack以hidden状态发生superView转移。
+    // Leave remove-favorites mode and re-apply the current menu mode before closing the menu.
     if([self getSettingsMenuMode] == SettingsMenuModeRemoveSettingItem) [self doneRemoveSettingItemSelected];
     if([self getSettingsMenuMode] == SettingsMenuModeAll) [self allSettingSelected];
     if([self getSettingsMenuMode] == SettingsMenuModeFavorite) [self favoriteSettingSelected];
     
-    // foldRearView此时, 收起时先通过mainFrame委托方法触发setHidden:false(hidden=false, 并更新清单) 再由内部willMoveToPosition运行layoutSettingsView，根据清单执行隐藏, 确保经过setHidden:false的stack可以恢复显示。
     [self foldRearView];
     [[NSNotificationCenter defaultCenter] postNotificationName:@"SessionDisconnectedBySettingsMenuNotification" object:self];
 
-    // 以上两段没有执行顺序要求，因为第一段放后面的话， 也能保证stack不会在hidden状态下被转移到新的superView
 }
 
 // iPhone in portrait: the settings menu is too narrow to share the screen, so

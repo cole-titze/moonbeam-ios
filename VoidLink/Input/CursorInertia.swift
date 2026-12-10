@@ -1,6 +1,6 @@
 //
 //  CursorInertia.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Trackpad-style cursor inertia for touchpad (relative touch) mode.
 //  The finger velocity at lift-off keeps the cursor coasting, slowing down

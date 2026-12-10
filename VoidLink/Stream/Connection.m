@@ -579,19 +579,19 @@ void ArDecodeAndPlaySample(char* sampleData, int sampleLength)
         float* fbuf = (float*)audioBuffer;
         
         if(useSystemAudioEngine){
-            // 创建 AVAudioPCMBuffer
+            // One buffer per decoded packet
             AVAudioFrameCount frameCount = decodeLen;
             AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:audioFormat frameCapacity:frameCount];
             buffer.frameLength = frameCount;
             
-            // 拷贝数据到 buffer
+            // Split interleaved samples into per-channel buffers, applying volume (muted under backpressure)
             for (int ch = 0; ch < audioConfig.channelCount; ch++) {
                 float *dst = buffer.floatChannelData[ch];
                 for (int i = 0; i < decodeLen; i++) {
-                    dst[i] = fbuf[i * audioConfig.channelCount + ch] * (audioPlaybackBackpressure ? 0 : volume); // 非交错数据
+                    dst[i] = fbuf[i * audioConfig.channelCount + ch] * (audioPlaybackBackpressure ? 0 : volume);
                 }
             }
-            // 播放
+            // Play
             if(!audioSessionInterrupted) {
                 // Network backpressure does not cover buffers already submitted to
                 // AVAudioPlayerNode. Bound them during stalls and route changes.

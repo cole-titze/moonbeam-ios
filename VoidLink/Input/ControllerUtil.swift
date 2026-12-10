@@ -1,6 +1,6 @@
 //
 //  ControllerUtil.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2025/11/19.
 //  Copyright © 2025 True砖家 on Bilibili. All rights reserved.
@@ -315,7 +315,7 @@ import UIKit
     ) {
         guard let gamepad = controller.extendedGamepad else { return }
         
-        // 内部生成 map
+        // Element map for the handler
         var tempMap: [NSNumber: GCControllerElement] = [:]
         let swiftMap = buildMapping(for: controller, swapABXY: swapABXY)
         for (button, input) in swiftMap {
@@ -323,7 +323,7 @@ import UIKit
         }
         let elementDict = tempMap as NSDictionary
         
-        // 单一 gamepad.valueChangedHandler
+        // One valueChangedHandler for the whole gamepad
                 
         gamepad.valueChangedHandler = { gamepad, element in
             handler(elementDict, gamepad, element)
@@ -338,7 +338,7 @@ import UIKit
         }
     }
     
-    // MARK: - 构建按钮映射
+    // MARK: - Button mapping
     static func buildMapping(for controller: GCController, swapABXY:Bool)
     -> [ControllerElement : GCControllerElement]
     {
@@ -695,7 +695,7 @@ import UIKit
     // MARK: - adaptive triggers
 
     // Adaptive trigger fixes
-    // Pull request originally submitted by sirius128@github to VoidLink on 2026/9/14
+    // Originally contributed by sirius128@github (2026/9/14)
     // Copyright © 2026 sirius128@github
     // Licensed under GPL-3.0
 

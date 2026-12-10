@@ -1,6 +1,6 @@
 //
 //  UIStackExtension.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by Weimin on 2026/4/17.
 //  Copyright © 2026 Moonlight Game Streaming Project. All rights reserved.

@@ -1,6 +1,6 @@
 //
 //  AbstractGamepadView.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026/3/25.
 //  Copyright © 2026 True砖家 @ Bilibili. All rights reserved.
@@ -457,10 +457,10 @@ struct AbstractGamepadView: View {
         if thumbWidgets.contains(widget) {
             switch current {
             case .outerOnly:
-                // 只有“先按键，再选 pad/thumb”才允许两块都亮
+                // Only "button first, then pad/thumb" lights up both
                 return .both
             case .none, .thumbOnly, .both:
-                // 先选过 pad/thumb，或者已经是 both，再选 pad/thumb，都不升级为 both
+                // Picking pad/thumb again after pad/thumb (or both) doesn't upgrade to both
                 return .thumbOnly
             }
         }
@@ -819,14 +819,14 @@ struct AbstractGamepadView: View {
             
             let cornerRadius = h * layout.bodyCornerRadiusRatio
             
-            // 尺寸
+            // Sizes
             let leftStickSize = w * layout.leftStickSizeRatio
             let rightStickSize = w * layout.rightStickSizeRatio
             let dpadSize = w * layout.dpadSizeRatio
             let abxySize = w * layout.abxySizeRatio
             let smallTopButtonDiameter = w * layout.smallTopButtonDiameterRatio
             
-            // 位置约束
+            // Positions
             let sharedLowerControlCenterY = h * layout.lowerControlCenterYRatio
             let clampedCenterCompression = max(-0.25, min(0.25, centerCompressionRatio))
             let lowerControlHalfSpacing = w * max(0.02, layout.lowerControlHalfSpacingRatio - clampedCenterCompression)
@@ -852,7 +852,7 @@ struct AbstractGamepadView: View {
             let homeCenterX = w * (layout.homeCenterXRatio - clampedCenterCompression) + rightClusterOffsetX
             let homeCenterY = h * layout.homeCenterYRatio
             
-            // ABXY：与 Home 垂直对齐；与左摇杆同一水平轴
+            // ABXY: lined up vertically with Home, horizontally with the left stick
             let abxyCenterX = homeCenterX
             let abxyCenterY = leftStickCenterY
             
@@ -923,7 +923,7 @@ struct AbstractGamepadView: View {
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     )
                     
-                    // 保持你原来的 trigger 布局，不改位置
+                    // Trigger stubs
                     HStack(spacing: triggerStubSpacing) {
                         TopTriggerStub(
                             width: triggerStubWidth,
@@ -952,7 +952,7 @@ struct AbstractGamepadView: View {
                     .offset(x: h * layout.topTriggerStubCenterXRatio)
                     .zIndex(0)
                     
-                    // 肩键：如果触点落在对应 trigger frame，就优先切换 trigger
+                    // Shoulder buttons: a tap within the matching trigger's horizontal span selects the trigger instead
                     ShoulderButtonBarButton(
                         isHighlighted: effectiveActiveButtons.contains(.leftShoulder),
                         width: shoulderBarWidth,
@@ -1420,7 +1420,7 @@ struct GamepadWidgetPickerOverlay: View {
     }
 }
 
-// MARK: - 顶部小突起
+// MARK: - Top trigger stubs
 
 @available(iOS 13.0, *)
 struct TopTriggerStub: View {
@@ -1555,7 +1555,7 @@ struct TopTriggerStub: View {
             .opacity(inactiveOpacity)
     }
 }
-// MARK: - 顶部 +/- 小按钮
+// MARK: - Small top +/- buttons
 
 @available(iOS 13.0, *)
 struct SmallRoundIconButton: View {
@@ -1799,7 +1799,7 @@ struct DS4TouchpadShape: Shape {
     }
 }
 
-// MARK: - 摇杆
+// MARK: - Sticks
 @available(iOS 13.0, *)
 private enum GamepadPadHighlightStyle {
     static let fillTop = Color(red: 0.82, green: 0.84, blue: 1.00).opacity(0.92)
@@ -1974,7 +1974,7 @@ struct StickView: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
     }
-}// MARK: - 十字键
+}// MARK: - D-pad
 
 @available(iOS 13.0, *)
 struct DPadXboxStyleView: View {
@@ -2384,7 +2384,7 @@ struct HomeButtonView: View {
     }
 }
 
-// MARK: - 肩键
+// MARK: - Shoulder buttons
 @available(iOS 13.0, *)
 struct ShoulderButtonBarButton: View {
     var isHighlighted: Bool

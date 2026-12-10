@@ -1,6 +1,6 @@
 //
 //  InputAccessoryBar.swift
-//  VoidLink
+//  Moonbeam
 //
 //  Created by True砖家 on 2026/4/24
 //  Copyright © 2026 True砖家@Bilibili. All rights reserved.
