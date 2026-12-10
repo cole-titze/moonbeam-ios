@@ -11,8 +11,9 @@ import UIKit
 
 @objc class FloatingKeyboardButton: UIView {
 
-    private static let buttonSize: CGFloat = 48
-    private static let positionDefaultsKey = "floatingKeyboardButtonNormalizedCenter"
+    private static let buttonSize: CGFloat = 36
+    private static let edgeMargin: CGFloat = 10
+    private static let positionDefaultsKey = "floatingKeyboardButtonNormalizedCenterV2"
     private static let defaultNormalizedCenter = CGPoint(x: 1.0, y: 1.0) // bottom-right corner (clamped to the safe area)
 
     @objc var onTap: (() -> Void)?
@@ -26,18 +27,18 @@ import UIKit
         let size = FloatingKeyboardButton.buttonSize
         super.init(frame: CGRect(x: 0, y: 0, width: size, height: size))
 
-        backgroundColor = UIColor(white: 0.1, alpha: 0.45)
-        layer.cornerRadius = 14
+        backgroundColor = UIColor(white: 0.1, alpha: 0.35)
+        layer.cornerRadius = 10
         layer.borderWidth = 1
-        layer.borderColor = UIColor(white: 0.9, alpha: 0.25).cgColor
+        layer.borderColor = UIColor(white: 0.9, alpha: 0.18).cgColor
         isExclusiveTouch = true
         layer.zPosition = 1000 // drawn above on-screen widgets
 
         if #available(iOS 13.0, tvOS 13.0, *) {
             iconView.image = UIImage(systemName: "keyboard",
-                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .regular))
+                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .regular))
         }
-        iconView.tintColor = UIColor(white: 1.0, alpha: 0.85)
+        iconView.tintColor = UIColor(white: 1.0, alpha: 0.7)
         iconView.contentMode = .center
         iconView.frame = bounds
         iconView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -65,7 +66,7 @@ import UIKit
     private func flashHighlight() {
         backgroundColor = UIColor(white: 0.9, alpha: 0.45)
         UIView.animate(withDuration: 0.2) {
-            self.backgroundColor = UIColor(white: 0.1, alpha: 0.45)
+            self.backgroundColor = UIColor(white: 0.1, alpha: 0.35)
         }
     }
 
@@ -100,7 +101,12 @@ import UIKit
 
     private func clampedCenter(_ point: CGPoint) -> CGPoint {
         guard let superview = superview else { return point }
-        let area = superview.bounds.inset(by: superview.safeAreaInsets)
+        // Keep clear of notches on the sides, but sit low at the bottom like other remote apps:
+        // the bottom safe area (home indicator) is ignored apart from a small margin.
+        let insets = superview.safeAreaInsets
+        let margin = FloatingKeyboardButton.edgeMargin
+        let area = superview.bounds.inset(by: UIEdgeInsets(top: insets.top + margin, left: insets.left + margin,
+                                                           bottom: margin, right: insets.right + margin))
         let half = FloatingKeyboardButton.buttonSize / 2
         return CGPoint(x: min(max(point.x, area.minX + half), area.maxX - half),
                        y: min(max(point.y, area.minY + half), area.maxY - half))
