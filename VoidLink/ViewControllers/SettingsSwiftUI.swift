@@ -7435,6 +7435,11 @@ private enum SettingsItemDecorationMetrics {
 @available(iOS 14.0, tvOS 14.0, *)
 private struct SettingsRootView: View {
     @ObservedObject var store: SettingsSession
+    @State private var searchText = ""
+
+    private var isSearching: Bool {
+        !PublicUtils.isTVOS && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     @ViewBuilder
     private func catalogSection(_ descriptor: SettingsSectionDescriptor, controlContainerWidth: CGFloat) -> some View {
@@ -7470,6 +7475,16 @@ private struct SettingsRootView: View {
                 let controlContainerWidth = layout.itemContainerWidth(for: contentWidth)
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
+                        if !PublicUtils.isTVOS {
+                            SettingsSearchField(text: $searchText)
+                        }
+                        if isSearching {
+                            SettingsSearchResultsView(
+                                query: searchText,
+                                store: store,
+                                controlContainerWidth: controlContainerWidth
+                            )
+                        } else {
                         // Mode (iOS) sits above Favorites.
                         ForEach(store.settingsCatalogSections(leading: true)) { descriptor in
                             catalogSection(descriptor, controlContainerWidth: controlContainerWidth)
@@ -7496,6 +7511,7 @@ private struct SettingsRootView: View {
                         ForEach(store.settingsCatalogSections(leading: false)) { descriptor in
                             catalogSection(descriptor, controlContainerWidth: controlContainerWidth)
                         }
+                        }
                     }
                     // A vertical SwiftUI ScrollView still adopts an oversized
                     // child's intrinsic width. Pin the catalog to the viewport so
@@ -7520,6 +7536,7 @@ private struct SettingsRootView: View {
                     )
                 }
                 .ignoresSafeArea(.container, edges: .horizontal)
+                .settingsSearchDismissesKeyboardOnScroll()
                 .onReceive(store.navigationState.highlightedIDDidChange) { id in
                     let scrollRequest = store.consumeHighlightScrollRequest()
                     guard let id, scrollRequest.shouldScroll else { return }
@@ -7539,6 +7556,164 @@ private struct SettingsRootView: View {
                 .environment(\.colorScheme, ThemeManager.userInterfaceStyle() == .light ? .light : .dark)
             }
         }
+    }
+}
+
+// MARK: - Search (iOS)
+
+/// Settings that match a search, grouped under their section.
+@available(iOS 14.0, tvOS 14.0, *)
+private struct SettingsSearchGroup: Identifiable {
+    let section: SettingsSectionDescriptor
+    let items: [SettingsItemDescriptor]
+    /// Matched only through help text, shown after the direct matches.
+    let isRelated: Bool
+    var id: String { "\(section.id.rawValue)-\(isRelated)" }
+}
+
+@available(iOS 14.0, tvOS 14.0, *)
+extension SettingsSession {
+    /// Visible settings containing every word of the query (case and accent
+    /// insensitive). Matches on the title, section or picker options come
+    /// first; matches only in the help text follow as related settings.
+    fileprivate func searchGroups(for query: String) -> [SettingsSearchGroup] {
+        let terms = settingsSearchFolded(query).split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !terms.isEmpty else { return [] }
+        var direct: [SettingsSearchGroup] = []
+        var related: [SettingsSearchGroup] = []
+        for section in settingsCatalog {
+            let sectionTitle = section.titleKey.localized
+            var directItems: [SettingsItemDescriptor] = []
+            var relatedItems: [SettingsItemDescriptor] = []
+            for item in section.items where isVisible(item) {
+                let text = searchableText(for: item, sectionTitle: sectionTitle)
+                if terms.allSatisfy({ text.main.contains($0) }) {
+                    directItems.append(item)
+                } else if terms.allSatisfy({ text.main.contains($0) || text.help.contains($0) }) {
+                    relatedItems.append(item)
+                }
+            }
+            if !directItems.isEmpty { direct.append(.init(section: section, items: directItems, isRelated: false)) }
+            if !relatedItems.isEmpty { related.append(.init(section: section, items: relatedItems, isRelated: true)) }
+        }
+        return direct + related
+    }
+
+    private func searchableText(for item: SettingsItemDescriptor, sectionTitle: String) -> (main: String, help: String) {
+        var parts = [item.id.titleKey.localized, sectionTitle]
+        if case let .picker(_, _, options, _) = item.control {
+            parts.append(contentsOf: options(self).map(\.title))
+        }
+        let help = settingsLegacyHelpByStackIdentifier[item.id.rawValue]?.messageKey.localized ?? ""
+        return (settingsSearchFolded(parts.joined(separator: " ")), settingsSearchFolded(help))
+    }
+}
+
+private func settingsSearchFolded(_ text: String) -> String {
+    text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+}
+
+private extension View {
+    @ViewBuilder
+    func settingsSearchSubmitLabel() -> some View {
+        if #available(iOS 15.0, tvOS 15.0, *) {
+            submitLabel(.search)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func settingsSearchDismissesKeyboardOnScroll() -> some View {
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            scrollDismissesKeyboard(.immediately)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+@available(iOS 14.0, tvOS 14.0, *)
+private struct SettingsSearchField: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(.secondary)
+            TextField("Search Settings", text: $text)
+                .disableAutocorrection(true)
+                .autocapitalization(.none)
+                .accessibilityIdentifier("settingsSearchField")
+                .settingsSearchSubmitLabel()
+            if !text.isEmpty {
+                Button(action: { text = "" }) {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityLabel("Clear Search")
+            }
+        }
+        .font(.system(size: 16))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.08)))
+        .padding(.horizontal, SettingsSectionLayout().itemHorizontalPadding)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
+    }
+}
+
+@available(iOS 14.0, tvOS 14.0, *)
+private struct SettingsSearchResultsView: View {
+    let query: String
+    @ObservedObject var store: SettingsSession
+    let controlContainerWidth: CGFloat
+    private let layout = SettingsSectionLayout()
+
+    var body: some View {
+        let groups = store.searchGroups(for: query)
+        VStack(alignment: .leading, spacing: 0) {
+            if groups.isEmpty {
+                Text("No Results")
+                    .font(.system(size: 16))
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 24)
+            }
+            ForEach(groups) { group in
+                if group.isRelated && group.id == groups.first(where: \.isRelated)?.id {
+                    Text("Related")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, layout.itemHorizontalPadding)
+                        .padding(.top, groups.first?.isRelated == true ? 0 : 4)
+                        .padding(.bottom, 10)
+                }
+                Text(group.section.titleKey.localized)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, layout.itemHorizontalPadding)
+                    .padding(.bottom, 8)
+                VStack(spacing: layout.rowSpacing) {
+                    ForEach(group.items) { item in
+                        SettingsCatalogItemView(
+                            item: item,
+                            store: store,
+                            controlContainerWidth: controlContainerWidth,
+                            participatesInControllerNavigation: false
+                        )
+                    }
+                }
+                .padding(.horizontal, layout.itemHorizontalPadding)
+                .padding(.bottom, 24)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
