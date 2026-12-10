@@ -7616,6 +7616,20 @@ private func settingsSearchFolded(_ text: String) -> String {
 }
 
 private extension View {
+    /// Liquid Glass capsule on iOS 26+, matching the glass buttons above it.
+    @ViewBuilder
+    func settingsSearchFieldBackground() -> some View {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.08)))
+        }
+        #else
+        background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.08)))
+        #endif
+    }
+
     @ViewBuilder
     func settingsSearchSubmitLabel() -> some View {
         if #available(iOS 15.0, tvOS 15.0, *) {
@@ -7662,9 +7676,9 @@ private struct SettingsSearchField: View {
             }
         }
         .font(.system(size: 16))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.08)))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .settingsSearchFieldBackground()
         .padding(.horizontal, SettingsSectionLayout().itemHorizontalPadding)
         .padding(.top, 4)
         .padding(.bottom, 12)
