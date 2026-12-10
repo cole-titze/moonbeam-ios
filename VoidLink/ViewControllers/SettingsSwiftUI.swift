@@ -1209,7 +1209,8 @@ private let defaultFavoriteSettingIdentifiers = [
     // Others
     "statsOverlayStack",
     "backgroundSessionTimerStack",
-    "quitAppOnDisconnectStack"
+    "quitAppOnDisconnectStack",
+    "unlockDisplayOrientationStack"
 ]
 
 private func migratedFavoriteSettingIdentifiers(_ identifiers: [String]) -> [String] {
@@ -1278,19 +1279,23 @@ private func quitAppOnDisconnectEnabled() -> Bool {
     UserDefaults.standard.object(forKey: quitAppOnDisconnectKey) == nil || UserDefaults.standard.bool(forKey: quitAppOnDisconnectKey)
 }
 
-private let settingsFavoritesQuitOnDisconnectAddedKey = "FavoriteSettingsQuitAppOnDisconnectAdded"
-
-/// Adds Quit App on Disconnect to a favorites list saved before it was a
-/// default, once; removing it later sticks.
-private func favoriteIdentifiersAddingQuitOnDisconnectOnce(_ identifiers: [String]) -> [String] {
+/// Adds a setting that became a default favorite to a list saved before
+/// that, once (flagKey records it); removing it later sticks.
+private func favoriteIdentifiersAddingOnce(_ identifiers: [String], _ id: SettingsItemID, flagKey: String) -> [String] {
     let defaults = UserDefaults.standard
-    guard !defaults.bool(forKey: settingsFavoritesQuitOnDisconnectAddedKey) else { return identifiers }
-    defaults.set(true, forKey: settingsFavoritesQuitOnDisconnectAddedKey)
-    let id = SettingsItemID.quitAppOnDisconnect.rawValue
-    guard !identifiers.contains(id) else { return identifiers }
-    let updated = identifiers + [id]
+    guard !defaults.bool(forKey: flagKey) else { return identifiers }
+    defaults.set(true, forKey: flagKey)
+    guard !identifiers.contains(id.rawValue) else { return identifiers }
+    let updated = identifiers + [id.rawValue]
     defaults.set(updated, forKey: settingsFavoriteIdentifiersKey)
     return updated
+}
+
+/// Defaults added to Favorites after people had saved their lists.
+private func favoriteIdentifiersAddingNewDefaults(_ identifiers: [String]) -> [String] {
+    var ids = favoriteIdentifiersAddingOnce(identifiers, .quitAppOnDisconnect, flagKey: "FavoriteSettingsQuitAppOnDisconnectAdded")
+    ids = favoriteIdentifiersAddingOnce(ids, .unlockDisplayOrientation, flagKey: "FavoriteSettingsDisplayRotationAdded")
+    return ids
 }
 
 // MARK: - Settings enum values
@@ -2285,7 +2290,7 @@ final class SettingsSession: NSObject, ObservableObject {
         let savedFavoriteIdentifiers = (UserDefaults.standard.array(forKey: settingsFavoriteIdentifiersKey) as? [String])
             ?? defaultFavoriteSettingIdentifiers
         favoriteSettingIdentifiers = migratedFavoriteSettingIdentifiers(
-            favoriteIdentifiersAddingQuitOnDisconnectOnce(favoriteIdentifiersApplyingDefaultsOnce(savedFavoriteIdentifiers))
+            favoriteIdentifiersAddingNewDefaults(favoriteIdentifiersApplyingDefaultsOnce(savedFavoriteIdentifiers))
         )
         draggedFavoriteID = nil
         loadedRenderingBackend = snapshot.renderingBackend.intValue

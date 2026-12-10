@@ -72,6 +72,7 @@ static NSString* DB_NAME = @"Limelight_iOS.sqlite";
     // Override point for command tool customization after application launch (works only when user default is nil)
     [CommandManager presetDefaultCommands];
     [GenericUtils installSegmentedControlPreviousSelectionTracking];
+    [[[DataManager alloc] init] applyDisplayRotationDefaultOnce];
     [IAPManager shared];
     [IAPManager refreshPurchaseCache];
     
