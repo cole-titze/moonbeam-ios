@@ -901,12 +901,22 @@ final class VNCClient {
         _ = try readU8()
         let rectCount = Int(try readU16())
         var changed = false
+        var requestedNext = false
         for _ in 0..<rectCount {
             let x = Int(try readU16())
             let y = Int(try readU16())
             let w = Int(try readU16())
             let h = Int(try readU16())
             let encoding = Int32(bitPattern: try readU32())
+            // Ask for the next update at the first pixel rect, so the server's wait
+            // and encoding overlap with our decoding and drawing. Still only one
+            // request is outstanding. Not earlier (at the header): some servers
+            // answer the first full request with a pseudo-rect-only update and turn
+            // the next incremental request into a full one.
+            if !requestedNext, encoding == 0 || encoding == 1 || encoding == 16 {
+                requestedNext = true
+                requestNextUpdate()
+            }
             switch encoding {
             case 0:
                 try readRaw(x: x, y: y, w: w, h: h)
@@ -937,6 +947,10 @@ final class VNCClient {
                 self.delegate?.vncClient(self, didUpdateFramebuffer: image)
             }
         }
+        if !requestedNext { requestNextUpdate() }
+    }
+
+    private func requestNextUpdate() {
         socketLock.lock()
         let paused = updatesPaused
         socketLock.unlock()
