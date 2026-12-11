@@ -30,6 +30,8 @@ NOT_BUILT = {
     "LiFreePairingContext",
     "LiNextPairingStep",
     "LiFreeHttpRequestData",
+    "LiGeneratePairingPin",
+    "LiFreePairingPin",
 }
 
 
