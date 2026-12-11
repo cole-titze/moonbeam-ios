@@ -16,5 +16,9 @@
 
 - (BOOL)isShown;
 
+// The window to show in. With several windows (one per stream on iPad) the key
+// window may be another one; defaults to the key window.
+@property (weak, nonatomic) UIWindow *hostWindow;
+
 @property (weak, nonatomic) IBOutlet UIActivityIndicatorView *loadingSpinner;
 @end
