@@ -693,6 +693,7 @@
 		A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopCredentialStore.swift; sourceTree = "<group>"; };
 		A7D0C0DE0000000000000016 /* RemoteDesktopSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopSettings.swift; sourceTree = "<group>"; };
 		A7D5000000000000000000A2 /* libmoonlight-slots.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = "libmoonlight-slots.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7D5000000000000000000A4 /* LibrarySlots.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LibrarySlots.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -1130,6 +1131,7 @@
 			children = (
 				FB89461619F646E200339C8A /* Connection.h */,
 				FB89461719F646E200339C8A /* Connection.m */,
+				A7D5000000000000000000A4 /* LibrarySlots.h */,
 				C0DE5A1E2F80000100000041 /* StreamProfiles.swift */,
 				FB89461819F646E200339C8A /* StreamConfiguration.h */,
 				FB89461919F646E200339C8A /* StreamConfiguration.m */,
