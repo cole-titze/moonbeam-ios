@@ -594,14 +594,8 @@ static NSMutableSet* hostList;
         [self connectToRemoteDesktopHost:host];
         return;
     }
-#if !TARGET_OS_TV
-    // A Mac may be on its lock screen, which Sunshine can't get past: go
-    // through Unlock Mac, which streams from there.
-    if (host.hostOS == HostOSMac && host.state == StateOnline && host.pairState == PairStatePaired) {
-        [self unlockMacForHost:host];
-        return;
-    }
-#endif
+    // Sunshine streams the Mac lock screen now, so Launch streams directly;
+    // Unlock Mac (VNC) is in the host's long-press menu.
     [self launchSunshineStreamForHost:host];
 }
 
