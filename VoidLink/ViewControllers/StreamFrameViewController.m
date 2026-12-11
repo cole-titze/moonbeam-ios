@@ -1116,7 +1116,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
         self.metalViewController = [[MetalViewController alloc] initWithFrame:self.view.bounds
                                                                     framerate:[self->_settings.framerate floatValue]
                                                                      settings:self->_settings
-                                                               metricsHandler:self.imguiView.metricsHandler];
+                                                               metricsHandler:self.imguiView.metricsHandler
+                                                                  librarySlot:self.streamConfig.librarySlot];
         self.metalViewController.view.userInteractionEnabled = NO;
         [self addChildViewController:self.metalViewController];
         // Insert Metal view at the bottom of the view hierarchy

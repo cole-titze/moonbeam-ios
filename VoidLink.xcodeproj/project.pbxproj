@@ -113,7 +113,6 @@
 		9890CF6B203B7EE1006C4B06 /* libxml2.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 9890CF6A203B7EE1006C4B06 /* libxml2.tbd */; };
 		9896219723D15C7000211983 /* X1Kit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9896219623D15C7000211983 /* X1Kit.swift */; };
 		9897B6A1221260EF00966419 /* VoidController.m in Sources */ = {isa = PBXBuildFile; fileRef = 9897B6A0221260EF00966419 /* VoidController.m */; };
-		98CFB82F1CAD481B0048EF74 /* libmoonlight-common.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 98AB2E841CAD46840089BB98 /* libmoonlight-common.a */; };
 		98D5856D1C0EA79600F6CC00 /* TemporaryHost.m in Sources */ = {isa = PBXBuildFile; fileRef = 98D5856C1C0EA79600F6CC00 /* TemporaryHost.m */; };
 		98D585701C0ED0E800F6CC00 /* TemporarySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98D5856F1C0ED0E800F6CC00 /* TemporarySettings.swift */; };
 		A1900E012F9A100100BA853A /* InputAccessoryBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1900E002F9A100100BA853A /* InputAccessoryBar.swift */; };
@@ -346,6 +345,7 @@
 		A7D0C0DE0000000000000017 /* RemoteDesktopSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE0000000000000016 /* RemoteDesktopSettings.swift */; };
 		A7D0C0DE000000000000000C /* RDPClient.m in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE000000000000000B /* RDPClient.m */; };
 		A7D0C0DE000000000000000E /* RemoteDesktopInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0C0DE000000000000000D /* RemoteDesktopInput.swift */; };
+		A7D5000000000000000000A3 /* libmoonlight-slots.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A7D5000000000000000000A2 /* libmoonlight-slots.a */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -692,6 +692,7 @@
 		A7D0C0DE000000000000000D /* RemoteDesktopInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopInput.swift; sourceTree = "<group>"; };
 		A7D0C0DE0000000000000008 /* RemoteDesktopCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopCredentialStore.swift; sourceTree = "<group>"; };
 		A7D0C0DE0000000000000016 /* RemoteDesktopSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteDesktopSettings.swift; sourceTree = "<group>"; };
+		A7D5000000000000000000A2 /* libmoonlight-slots.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = "libmoonlight-slots.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -749,11 +750,11 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A7D5000000000000000000A3 /* libmoonlight-slots.a in Frameworks */,
 				A76B00052FFCC00100000005 /* ExternalAccessory.framework in Frameworks */,
 				18A0EE272EFB9B5A00BA853A /* SVGKitSwift in Frameworks */,
 				18A0EE252EFB9B5A00BA853A /* SVGKit in Frameworks */,
 				9890CF6B203B7EE1006C4B06 /* libxml2.tbd in Frameworks */,
-				98CFB82F1CAD481B0048EF74 /* libmoonlight-common.a in Frameworks */,
 				98882A082AF60F7400C5A11C /* libavutil.a in Frameworks */,
 				FB290CF419B2C406004C83CF /* CoreGraphics.framework in Frameworks */,
 				FB290CF819B2C406004C83CF /* CoreData.framework in Frameworks */,
@@ -1352,6 +1353,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = FB290D2019B2C406004C83CF /* Build configuration list for PBXNativeTarget "VoidLink" */;
 			buildPhases = (
+				A7D5000000000000000000A1 /* Make Streaming Library Slots */,
 				FB290CEA19B2C406004C83CF /* Sources */,
 				FB290CEB19B2C406004C83CF /* Frameworks */,
 				FB290CEC19B2C406004C83CF /* Resources */,
@@ -1499,6 +1501,31 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A7D5000000000000000000A1 /* Make Streaming Library Slots */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/libmoonlight-common.a",
+				"$(PROJECT_DIR)/VoidLink/Stream/LibrarySlots.symbols",
+				"$(PROJECT_DIR)/BuildScripts/make-library-slots.sh",
+			);
+			name = "Make Streaming Library Slots";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/libmoonlight-slots.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PROJECT_DIR}/BuildScripts/make-library-slots.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A7000000000000000003 /* Sources */ = {
