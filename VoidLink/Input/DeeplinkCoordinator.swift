@@ -107,6 +107,12 @@ final class DeeplinkCoordinator: NSObject {
         Target(url: url) != nil
     }
 
+    /// moonbeam://play/<host>/<app>: a stream window opens itself with this.
+    @objc(streamURLWithHostID:appID:)
+    static func streamURL(hostID: String, appID: String) -> URL? {
+        Target(hostID: hostID, appID: appID)?.url
+    }
+
     func open(_ url: URL) {
         guard let target = Target(url: url) else { return }
         reset()

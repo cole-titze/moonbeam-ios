@@ -16,6 +16,8 @@
 #import "HttpManager.h"
 #import "Connection.h"
 #import "LibrarySlots.h"
+
+NSString *const MoonbeamStreamWindowActivityType = @"com.half-built.moonbeam.stream-window";
 #import "StreamManager.h"
 #import "Utils.h"
 #import "AppDelegate.h"
@@ -924,17 +926,6 @@ static NSMutableSet* hostList;
     }
     
     UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:host.name message:message preferredStyle:UIAlertControllerStyleActionSheet];
-
-#if !TARGET_OS_TV
-    // A second window can run its own stream (two streams at once, e.g. side by side).
-    if (UIApplication.sharedApplication.supportsMultipleScenes && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
-        [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Open New Window"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-            [UIApplication.sharedApplication requestSceneSessionActivation:nil userActivity:nil options:nil errorHandler:^(NSError *error) {
-                Log(LOG_W, @"New window request failed: %@", error);
-            }];
-        }]];
-    }
-#endif
 
     // VNC/RDP hosts get neither: they have no known MAC and no app list.
     if (host.isSunshineHost && host.state != StateOnline) {
@@ -2039,7 +2030,54 @@ static NSString* const HostModeKey = @"MBHostMode";
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
+    if ([identifier isEqualToString:@"createStreamFrame"] && [self openStreamInNewWindow]) return;
     [super performSegueWithIdentifier:identifier sender:sender];
+}
+
+// iPad: open the stream in a window of its own so this one stays on the host
+// list and can start a second stream. The new window opens itself with the
+// stream's moonbeam://play link and streams in place.
+- (BOOL)openStreamInNewWindow {
+    if (self.isStreamWindow) {
+        if (self.pendingMacUnlockStream) {
+            self.pendingMacUnlockStream = NO;
+            _macUnlockStreaming = YES;
+        }
+        return NO;
+    }
+    if (!UIApplication.sharedApplication.supportsMultipleScenes ||
+        UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPad) return NO;
+    NSURL *url = [DeeplinkCoordinator streamURLWithHostID:_streamConfig.hostUUID appID:_streamConfig.appID];
+    if (url == nil) return NO;
+
+    BOOL macUnlock = _macUnlockStreaming;
+    NSUserActivity *activity = [[NSUserActivity alloc] initWithActivityType:MoonbeamStreamWindowActivityType];
+    activity.userInfo = @{@"url": url.absoluteString, @"macUnlock": @(macUnlock)};
+    // The stream window owns the Unlock Mac session from here on.
+    _macUnlockStreaming = NO;
+    __weak typeof(self) weakSelf = self;
+    // After the caller's own checks of isStreaming (Unlock Mac reads it right
+    // after launching), this window goes back to not streaming.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        weakSelf.revealViewController.isStreaming = false;
+        weakSelf.navigationController.navigationBar.hidden = false;
+    });
+    Log(LOG_I, @"Opening stream in a new window: %@", url);
+    [UIApplication.sharedApplication requestSceneSessionActivation:nil userActivity:activity options:nil errorHandler:^(NSError *error) {
+        Log(LOG_W, @"New stream window failed (%@); streaming here instead", error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            strongSelf.revealViewController.isStreaming = true;
+            strongSelf->_macUnlockStreaming = macUnlock;
+            [strongSelf performStreamSegueHere];
+        });
+    }];
+    return YES;
+}
+
+- (void)performStreamSegueHere {
+    [super performSegueWithIdentifier:@"createStreamFrame" sender:nil];
 }
 #endif
 

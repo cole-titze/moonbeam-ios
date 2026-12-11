@@ -79,6 +79,10 @@
 	<string>Moonbeam uses the local network to find and connect to your PC for streaming.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Moonbeam uses your device's motion sensors to emulate controller motion controls while streaming.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>com.half-built.moonbeam.stream-window</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

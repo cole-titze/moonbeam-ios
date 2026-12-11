@@ -1976,6 +1976,20 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 // errors call returnToMainFrame directly, so they never quit the app.
 - (void)disconnectRemoteSession {
     Log(LOG_I, @"Settings view disconnect the session in stream view");
+#if !TARGET_OS_TV
+    // A window opened for this stream closes when you disconnect (errors leave
+    // it open on its host list so their message stays readable).
+    if (self.mainFrameViewcontroller.isStreamWindow) {
+        UISceneSession *session = (_streamScene ?: self.view.window.windowScene).session;
+        if (session) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [UIApplication.sharedApplication requestSceneSessionDestruction:session options:nil errorHandler:^(NSError *error) {
+                    Log(LOG_W, @"Closing stream window failed: %@", error);
+                }];
+            });
+        }
+    }
+#endif
     // Quit App on Disconnect (Settings, on unless turned off): quitting makes
     // Sunshine run its prep-cmd undo now instead of waiting for a resume.
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
