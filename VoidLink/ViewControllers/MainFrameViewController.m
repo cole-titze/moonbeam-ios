@@ -15,6 +15,7 @@
 #import "CryptoManager.h"
 #import "HttpManager.h"
 #import "Connection.h"
+#import "LibrarySlots.h"
 #import "StreamManager.h"
 #import "Utils.h"
 #import "AppDelegate.h"
@@ -923,6 +924,17 @@ static NSMutableSet* hostList;
     }
     
     UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:host.name message:message preferredStyle:UIAlertControllerStyleActionSheet];
+
+#if !TARGET_OS_TV
+    // A second window can run its own stream (two streams at once, e.g. side by side).
+    if (UIApplication.sharedApplication.supportsMultipleScenes && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Open New Window"] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [UIApplication.sharedApplication requestSceneSessionActivation:nil userActivity:nil options:nil errorHandler:^(NSError *error) {
+                Log(LOG_W, @"New window request failed: %@", error);
+            }];
+        }]];
+    }
+#endif
 
     // VNC/RDP hosts get neither: they have no known MAC and no app list.
     if (host.isSunshineHost && host.state != StateOnline) {
@@ -2013,6 +2025,21 @@ static NSString* const HostModeKey = @"MBHostMode";
 
 - (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
     [self appClicked:self.sortedAppList[indexPath.row] view:nil];
+}
+#endif
+
+#if MB_STREAM_SLOTS > 1
+// Each running stream uses one copy of the streaming library (two in all).
+- (void)performSegueWithIdentifier:(NSString *)identifier sender:(id)sender {
+    if ([identifier isEqualToString:@"createStreamFrame"] && [Connection activeStreamCount] >= MB_STREAM_SLOTS) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Two Streams Running"]
+                                                                       message:[LocalizationHelper localizedStringForKey:@"Moonbeam can run two streams at once. End one of them before starting another."]
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"OK"] style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    [super performSegueWithIdentifier:identifier sender:sender];
 }
 #endif
 

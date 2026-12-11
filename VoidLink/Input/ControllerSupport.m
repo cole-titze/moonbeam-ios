@@ -2214,6 +2214,21 @@ double rc_expo(double x, double expo) {
     [self updateTimerStateForController:self->_oscController];
 }
 
+-(void) takeOverInputDevices
+{
+    VLSharedControllerSupport = self;
+    for (GCController* controller in [GCController controllers]) {
+        if ([ControllerSupport isSupportedGamepad:controller]) {
+            [self registerControllerCallbacks:controller];
+        }
+    }
+    if (@available(iOS 14.0, tvOS 14.0, *)) {
+        for (GCMouse* mouse in [GCMouse mice]) {
+            [self registerMouseCallbacks:mouse];
+        }
+    }
+}
+
 -(void) cleanup
 {
 #if !TARGET_OS_TV
@@ -2221,6 +2236,8 @@ double rc_expo(double x, double expo) {
     [_kishiRumbler invalidate];
 #endif
 
+    // With two streams open, the other stream may own the device handlers now.
+    BOOL ownsInputDevices = VLSharedControllerSupport == self || VLSharedControllerSupport == nil;
     if (VLSharedControllerSupport == self) {
         VLSharedControllerSupport = nil;
     }
@@ -2255,6 +2272,7 @@ double rc_expo(double x, double expo) {
         [_oscController.motionManager stopDeviceMotionUpdates];
     #endif
     
+    if (!ownsInputDevices) return;
     for (GCController* controller in [GCController controllers]) {
         if ([ControllerSupport isSupportedGamepad:controller]) {
             [self unregisterControllerCallbacks:controller];

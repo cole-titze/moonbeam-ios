@@ -25,6 +25,8 @@
 -(id) initWithConfig:(StreamConfiguration*)config renderer:(VideoDecoderRenderer*)myRenderer connectionCallbacks:(id<ConnectionCallbacks>)callbacks;
 -(void) terminate;
 -(void) main;
+// The library copy this connection uses.
+@property (nonatomic, readonly) int slot;
 -(BandwidthTracker *) getBwTracker;
 -(BOOL) getVideoStats:(video_stats_t*)stats;
 -(NSString*) getActiveCodecName;
@@ -35,6 +37,13 @@
 + (void)resetSysAudioPlaybackCooldown;
 + (void)recoverSysAudioPlaybackIfStalled;
 + (void)logSysAudioPlaybackLatency;
+
+// Two streams can run at once, each on its own copy of the streaming library.
+// The stream screen claims a slot before it creates its renderer and connection.
++ (int)claimStreamSlot;            // -1 when every slot is in use
++ (void)retainStreamSlot:(int)slot;
++ (void)releaseStreamSlot:(int)slot;
++ (int)activeStreamCount;
 
 
 

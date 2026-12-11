@@ -30,7 +30,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)dequeueWithTimeout:(CFTimeInterval)timeout
                 completion:(void (^)(Frame *frame))completion;
 
-+ (instancetype)sharedInstance;
++ (instancetype)sharedInstance;   // slot 0
+// One queue per stream slot (see LibrarySlots.h).
++ (instancetype)queueForSlot:(int)slot;
 
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;

@@ -17,6 +17,7 @@
 #import "TemporaryHost.h"
 #import "TemporaryApp.h"
 #import "VideoDecoderRenderer.h"
+#import "LibrarySlots.h"
 #import "FrameQueue.h"
 #import "StreamView.h"
 #import "Plot.h"
@@ -178,10 +179,11 @@ bool appDidEnterBackgroundWithoutPip = false;
     [CATransaction commit];
 }
 
-- (id)initWithView:(UIView* )view callbacks:(id<ConnectionCallbacks>)callbacks streamAspectRatio:(float)aspectRatio
+- (id)initWithView:(UIView* )view callbacks:(id<ConnectionCallbacks>)callbacks streamAspectRatio:(float)aspectRatio librarySlot:(int)librarySlot
 {
     NSLog(@"initializing video decoder %f", CACurrentMediaTime());
     self = [super init];
+    _librarySlot = librarySlot;
     
     appDidEnterBackgroundWithoutPip = false;
     PublicUtils.appDidEnterBackground = false;
@@ -213,7 +215,7 @@ bool appDidEnterBackgroundWithoutPip = false;
     _queueSize = kEnableFrameInterpolation ? 8 : tempSettings.frameQueueSize.intValue;
     _needRequeuing = _queueSize>0;
 
-    _frameQueue = [FrameQueue sharedInstance];
+    _frameQueue = [FrameQueue queueForSlot:_librarySlot];
     [_frameQueue startForOwner:self];
     [_frameQueue setHighWaterMark:MAX(1, _queueSize)];
 
@@ -309,7 +311,7 @@ bool appDidEnterBackgroundWithoutPip = false;
         [self->_frameQueue clear];
         [self invalidateDecompressionSession];
         [self restartDisplayLinkForInterpolationEnabled:YES];
-        LiRequestIdrFrame();
+        MbLiRequestIdrFrame(self->_librarySlot);
 
         Log(LOG_I, @"Frame interpolation started or restarted with limits %ld / %ld pixels",
             (long)maximumDimension, (long)maximumPixelCount);
@@ -344,7 +346,7 @@ bool appDidEnterBackgroundWithoutPip = false;
         [self->_frameQueue clear];
         [self invalidateDecompressionSession];
         [self restartDisplayLinkForInterpolationEnabled:NO];
-        LiRequestIdrFrame();
+        MbLiRequestIdrFrame(self->_librarySlot);
 
         Log(LOG_I, @"Frame interpolation stopped");
     });
@@ -650,11 +652,11 @@ bool appDidEnterBackgroundWithoutPip = false;
         [self updateDisplayLayerLayout];
 
         // Request an IDR frame to initialize the new decoder
-        LiRequestIdrFrame();
+        MbLiRequestIdrFrame(self->_librarySlot);
     }
 }
 
-int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
+int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
 
 #pragma mark DisplayLink - Frame Pacing - Vsync with FrameQueue
 
@@ -785,8 +787,8 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
     VIDEO_FRAME_HANDLE handle;
     PDECODE_UNIT du;
     
-    while (LiPollNextVideoFrame(&handle, &du)) {
-        LiCompleteVideoFrame(handle, DrSubmitDecodeUnit(du));
+    while (MbLiPollNextVideoFrame(_librarySlot, &handle, &du)) {
+        MbLiCompleteVideoFrame(_librarySlot, handle, MbDrSubmitDecodeUnit(_librarySlot, du));
         
         // Skip frame pacing logic if frame pacing is off
         if (_framePacingMode != FramePacingModeOff) {
@@ -799,7 +801,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
             if (displayRefreshRate >= _frameRate * 0.9f) {
                 // Keep one pending frame to smooth out gaps due to
                 // network jitter at the cost of 1 frame of latency
-                if (LiGetPendingVideoFrames() == 1) {
+                if (MbLiGetPendingVideoFrames(_librarySlot) == 1) {
                     break;
                 }
             }
@@ -1549,7 +1551,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
                             }
                         }
                     }
-                    LiRequestIdrFrame(); // Request an IDR to restart the stream
+                    MbLiRequestIdrFrame(self->_librarySlot); // Request an IDR to restart the stream
                     return;
                 }
 
@@ -1666,7 +1668,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
 - (void)setHdrMode:(BOOL)enabled {
     SS_HDR_METADATA hdrMetadata;
 
-    BOOL hasMetadata = enabled && LiGetHdrMetadata(&hdrMetadata);
+    BOOL hasMetadata = enabled && MbLiGetHdrMetadata(_librarySlot, &hdrMetadata);
     BOOL metadataChanged = NO;
 
     if (hasMetadata && hdrMetadata.displayPrimaries[0].x != 0 && hdrMetadata.maxDisplayLuminance != 0) {
@@ -1737,7 +1739,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
 
     // If the metadata changed, request an IDR frame to re-create the CMVideoFormatDescription
     if (metadataChanged) {
-        LiRequestIdrFrame();
+        MbLiRequestIdrFrame(self->_librarySlot);
     }
 }
 
@@ -1834,7 +1836,7 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
                 _decompressionSession = nil;
             }
         }
-        LiRequestIdrFrame();
+        MbLiRequestIdrFrame(self->_librarySlot);
     }
 }
 
