@@ -250,6 +250,9 @@ API_AVAILABLE(ios(13.0), tvos(13.0))
 @implementation SceneDelegate {
     __weak MainFrameViewController *_deeplinkMainFrame;
     NSURL *_pendingDeeplinkURL;
+    // Opened by Launch on iPad to run one stream (MoonbeamStreamWindowActivityType).
+    BOOL _isStreamWindow;
+    BOOL _streamWindowMacUnlock;
 }
 
 static __weak UIView *_sharedStreamVideoRenderView = nil;
@@ -276,6 +279,18 @@ static BOOL VLIsExternalDisplaySession(UISceneSession *session) {
     UIWindowScene *windowScene = (UIWindowScene *)scene;
     if ([session.role isEqualToString:UIWindowSceneSessionRoleApplication]) {
         [self scene:scene openURLContexts:connectionOptions.URLContexts];
+        for (NSUserActivity *activity in connectionOptions.userActivities) {
+            if (![activity.activityType isEqualToString:MoonbeamStreamWindowActivityType]) continue;
+            NSString *link = activity.userInfo[@"url"];
+            NSURL *url = [link isKindOfClass:NSString.class] ? [NSURL URLWithString:link] : nil;
+            if (url && [DeeplinkCoordinator canHandleURL:url]) {
+                _isStreamWindow = YES;
+                _streamWindowMacUnlock = [activity.userInfo[@"macUnlock"] boolValue];
+                _pendingDeeplinkURL = url;
+                scene.title = @"Stream";
+            }
+            break;
+        }
 #if TARGET_OS_TV
         self.window = [[VoidLinkNoFocusWindow alloc] initWithWindowScene:windowScene];
 #else
@@ -376,6 +391,8 @@ static BOOL VLIsExternalDisplaySession(UISceneSession *session) {
     }
     if ([deeplinkFront isKindOfClass:MainFrameViewController.class]) {
         _deeplinkMainFrame = (MainFrameViewController *)deeplinkFront;
+        _deeplinkMainFrame.isStreamWindow = _isStreamWindow;
+        _deeplinkMainFrame.pendingMacUnlockStream = _streamWindowMacUnlock;
         if (_pendingDeeplinkURL) {
             [_deeplinkMainFrame.deeplinkCoordinator open:_pendingDeeplinkURL];
             _pendingDeeplinkURL = nil;
