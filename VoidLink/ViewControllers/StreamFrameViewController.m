@@ -213,6 +213,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 }
 
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
+    _controllerSupport.mouseInputSuspended = YES;
     _streamView.hidden = YES;
     if (self.imguiView) {
         self.imguiView.mtkView.hidden = YES;
@@ -224,6 +225,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 }
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)pictureInPictureController failedToStartPictureInPictureWithError:(NSError *)error {
+    _controllerSupport.mouseInputSuspended = NO;
     Log(LOG_E, @"PiP Failed to Start: %@", error);
     _streamView.hidden = NO;
 }
@@ -232,6 +234,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 }
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
+    _controllerSupport.mouseInputSuspended = NO;
     _streamView.hidden = NO;
     if (self.imguiView) {
         self.imguiView.mtkView.hidden = NO;
