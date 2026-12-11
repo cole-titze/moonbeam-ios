@@ -1391,6 +1391,13 @@ static NSString *HostTypableText(NSString *text) {
 #if TARGET_OS_TV
     return;
 #else
+    // Two streams can be open in two windows; a touch here means this one.
+    for (UIResponder *r = self.nextResponder; r != nil; r = r.nextResponder) {
+        if ([r isKindOfClass:[StreamFrameViewController class]]) {
+            [(StreamFrameViewController *)r focusThisStream];
+            break;
+        }
+    }
     // if (@available(iOS 13.4, *)) {
     // cancel restriction of native touch for iOS13.3 & lower
     if (touchMode == TouchModeNativeOnly) {

@@ -19,7 +19,8 @@
 }
 
 - (UIViewController*) activeViewController {
-    UIViewController *topController = [UIApplication sharedApplication].keyWindow.rootViewController;
+    UIWindow *window = self.hostWindow ?: [UIApplication sharedApplication].keyWindow;
+    UIViewController *topController = window.rootViewController;
     
     while (topController.presentedViewController) {
         topController = topController.presentedViewController;

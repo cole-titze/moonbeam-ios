@@ -15,6 +15,9 @@
 #import "CryptoManager.h"
 #import "HttpManager.h"
 #import "Connection.h"
+#import "LibrarySlots.h"
+
+NSString *const MoonbeamStreamWindowActivityType = @"com.half-built.moonbeam.stream-window";
 #import "StreamManager.h"
 #import "Utils.h"
 #import "AppDelegate.h"
@@ -591,14 +594,8 @@ static NSMutableSet* hostList;
         [self connectToRemoteDesktopHost:host];
         return;
     }
-#if !TARGET_OS_TV
-    // A Mac may be on its lock screen, which Sunshine can't get past: go
-    // through Unlock Mac, which streams from there.
-    if (host.hostOS == HostOSMac && host.state == StateOnline && host.pairState == PairStatePaired) {
-        [self unlockMacForHost:host];
-        return;
-    }
-#endif
+    // Sunshine streams the Mac lock screen now, so Launch streams directly;
+    // Unlock Mac (VNC) is in the host's long-press menu.
     [self launchSunshineStreamForHost:host];
 }
 
@@ -872,7 +869,10 @@ static NSMutableSet* hostList;
 
 
 - (UIViewController*) activeViewController {
-    UIViewController *topController = [UIApplication sharedApplication].keyWindow.rootViewController;
+    // This window's, not the key window's: with a stream in another window
+    // (iPad), alerts for this host list must not appear over that stream.
+    UIWindow *window = self.view.window ?: [UIApplication sharedApplication].keyWindow;
+    UIViewController *topController = window.rootViewController;
     
     while (topController.presentedViewController) {
         topController = topController.presentedViewController;
@@ -2016,6 +2016,102 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 #endif
 
+#if MB_STREAM_SLOTS > 1
+// Each running stream uses one copy of the streaming library (two in all).
+- (void)performSegueWithIdentifier:(NSString *)identifier sender:(id)sender {
+    if ([identifier isEqualToString:@"createStreamFrame"] && [Connection activeStreamCount] >= MB_STREAM_SLOTS) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Two Streams Running"]
+                                                                       message:[LocalizationHelper localizedStringForKey:@"Moonbeam can run two streams at once. End one of them before starting another."]
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"OK"] style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    if ([identifier isEqualToString:@"createStreamFrame"] && [self openStreamInNewWindow]) return;
+    [super performSegueWithIdentifier:identifier sender:sender];
+}
+
+// iPad: open the stream in a window of its own so this one stays on the host
+// list and can start a second stream. The new window finds the same host and
+// app (the host list is shared) and starts the stream as soon as it appears.
+- (BOOL)openStreamInNewWindow {
+    if (self.isStreamWindow) {
+        if (self.pendingMacUnlockStream) {
+            self.pendingMacUnlockStream = NO;
+            _macUnlockStreaming = YES;
+        }
+        return NO;
+    }
+    if (!UIApplication.sharedApplication.supportsMultipleScenes ||
+        UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPad) return NO;
+    NSString *hostUUID = _streamConfig.hostUUID;
+    NSString *appID = _streamConfig.appID;
+    if (hostUUID.length == 0 || appID.length == 0) return NO;
+
+    BOOL macUnlock = _macUnlockStreaming;
+    NSUserActivity *activity = [[NSUserActivity alloc] initWithActivityType:MoonbeamStreamWindowActivityType];
+    activity.userInfo = @{@"hostUUID": hostUUID, @"appID": appID, @"macUnlock": @(macUnlock)};
+    // The stream window owns the Unlock Mac session from here on.
+    _macUnlockStreaming = NO;
+    __weak typeof(self) weakSelf = self;
+    // After the caller's own checks of isStreaming (Unlock Mac reads it right
+    // after launching), this window goes back to not streaming.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        strongSelf.revealViewController.isStreaming = false;
+        strongSelf.navigationController.navigationBar.hidden = false;
+        // Launched from the host list: stay there, rather than opening this
+        // host's app list on the next foreground refresh.
+        if (![strongSelf isInAppView]) strongSelf->_selectedHost = nil;
+    });
+    Log(LOG_I, @"Opening stream in a new window: %@ / %@", hostUUID, appID);
+    [UIApplication.sharedApplication requestSceneSessionActivation:nil userActivity:activity options:nil errorHandler:^(NSError *error) {
+        Log(LOG_W, @"New stream window failed (%@); streaming here instead", error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            strongSelf.revealViewController.isStreaming = true;
+            strongSelf->_macUnlockStreaming = macUnlock;
+            [strongSelf performStreamSegueHere];
+        });
+    }];
+    return YES;
+}
+
+- (void)performStreamSegueHere {
+    [super performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+}
+#endif
+
+// A window opened for one stream starts it right away.
+- (void)startPendingStreamIfNeeded {
+    NSString *hostUUID = self.pendingStreamHostUUID;
+    NSString *appID = self.pendingStreamAppID;
+    if (hostUUID == nil || appID == nil || self.revealViewController.isStreaming) return;
+    self.pendingStreamHostUUID = nil;
+    self.pendingStreamAppID = nil;
+
+    TemporaryApp *app = nil;
+    @synchronized(hostList) {
+        for (TemporaryHost *host in hostList) {
+            if (![host.uuid isEqualToString:hostUUID]) continue;
+            for (TemporaryApp *candidate in host.appList) {
+                if ([candidate.id isEqualToString:appID]) { app = candidate; break; }
+            }
+            break;
+        }
+    }
+    if (app == nil) {
+        Log(LOG_W, @"Stream window: host %@ app %@ not found", hostUUID, appID);
+        self.pendingMacUnlockStream = NO;
+        return;
+    }
+    _selectedHost = app.host;
+    [self prepareToStreamApp:app];
+    [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+}
+
 - (void)prepareForSegue:(UIStoryboardSegue *)segue sender:(id)sender {
     if ([segue.destinationViewController isKindOfClass:[StreamFrameViewController class]]) {
         streamFrameViewController = segue.destinationViewController;
@@ -2026,6 +2122,7 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 
 - (void) showLoadingFrame:(void (^)(void))completion {
+    if (self.view.window) _loadingFrame.hostWindow = self.view.window;
     [_loadingFrame showLoadingFrame:completion];
 }
 
@@ -3053,6 +3150,9 @@ static ThemeEffectsView* themeEffectsView;
     
     // Check for a pending shortcut action when appearing
     [self handlePendingShortcutAction];
+    if (self.pendingStreamHostUUID) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self startPendingStreamIfNeeded]; });
+    }
     
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(handleReturnToForeground)

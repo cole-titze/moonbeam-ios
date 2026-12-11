@@ -35,6 +35,8 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <Limelight.h>
+#import "Connection.h"
+#import "LibrarySlots.h"
 
 #if TARGET_OS_TV
 #import <AVFoundation/AVDisplayCriteria.h>
@@ -84,7 +86,9 @@ static NSString* VLTerminationHintForErrorCode(int errorCode) {
 >
 @end
 
-static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil;
+// One stream screen per library slot (two streams can run at once, each in its
+// own window). sharedInstance returns the focused one.
+static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_SLOTS];
 
 /// Scroll view hosting the stream view. When the stream view is moved or zoomed (magnifier, pinch zoom, portrait
 /// stream position), parts of the screen are no longer covered by it; touches there are still given to the stream
@@ -104,6 +108,9 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 @end
 
 @implementation StreamFrameViewController {
+    BOOL _holdsLibrarySlot;
+    __weak UIScene *_streamScene;
+    BOOL _quitAppWhenWindowCloses;
     ControllerSupport *_controllerSupport;
     TemporarySettings *_settings;
     OSCProfile* _oscProfile;
@@ -158,10 +165,55 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 }
 
 + (StreamFrameViewController *)sharedInstance {
-    return VLSharedStreamFrameViewController;
+    StreamFrameViewController *focused = VLStreamFrameViewControllers[MbFocusedSlot()];
+    if (focused) return focused;
+    for (int i = 0; i < MB_STREAM_SLOTS; i++) {
+        if (VLStreamFrameViewControllers[i]) return VLStreamFrameViewControllers[i];
+    }
+    return nil;
+}
+
+// Input without a slot of its own (keyboard, mouse, controllers, touch handlers)
+// goes to the stream in the key window.
+- (void)focusThisStream {
+    if (!_holdsLibrarySlot) return;
+    MbSetFocusedSlot(self.streamConfig.librarySlot);
+    if (_controllerSupport && [ControllerSupport sharedInstance] != _controllerSupport) {
+        [_controllerSupport takeOverInputDevices];
+    }
+}
+
+// With two windows the process outlives a closed window, so a stream whose
+// window is closed has to end itself.
+- (void)streamSceneDidDisconnect:(NSNotification *)notification {
+    UIScene *scene = notification.object;
+    if (scene != nil && scene == _streamScene && _holdsLibrarySlot) {
+        Log(LOG_I, @"Stream window closed; ending its stream");
+        [self finishDisconnectQuittingApp:_quitAppWhenWindowCloses];
+    }
+}
+
+- (void)streamWindowDidBecomeKey:(NSNotification *)notification {
+    if (notification.object != nil && notification.object == self.view.window) {
+        [self focusThisStream];
+    }
+}
+
+- (void)releaseLibrarySlot {
+    if (!_holdsLibrarySlot) return;
+    _holdsLibrarySlot = NO;
+    int slot = self.streamConfig.librarySlot;
+    if (VLStreamFrameViewControllers[slot] == self) VLStreamFrameViewControllers[slot] = nil;
+    [Connection releaseStreamSlot:slot];
+    // Hand input to the other stream, if one is still running.
+    for (int i = 0; i < MB_STREAM_SLOTS; i++) {
+        StreamFrameViewController *other = VLStreamFrameViewControllers[i];
+        if (other) dispatch_async(dispatch_get_main_queue(), ^{ [other focusThisStream]; });
+    }
 }
 
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
+    _controllerSupport.mouseInputSuspended = YES;
     _streamView.hidden = YES;
     if (self.imguiView) {
         self.imguiView.mtkView.hidden = YES;
@@ -173,6 +225,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 }
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)pictureInPictureController failedToStartPictureInPictureWithError:(NSError *)error {
+    _controllerSupport.mouseInputSuspended = NO;
     Log(LOG_E, @"PiP Failed to Start: %@", error);
     _streamView.hidden = NO;
 }
@@ -181,6 +234,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 }
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
+    _controllerSupport.mouseInputSuspended = NO;
     _streamView.hidden = NO;
     if (self.imguiView) {
         self.imguiView.mtkView.hidden = NO;
@@ -804,6 +858,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     [super viewDidAppear:animated];
     _viewJustLoaded = false;
     _deviceWindow = self.view.window;
+    if (self.view.window.windowScene) _streamScene = self.view.window.windowScene;
+    if (self.view.window.isKeyWindow) [self focusThisStream];
 #if !TARGET_OS_TV
     [self captureStreamOrientationIfNeeded];
 #endif
@@ -954,7 +1010,27 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 
 - (void)viewDidLoad
 {
-    VLSharedStreamFrameViewController = self;
+    // Claim a copy of the streaming library before anything that uses it (the
+    // renderer, frame queue and connection all read streamConfig.librarySlot).
+    // MainFrameViewController refuses to open a stream when none is free.
+    int librarySlot = [Connection claimStreamSlot];
+    if (librarySlot < 0) {
+        Log(LOG_W, @"No free stream slot; sharing slot 0");
+        librarySlot = 0;
+        [Connection retainStreamSlot:librarySlot];
+    }
+    _holdsLibrarySlot = YES;
+    self.streamConfig.librarySlot = librarySlot;
+    VLStreamFrameViewControllers[librarySlot] = self;
+    MbSetFocusedSlot(librarySlot);
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(streamWindowDidBecomeKey:)
+                                                 name:UIWindowDidBecomeKeyNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(streamSceneDidDisconnect:)
+                                                 name:UISceneDidDisconnectNotification
+                                               object:nil];
     _viewJustLoaded = true;
     viewIsBeingResized = false;
     _magnifierViewportInteractionActive = false;
@@ -1116,7 +1192,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
         self.metalViewController = [[MetalViewController alloc] initWithFrame:self.view.bounds
                                                                     framerate:[self->_settings.framerate floatValue]
                                                                      settings:self->_settings
-                                                               metricsHandler:self.imguiView.metricsHandler];
+                                                               metricsHandler:self.imguiView.metricsHandler
+                                                                  librarySlot:self.streamConfig.librarySlot];
         self.metalViewController.view.userInteractionEnabled = NO;
         [self addChildViewController:self.metalViewController];
         // Insert Metal view at the bottom of the view hierarchy
@@ -1424,7 +1501,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
         _streamView = nil;
         [_controllerSupport cleanup];
 
-        [UIApplication sharedApplication].idleTimerDisabled = NO;
+        if ([Connection activeStreamCount] <= 1) [UIApplication sharedApplication].idleTimerDisabled = NO;
         [_streamMan stopStream];
         if (_inactivityTimer != nil) {
             [_inactivityTimer invalidate];
@@ -1671,6 +1748,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     _statsUpdateTimer = nil;
     
     [self.navigationController popToRootViewControllerAnimated:NO];
+    // The connection keeps its own hold on the slot until it has fully stopped.
+    [self releaseLibrarySlot];
     
     _extWindow = nil;
     
@@ -1899,12 +1978,47 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 // Every Disconnect the user taps lands here (settings menu, radial menu,
 // on-screen widget). Leaving the app, the background timer and connection
 // errors call returnToMainFrame directly, so they never quit the app.
+// A window opened for one stream (iPad) closes straight from the stream on
+// Disconnect; the stream ends as the window goes away (streamSceneDidDisconnect).
+// Errors still return to the window's host list so their message stays readable.
+- (BOOL)closeStreamWindowQuittingApp:(BOOL)quitApp {
+#if TARGET_OS_TV
+    return NO;
+#else
+    if (!self.mainFrameViewcontroller.isStreamWindow) return NO;
+    UISceneSession *session = (_streamScene ?: self.view.window.windowScene).session;
+    if (session == nil) return NO;
+    _quitAppWhenWindowCloses = quitApp;
+    __weak typeof(self) weakSelf = self;
+    [UIApplication.sharedApplication requestSceneSessionDestruction:session options:nil errorHandler:^(NSError *error) {
+        Log(LOG_W, @"Closing stream window failed: %@", error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf finishDisconnectQuittingApp:quitApp];
+        });
+    }];
+    return YES;
+#endif
+}
+
+- (void)finishDisconnectQuittingApp:(BOOL)quitApp {
+    if (!_holdsLibrarySlot) return; // already ended
+    MainFrameViewController *mainFrame = self.mainFrameViewcontroller;
+    [self returnToMainFrame];
+    if (quitApp) {
+        // A closing window's host list never reappears to clear this itself.
+        mainFrame.revealViewController.isStreaming = false;
+        [mainFrame quitLaunchedAppInBackground];
+    }
+}
+
 - (void)disconnectRemoteSession {
     Log(LOG_I, @"Settings view disconnect the session in stream view");
     // Quit App on Disconnect (Settings, on unless turned off): quitting makes
     // Sunshine run its prep-cmd undo now instead of waiting for a resume.
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if ([defaults objectForKey:@"MBQuitAppOnDisconnect"] == nil || [defaults boolForKey:@"MBQuitAppOnDisconnect"]) {
+    BOOL quitApp = [defaults objectForKey:@"MBQuitAppOnDisconnect"] == nil || [defaults boolForKey:@"MBQuitAppOnDisconnect"];
+    if ([self closeStreamWindowQuittingApp:quitApp]) return;
+    if (quitApp) {
         // Quietly: back to the app list at once, no loading screen.
         [self returnToMainFrame];
         [self.mainFrameViewcontroller quitLaunchedAppInBackground];
@@ -1914,6 +2028,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 }
 
 - (void)disconnectAndQuitApp{
+    if ([self closeStreamWindowQuittingApp:YES]) return;
     [self returnToMainFrame];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         sleep(2);
@@ -1970,7 +2085,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     
     dispatch_async(dispatch_get_main_queue(), ^{
         // Allow the display to go to sleep now
-        [UIApplication sharedApplication].idleTimerDisabled = NO;
+        if ([Connection activeStreamCount] <= 1) [UIApplication sharedApplication].idleTimerDisabled = NO;
         
         NSString* title;
         NSString* message;
@@ -2076,7 +2191,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 
     dispatch_async(dispatch_get_main_queue(), ^{
         // Allow the display to go to sleep now
-        [UIApplication sharedApplication].idleTimerDisabled = NO;
+        if ([Connection activeStreamCount] <= 1) [UIApplication sharedApplication].idleTimerDisabled = NO;
         
         NSString* message = [NSString stringWithFormat:@"%s failed with error %d", stageName, errorCode];
         if (portTestFlags != 0) {
@@ -2109,7 +2224,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
         [self endStreamOrientationLock];
 #endif
         // Allow the display to go to sleep now
-        [UIApplication sharedApplication].idleTimerDisabled = NO;
+        if ([Connection activeStreamCount] <= 1) [UIApplication sharedApplication].idleTimerDisabled = NO;
         
         UIAlertController* alert = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Connection Error"]
                                                                        message:message
@@ -2193,7 +2308,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
         if (streamActive) {
             int dynamicRange;
             
-            if (LiGetCurrentHostDisplayHdrMode()) {
+            if (MbLiGetCurrentHostDisplayHdrMode(self.streamConfig.librarySlot)) {
                 dynamicRange = 2; // HDR10
             }
             else {
@@ -2597,17 +2712,16 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 }
 
 - (void)dealloc {
-    if (VLSharedStreamFrameViewController == self) {
-        VLSharedStreamFrameViewController = nil;
-    }
+    [self releaseLibrarySlot];
     NSLog(@"dealloc StreamFrameViewController %f", CACurrentMediaTime());
 }
 
 - (void)setupTimer {
     TemporarySettings* tempSettings = [[[DataManager alloc] init] getSettings];  //StreamFrameViewController retrieve the settings here.
+    int slot = self.streamConfig.librarySlot;
     safeTimer = [[SafeTimer alloc] initWithInterval:1.0/tempSettings.framerate.intValue delay:0 queueLabel:@"streamview.timer" handler:^{
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-            LiSendKeyboardEvent(0xFF, KEY_ACTION_UP, 0);
+            MbLiSendKeyboardEvent(slot, 0xFF, KEY_ACTION_UP, 0);
             // LiSendTouchEvent(LI_TOUCH_EVENT_UP, 200, 1, 1, 0, 0, 0, 0);
         });
     }];

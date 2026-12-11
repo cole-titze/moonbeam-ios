@@ -13,6 +13,8 @@
 @interface StreamConfiguration : NSObject
 
 @property NSString* host;
+// Which copy of the streaming library this stream uses (0 or 1, see LibrarySlots.h).
+@property int librarySlot;
 @property (copy) NSString *hostUUID;
 @property unsigned short httpsPort;
 @property NSString* appVersion;

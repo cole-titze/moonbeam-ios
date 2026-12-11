@@ -22,10 +22,22 @@
 @class HostCollectionViewController;
 @class DeeplinkCoordinator;
 
+// NSUserActivity type for a window opened to run one stream.
+extern NSString *const MoonbeamStreamWindowActivityType;
+
 @interface MainFrameViewController : UICollectionViewController <DiscoveryCallback, PairCallback, AppAssetCallback, NSURLConnectionDelegate, SWRevealViewControllerDelegate, UITextFieldDelegate>
 
 
 @property (nonatomic, strong) IBOutlet UIBarButtonItem *settingsButton;
+// On iPad each stream opens in its own window (see openStreamInNewWindow). This
+// window was opened for one stream, so it streams in place.
+@property (nonatomic) BOOL isStreamWindow;
+// The stream this window opens came through Unlock Mac; this window ends the
+// unlock session when its stream ends.
+@property (nonatomic) BOOL pendingMacUnlockStream;
+// The stream this window was opened for; it starts as soon as the window appears.
+@property (nonatomic, copy) NSString *pendingStreamHostUUID;
+@property (nonatomic, copy) NSString *pendingStreamAppID;
 @property (nonatomic, strong) IBOutlet UIBarButtonItem *profilesButton;
 @property (weak, nonatomic) SettingsViewController *settingsViewController;
 @property (nonatomic, strong) HostCollectionViewController *hostCollectionVC;

@@ -25,6 +25,9 @@
 @interface ControllerSupport : NSObject
 
 @property (readonly) bool shallDisableGyroHotSwitch;
+// Set while this stream is in Picture in Picture: the hardware mouse then
+// belongs to whatever window is on screen, not the stream.
+@property (atomic) BOOL mouseInputSuspended;
 
 +(nullable ControllerSupport*) sharedInstance;
 
@@ -33,6 +36,9 @@
 
 -(void) initAutoOnScreenControlMode:(OnScreenControls*)osc;
 -(void) cleanup;
+// GCController and GCMouse each hold one set of handlers, so with two streams
+// open only the focused stream's ControllerSupport is attached to them.
+-(void) takeOverInputDevices;
 -(VoidController*) getOscController;
 
 -(void) updateLeftStick:(VoidController*)controller x:(short)x y:(short)y;

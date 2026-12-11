@@ -49,12 +49,18 @@
 }
 
 + (instancetype)sharedInstance {
-    static FrameQueue *sharedInstance = nil;
+    return [self queueForSlot:0];
+}
+
++ (instancetype)queueForSlot:(int)slot {
+    static FrameQueue *queues[2];
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        sharedInstance = [[super allocWithZone:NULL] _initSingleton];
+        for (int i = 0; i < 2; i++) {
+            queues[i] = [[super allocWithZone:NULL] _initSingleton];
+        }
     });
-    return sharedInstance;
+    return queues[(slot == 1) ? 1 : 0];
 }
 
 // Prevent others from using alloc/init directly

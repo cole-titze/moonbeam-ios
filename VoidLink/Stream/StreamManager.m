@@ -10,6 +10,7 @@
 //
 
 #import "StreamManager.h"
+#import "LibrarySlots.h"
 #import "CryptoManager.h"
 #import "HttpManager.h"
 #import "Plot.h"
@@ -117,7 +118,7 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         @synchronized (self) {
             if (self.cancelled) return;
-            self->_videoRenderer = [[VideoDecoderRenderer alloc] initWithView:self->_renderView callbacks:self->_callbacks streamAspectRatio:(float)self->_config.width / (float)self->_config.height];
+            self->_videoRenderer = [[VideoDecoderRenderer alloc] initWithView:self->_renderView callbacks:self->_callbacks streamAspectRatio:(float)self->_config.width / (float)self->_config.height librarySlot:self->_config.librarySlot];
             self->_connection = [[Connection alloc] initWithConfig:self->_config renderer:self->_videoRenderer connectionCallbacks:self->_callbacks];
             NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
             [opQueue addOperation:self->_connection];
@@ -202,7 +203,7 @@
                            stats.maxHostProcessingLatency / 10.f];
         }
         uint32_t rtt = 0, rttVariance = 0;
-        NSString* rttText = LiGetEstimatedRttInfo(&rtt, &rttVariance)
+        NSString* rttText = MbLiGetEstimatedRttInfo(connection.slot, &rtt, &rttVariance)
             ? [NSString stringWithFormat:@"%u,%u", rtt, rttVariance] : @",";
         NSString* decode = stats.decodeMetrics.nsamples > 0
             ? [NSString stringWithFormat:@"%.2f,%.2f,%.2f,%.2f", stats.decodeMetrics.min, stats.decodeMetrics.avg,
@@ -304,7 +305,7 @@
     
     uint32_t rtt, variance;
     NSString* latencyString;
-    if (LiGetEstimatedRttInfo(&rtt, &variance)) {
+    if (MbLiGetEstimatedRttInfo(_connection.slot, &rtt, &variance)) {
         latencyString = [LocalizationHelper localizedStringForKey:@"%3u ms (var: %3u ms)", rtt, variance];
     }
     else {

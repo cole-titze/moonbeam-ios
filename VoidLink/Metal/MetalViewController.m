@@ -23,11 +23,11 @@
     BOOL _frameSlotAcquired;
 }
 
-- (nonnull instancetype)initWithFrame:(CGRect)bounds framerate:(float)framerate settings:(TemporarySettings* )settings metricsHandler:(MetricsHandler)metricsHandler {
+- (nonnull instancetype)initWithFrame:(CGRect)bounds framerate:(float)framerate settings:(TemporarySettings* )settings metricsHandler:(MetricsHandler)metricsHandler librarySlot:(int)librarySlot {
     self = [super init];
     if (self) {
         _bounds = bounds;
-        _frameQueue = [FrameQueue sharedInstance];
+        _frameQueue = [FrameQueue queueForSlot:librarySlot];
         _framerate = framerate;
         _currentSettings = settings;
         _metricsHandler = metricsHandler;

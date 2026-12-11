@@ -53,6 +53,8 @@
 
 
 + (StreamFrameViewController *)sharedInstance;
+// Send unprefixed input (keyboard, controllers, touch handlers) to this stream.
+- (void)focusThisStream;
 // Pans/zooms the stream's magnifier; pinchDelta / 240 is added to the zoom scale.
 - (void)magnifierMoveStreamViewWithTranslation:(CGVector)translation pinchDelta:(CGFloat)pinchDelta;
 
