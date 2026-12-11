@@ -694,10 +694,6 @@ void ClConnectionTerminated(int errorCode)
     [_callbacks connectionTerminated: errorCode];
 }
 
-static void ClLogMessageNone(const char* format, ...)
-{
-}
-
 void ClLogMessage(const char* format, ...)
 {
     va_list va;
@@ -711,7 +707,9 @@ void ClLogMessage(const char* format, ...)
         va_end(copy);
         [PerfLogger appendLogLine:[@"common-c: " stringByAppendingString:[NSString stringWithUTF8String:line] ?: @"?"]];
     }
+#ifdef DEBUG
     vfprintf(stderr, format, va);
+#endif
     va_end(va);
 }
 
@@ -946,12 +944,10 @@ void ClSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlags,
     _clCallbacks.stageFailed = ClStageFailed;
     _clCallbacks.connectionStarted = ClConnectionStarted;
     _clCallbacks.connectionTerminated = ClConnectionTerminated;
-    // The library logs to stdout when no callback is set, so Release builds pass a no-op.
-#ifdef DEBUG
+    // Always set: the library prints to stdout when no callback is set. ClLogMessage
+    // writes to stderr only in Debug, and to the performance log (any build) while
+    // one is recording, so TestFlight logs include the library's messages.
     LiSetLoggingCallback(ClLogMessage);
-#else
-    LiSetLoggingCallback(ClLogMessageNone);
-#endif
     _clCallbacks.rumble = ClRumble;
     _clCallbacks.connectionStatusUpdate = ClConnectionStatusUpdate;
     _clCallbacks.setHdrMode = ClSetHdrMode;
