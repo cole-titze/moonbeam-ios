@@ -789,6 +789,12 @@ static NSMutableSet* hostList;
 
 
 - (void) noneUserInitiatedHostAction:(TemporaryHost *)host view:(UIView *)view {
+#if MB_STREAM_SLOTS > 1
+    // A stream window only shows its stream. Refreshing the host's app list
+    // here (e.g. on a foreground refresh) would put the loading frame on top
+    // of the stream's own "Connecting..." spinner.
+    if (self.isStreamWindow) return;
+#endif
     NSLog(@"Clicked host: %@", host.name);
     _selectedHost = host;
     //_appManager = [[AppAssetManager alloc] initWithCallback:self];
