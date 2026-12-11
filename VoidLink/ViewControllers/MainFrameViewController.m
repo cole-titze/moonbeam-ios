@@ -2028,6 +2028,7 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 #endif
 
+#if MB_STREAM_SLOTS > 1
 // Each running stream uses one copy of the streaming library (two in all).
 - (void)performSegueWithIdentifier:(NSString *)identifier sender:(id)sender {
     if ([identifier isEqualToString:@"createStreamFrame"] && [Connection activeStreamCount] >= MB_STREAM_SLOTS) {
@@ -2040,6 +2041,7 @@ static NSString* const HostModeKey = @"MBHostMode";
     }
     [super performSegueWithIdentifier:identifier sender:sender];
 }
+#endif
 
 - (void)prepareForSegue:(UIStoryboardSegue *)segue sender:(id)sender {
     if ([segue.destinationViewController isKindOfClass:[StreamFrameViewController class]]) {

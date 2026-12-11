@@ -98,7 +98,8 @@ static inline int MbSlotIndex(MbSlot *S) { return (int)(S - gSlots); }
 #include "LibrarySlots.inc"
 
 static void LogSysAudioPlaybackLatency(MbSlot *S);
-static void RecoverSysAudioPlaybackIfStalled(MbSlot *S);
+static BOOL SysAudioPlaybackStalled(MbSlot *S);
+static BOOL TryBeginPlaybackRecovery(void);
 static void ResetSysAudioPlayback(MbSlot *S, BOOL cooldownChecked);
 static void AudioEngineInit(MbSlot *S, int sampleRate, int channelCount);
 static void ArCleanupImpl(MbSlot *S);
@@ -118,6 +119,8 @@ static void ArCleanupImpl(MbSlot *S);
 #endif
     int _slot;
     BOOL _ownsSlot;
+    BOOL _started;
+    BOOL _terminated;
 }
 
 static int DrDecoderSetupImpl(MbSlot *S, int videoFormat, int width, int height, int redrawRate, void* context, int drFlags)
@@ -526,13 +529,19 @@ static void LogSysAudioPlaybackLatency(MbSlot *S) {
 // Queued frames then never drain, every new buffer is rejected as backpressure,
 // and audio stays silent. Rebuild playback in that case.
 + (void)recoverSysAudioPlaybackIfStalled {
+    // One cooldown check covers every stalled stream.
+    BOOL checked = NO, allowed = NO;
     for (int i = 0; i < MB_STREAM_SLOTS; i++) {
-        RecoverSysAudioPlaybackIfStalled(&gSlots[i]);
+        if (!SysAudioPlaybackStalled(&gSlots[i])) continue;
+        if (!checked) { allowed = TryBeginPlaybackRecovery(); checked = YES; }
+        if (!allowed) return;
+        [[AVAudioSession sharedInstance] setActive:YES error:nil];
+        ResetSysAudioPlayback(&gSlots[i], YES);
     }
 }
 
-static void RecoverSysAudioPlaybackIfStalled(MbSlot *S) {
-    if (!useSystemAudioEngine || !S->audioEngine || !S->audioPlayerNode) return;
+static BOOL SysAudioPlaybackStalled(MbSlot *S) {
+    if (!useSystemAudioEngine || !S->audioEngine || !S->audioPlayerNode) return NO;
     AVAudioFramePosition queued;
     @synchronized (S->playbackQueueLock) {
         queued = S->playbackQueuedFrames;
@@ -540,12 +549,11 @@ static void RecoverSysAudioPlaybackIfStalled(MbSlot *S) {
     double limitSeconds = atomic_load_explicit(&audioBufferLimitMs, memory_order_relaxed) / 1000.0;
     BOOL backlogged = queued > S->audioConfig.sampleRate * MAX(limitSeconds, 0.025);
     BOOL stopped = !S->audioEngine.isRunning || !S->audioPlayerNode.isPlaying;
-    if (!stopped && !backlogged && !S->audioSessionInterrupted) return;
-    NSLog(@"[AudioPlayback] foreground recovery: running=%d, playing=%d, interrupted=%d, queuedMs=%.0f",
-          S->audioEngine.isRunning, S->audioPlayerNode.isPlaying, S->audioSessionInterrupted,
+    if (!stopped && !backlogged && !S->audioSessionInterrupted) return NO;
+    NSLog(@"[AudioPlayback] foreground recovery (slot %d): running=%d, playing=%d, interrupted=%d, queuedMs=%.0f",
+          MbSlotIndex(S), S->audioEngine.isRunning, S->audioPlayerNode.isPlaying, S->audioSessionInterrupted,
           1000.0 * queued / MAX(S->audioConfig.sampleRate, 1));
-    [[AVAudioSession sharedInstance] setActive:YES error:nil];
-    ResetSysAudioPlayback(S, NO);
+    return YES;
 }
 
 // Shared by explicit engine resets and the start of a backpressure episode.
@@ -812,27 +820,28 @@ static void ClSetAdaptiveTriggersImpl(MbSlot *S, uint16_t controllerNumber, uint
 }
 
 
-// One set of library callbacks per slot. Each tags its thread with the slot so
-// unprefixed LiFoo() calls made from it reach the same library copy.
+// One set of library callbacks per slot. Each tags its thread with the slot while
+// it runs (restoring the old tag after, since GCD reuses threads) so unprefixed
+// LiFoo() calls made from it reach the same library copy.
 #define MB_SLOT_CALLBACKS(N) \
-static int DrDecoderSetup##N(int f, int w, int h, int r, void* c, int fl) { MbSetThreadSlot(N); return DrDecoderSetupImpl(&gSlots[N], f, w, h, r, c, fl); } \
-static void DrCleanup##N(void) { MbSetThreadSlot(N); DrCleanupImpl(&gSlots[N]); } \
-static int DrSubmitDecodeUnit##N(PDECODE_UNIT du) { MbSetThreadSlot(N); return DrSubmitDecodeUnitImpl(&gSlots[N], du); } \
-static int ArInit##N(int ac, POPUS_MULTISTREAM_CONFIGURATION oc, void* c, int fl) { MbSetThreadSlot(N); return ArInitImpl(&gSlots[N], ac, oc, c, fl); } \
-static void ArCleanup##N(void) { MbSetThreadSlot(N); ArCleanupImpl(&gSlots[N]); } \
-static void ArDecodeAndPlaySample##N(char* d, int l) { MbSetThreadSlot(N); ArDecodeAndPlaySampleImpl(&gSlots[N], d, l); } \
-static void ClStageStarting##N(int st) { MbSetThreadSlot(N); ClStageStartingImpl(&gSlots[N], st); } \
-static void ClStageComplete##N(int st) { MbSetThreadSlot(N); ClStageCompleteImpl(&gSlots[N], st); } \
-static void ClStageFailed##N(int st, int e) { MbSetThreadSlot(N); ClStageFailedImpl(&gSlots[N], st, e); } \
-static void ClConnectionStarted##N(void) { MbSetThreadSlot(N); ClConnectionStartedImpl(&gSlots[N]); } \
-static void ClConnectionTerminated##N(int e) { MbSetThreadSlot(N); ClConnectionTerminatedImpl(&gSlots[N], e); } \
-static void ClRumble##N(unsigned short c, unsigned short lo, unsigned short hi) { MbSetThreadSlot(N); ClRumbleImpl(&gSlots[N], c, lo, hi); } \
-static void ClConnectionStatusUpdate##N(int st) { MbSetThreadSlot(N); ClConnectionStatusUpdateImpl(&gSlots[N], st); } \
-static void ClSetHdrMode##N(bool en) { MbSetThreadSlot(N); ClSetHdrModeImpl(&gSlots[N], en); } \
-static void ClRumbleTriggers##N(uint16_t c, uint16_t l, uint16_t r) { MbSetThreadSlot(N); ClRumbleTriggersImpl(&gSlots[N], c, l, r); } \
-static void ClSetMotionEventState##N(uint16_t c, uint8_t t, uint16_t hz) { MbSetThreadSlot(N); ClSetMotionEventStateImpl(&gSlots[N], c, t, hz); } \
-static void ClSetControllerLED##N(uint16_t c, uint8_t r, uint8_t g, uint8_t b) { MbSetThreadSlot(N); ClSetControllerLEDImpl(&gSlots[N], c, r, g, b); } \
-static void ClSetAdaptiveTriggers##N(uint16_t c, uint8_t f, uint8_t tl, uint8_t tr, uint8_t* l, uint8_t* r) { MbSetThreadSlot(N); ClSetAdaptiveTriggersImpl(&gSlots[N], c, f, tl, tr, l, r); } \
+static int DrDecoderSetup##N(int f, int w, int h, int r, void* c, int fl) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); int mbRet = DrDecoderSetupImpl(&gSlots[N], f, w, h, r, c, fl); MbSetThreadSlot(mbPrev); return mbRet; } \
+static void DrCleanup##N(void) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); DrCleanupImpl(&gSlots[N]); MbSetThreadSlot(mbPrev); } \
+static int DrSubmitDecodeUnit##N(PDECODE_UNIT du) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); int mbRet = DrSubmitDecodeUnitImpl(&gSlots[N], du); MbSetThreadSlot(mbPrev); return mbRet; } \
+static int ArInit##N(int ac, POPUS_MULTISTREAM_CONFIGURATION oc, void* c, int fl) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); int mbRet = ArInitImpl(&gSlots[N], ac, oc, c, fl); MbSetThreadSlot(mbPrev); return mbRet; } \
+static void ArCleanup##N(void) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ArCleanupImpl(&gSlots[N]); MbSetThreadSlot(mbPrev); } \
+static void ArDecodeAndPlaySample##N(char* d, int l) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ArDecodeAndPlaySampleImpl(&gSlots[N], d, l); MbSetThreadSlot(mbPrev); } \
+static void ClStageStarting##N(int st) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClStageStartingImpl(&gSlots[N], st); MbSetThreadSlot(mbPrev); } \
+static void ClStageComplete##N(int st) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClStageCompleteImpl(&gSlots[N], st); MbSetThreadSlot(mbPrev); } \
+static void ClStageFailed##N(int st, int e) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClStageFailedImpl(&gSlots[N], st, e); MbSetThreadSlot(mbPrev); } \
+static void ClConnectionStarted##N(void) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClConnectionStartedImpl(&gSlots[N]); MbSetThreadSlot(mbPrev); } \
+static void ClConnectionTerminated##N(int e) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClConnectionTerminatedImpl(&gSlots[N], e); MbSetThreadSlot(mbPrev); } \
+static void ClRumble##N(unsigned short c, unsigned short lo, unsigned short hi) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClRumbleImpl(&gSlots[N], c, lo, hi); MbSetThreadSlot(mbPrev); } \
+static void ClConnectionStatusUpdate##N(int st) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClConnectionStatusUpdateImpl(&gSlots[N], st); MbSetThreadSlot(mbPrev); } \
+static void ClSetHdrMode##N(bool en) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClSetHdrModeImpl(&gSlots[N], en); MbSetThreadSlot(mbPrev); } \
+static void ClRumbleTriggers##N(uint16_t c, uint16_t l, uint16_t r) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClRumbleTriggersImpl(&gSlots[N], c, l, r); MbSetThreadSlot(mbPrev); } \
+static void ClSetMotionEventState##N(uint16_t c, uint8_t t, uint16_t hz) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClSetMotionEventStateImpl(&gSlots[N], c, t, hz); MbSetThreadSlot(mbPrev); } \
+static void ClSetControllerLED##N(uint16_t c, uint8_t r, uint8_t g, uint8_t b) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClSetControllerLEDImpl(&gSlots[N], c, r, g, b); MbSetThreadSlot(mbPrev); } \
+static void ClSetAdaptiveTriggers##N(uint16_t c, uint8_t f, uint8_t tl, uint8_t tr, uint8_t* l, uint8_t* r) { int mbPrev = MbThreadSlot(); MbSetThreadSlot(N); ClSetAdaptiveTriggersImpl(&gSlots[N], c, f, tl, tr, l, r); MbSetThreadSlot(mbPrev); } \
 static const MbSlotCallbacks kSlotCallbacks##N = { \
     DrDecoderSetup##N, DrCleanup##N, DrSubmitDecodeUnit##N, \
     ArInit##N, ArCleanup##N, ArDecodeAndPlaySample##N, \
@@ -918,6 +927,7 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit) {
 
 -(void) terminate
 {
+    _terminated = YES;
     MbSlot *S = &gSlots[_slot];
     int slot = _slot;
     BOOL ownsSlot = _ownsSlot;
@@ -1139,13 +1149,21 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit) {
 
 - (void)dealloc
 {
-    // Never started or terminated: give the slot back.
-    if (_ownsSlot) [Connection releaseStreamSlot:_slot];
+    if (_started && !_terminated) {
+        // Still connected (e.g. its window was closed): stop this library copy
+        // before the slot can go to another stream. terminate releases the slot
+        // once LiStopConnection() returns.
+        [self terminate];
+    } else if (_ownsSlot) {
+        // Never started: give the slot back.
+        [Connection releaseStreamSlot:_slot];
+    }
 }
 
 -(void) main
 {
     MbSlot *S = &gSlots[_slot];
+    _started = YES;
     [S->initLock lock];
     MbLiStartConnection(_slot, &_serverInfo,
                       &_streamConfig,

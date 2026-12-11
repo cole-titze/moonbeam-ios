@@ -109,6 +109,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 
 @implementation StreamFrameViewController {
     BOOL _holdsLibrarySlot;
+    __weak UIScene *_streamScene;
     ControllerSupport *_controllerSupport;
     TemporarySettings *_settings;
     OSCProfile* _oscProfile;
@@ -178,6 +179,16 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
     MbSetFocusedSlot(self.streamConfig.librarySlot);
     if (_controllerSupport && [ControllerSupport sharedInstance] != _controllerSupport) {
         [_controllerSupport takeOverInputDevices];
+    }
+}
+
+// With two windows the process outlives a closed window, so a stream whose
+// window is closed has to end itself.
+- (void)streamSceneDidDisconnect:(NSNotification *)notification {
+    UIScene *scene = notification.object;
+    if (scene != nil && scene == _streamScene && _holdsLibrarySlot) {
+        Log(LOG_I, @"Stream window closed; ending its stream");
+        [self returnToMainFrame];
     }
 }
 
@@ -843,6 +854,8 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
     [super viewDidAppear:animated];
     _viewJustLoaded = false;
     _deviceWindow = self.view.window;
+    if (self.view.window.windowScene) _streamScene = self.view.window.windowScene;
+    if (self.view.window.isKeyWindow) [self focusThisStream];
 #if !TARGET_OS_TV
     [self captureStreamOrientationIfNeeded];
 #endif
@@ -1009,6 +1022,10 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(streamWindowDidBecomeKey:)
                                                  name:UIWindowDidBecomeKeyNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(streamSceneDidDisconnect:)
+                                                 name:UISceneDidDisconnectNotification
                                                object:nil];
     _viewJustLoaded = true;
     viewIsBeingResized = false;
