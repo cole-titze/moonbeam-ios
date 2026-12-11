@@ -869,7 +869,10 @@ static NSMutableSet* hostList;
 
 
 - (UIViewController*) activeViewController {
-    UIViewController *topController = [UIApplication sharedApplication].keyWindow.rootViewController;
+    // This window's, not the key window's: with a stream in another window
+    // (iPad), alerts for this host list must not appear over that stream.
+    UIWindow *window = self.view.window ?: [UIApplication sharedApplication].keyWindow;
+    UIViewController *topController = window.rootViewController;
     
     while (topController.presentedViewController) {
         topController = topController.presentedViewController;
@@ -2054,8 +2057,13 @@ static NSString* const HostModeKey = @"MBHostMode";
     // After the caller's own checks of isStreaming (Unlock Mac reads it right
     // after launching), this window goes back to not streaming.
     dispatch_async(dispatch_get_main_queue(), ^{
-        weakSelf.revealViewController.isStreaming = false;
-        weakSelf.navigationController.navigationBar.hidden = false;
+        typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        strongSelf.revealViewController.isStreaming = false;
+        strongSelf.navigationController.navigationBar.hidden = false;
+        // Launched from the host list: stay there, rather than opening this
+        // host's app list on the next foreground refresh.
+        if (![strongSelf isInAppView]) strongSelf->_selectedHost = nil;
     });
     Log(LOG_I, @"Opening stream in a new window: %@ / %@", hostUUID, appID);
     [UIApplication.sharedApplication requestSceneSessionActivation:nil userActivity:activity options:nil errorHandler:^(NSError *error) {
@@ -2114,6 +2122,7 @@ static NSString* const HostModeKey = @"MBHostMode";
 }
 
 - (void) showLoadingFrame:(void (^)(void))completion {
+    if (self.view.window) _loadingFrame.hostWindow = self.view.window;
     [_loadingFrame showLoadingFrame:completion];
 }
 
