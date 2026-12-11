@@ -253,6 +253,8 @@ API_AVAILABLE(ios(13.0), tvos(13.0))
     // Opened by Launch on iPad to run one stream (MoonbeamStreamWindowActivityType).
     BOOL _isStreamWindow;
     BOOL _streamWindowMacUnlock;
+    NSString *_streamWindowHostUUID;
+    NSString *_streamWindowAppID;
 }
 
 static __weak UIView *_sharedStreamVideoRenderView = nil;
@@ -281,12 +283,13 @@ static BOOL VLIsExternalDisplaySession(UISceneSession *session) {
         [self scene:scene openURLContexts:connectionOptions.URLContexts];
         for (NSUserActivity *activity in connectionOptions.userActivities) {
             if (![activity.activityType isEqualToString:MoonbeamStreamWindowActivityType]) continue;
-            NSString *link = activity.userInfo[@"url"];
-            NSURL *url = [link isKindOfClass:NSString.class] ? [NSURL URLWithString:link] : nil;
-            if (url && [DeeplinkCoordinator canHandleURL:url]) {
+            NSString *hostUUID = activity.userInfo[@"hostUUID"];
+            NSString *appID = activity.userInfo[@"appID"];
+            if ([hostUUID isKindOfClass:NSString.class] && [appID isKindOfClass:NSString.class]) {
                 _isStreamWindow = YES;
                 _streamWindowMacUnlock = [activity.userInfo[@"macUnlock"] boolValue];
-                _pendingDeeplinkURL = url;
+                _streamWindowHostUUID = hostUUID;
+                _streamWindowAppID = appID;
                 scene.title = @"Stream";
             }
             break;
@@ -393,6 +396,8 @@ static BOOL VLIsExternalDisplaySession(UISceneSession *session) {
         _deeplinkMainFrame = (MainFrameViewController *)deeplinkFront;
         _deeplinkMainFrame.isStreamWindow = _isStreamWindow;
         _deeplinkMainFrame.pendingMacUnlockStream = _streamWindowMacUnlock;
+        _deeplinkMainFrame.pendingStreamHostUUID = _streamWindowHostUUID;
+        _deeplinkMainFrame.pendingStreamAppID = _streamWindowAppID;
         if (_pendingDeeplinkURL) {
             [_deeplinkMainFrame.deeplinkCoordinator open:_pendingDeeplinkURL];
             _pendingDeeplinkURL = nil;

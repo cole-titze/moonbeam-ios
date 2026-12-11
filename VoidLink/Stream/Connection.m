@@ -72,6 +72,9 @@ typedef struct {
     CFTimeInterval playbackQueueLastLogTime;
     uint64_t playbackReportedDroppedBuffers;
 
+    // This stream plays through AVAudioEngine (the setting, or SDL couldn't
+    // open a second device).
+    bool useEngine;
     bool fullColorRange;
     VideoDecoderRenderer* renderer;
     BandwidthTracker *bwTracker;
@@ -307,20 +310,32 @@ static int ArInitImpl(MbSlot *S, int audioConfiguration, POPUS_MULTISTREAM_CONFI
     want.channels = opusConfig->channelCount;
     want.samples = opusConfig->samplesPerFrame;
 
+    S->useEngine = useSystemAudioEngine;
+    // Another stream already playing: a second, unused SDL device would only
+    // fight it for the shared audio session.
+    bool otherStreamAudio = false;
+    for (int i = 0; i < MB_STREAM_SLOTS; i++) {
+        if (&gSlots[i] != S && (gSlots[i].audioDevice != 0 || gSlots[i].audioEngine != nil)) otherStreamAudio = true;
+    }
 #if TARGET_OS_TV
     // A dormant SDL device still owns playback I/O and changes the shared session.
     // Only open it when it is the selected playback backend.
-    if (!useSystemAudioEngine) {
+    bool openSDLDevice = !S->useEngine;
+#else
+    bool openSDLDevice = !S->useEngine || !otherStreamAudio;
 #endif
-    S->audioDevice = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (S->audioDevice == 0) {
-        Log(LOG_E, @"Failed to open audio device: %s\n", SDL_GetError());
-        ArCleanupImpl(S);
-        return -1;
+    if (openSDLDevice) {
+        S->audioDevice = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+        if (S->audioDevice == 0) {
+            Log(LOG_E, @"Failed to open audio device (slot %d): %s\n", MbSlotIndex(S), SDL_GetError());
+            if (!S->useEngine && !otherStreamAudio) {
+                ArCleanupImpl(S);
+                return -1;
+            }
+            // Second stream: play through AVAudioEngine instead of failing.
+            S->useEngine = true;
+        }
     }
-#if TARGET_OS_TV
-    }
-#endif
     
     S->audioConfig = *opusConfig;
     S->audioFrameSize = opusConfig->samplesPerFrame * sizeof(float) * opusConfig->channelCount;
@@ -344,10 +359,8 @@ static int ArInitImpl(MbSlot *S, int audioConfiguration, POPUS_MULTISTREAM_CONFI
     }
     
     // Start playback
-#if TARGET_OS_TV
     if (S->audioDevice != 0)
-#endif
-    SDL_PauseAudioDevice(S->audioDevice, 0);
+        SDL_PauseAudioDevice(S->audioDevice, 0);
     
     // [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
 
@@ -401,6 +414,12 @@ static void ArCleanupImpl(MbSlot *S)
         SDL_free(S->audioBuffer);
         S->audioBuffer = NULL;
     }
+
+    // Free the engine too, so the other stream knows this one stopped playing.
+    [S->audioPlayerNode stop];
+    [S->audioEngine stop];
+    S->audioPlayerNode = nil;
+    S->audioEngine = nil;
     
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
@@ -541,7 +560,7 @@ static void LogSysAudioPlaybackLatency(MbSlot *S) {
 }
 
 static BOOL SysAudioPlaybackStalled(MbSlot *S) {
-    if (!useSystemAudioEngine || !S->audioEngine || !S->audioPlayerNode) return NO;
+    if (!S->useEngine || !S->audioEngine || !S->audioPlayerNode) return NO;
     AVAudioFramePosition queued;
     @synchronized (S->playbackQueueLock) {
         queued = S->playbackQueuedFrames;
@@ -641,7 +660,7 @@ static void ArDecodeAndPlaySampleImpl(MbSlot *S, char* sampleData, int sampleLen
         
         float* fbuf = (float*)S->audioBuffer;
         
-        if(useSystemAudioEngine){
+        if(S->useEngine){
             // One buffer per decoded packet
             AVAudioFrameCount frameCount = decodeLen;
             AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:S->audioFormat frameCapacity:frameCount];
@@ -969,7 +988,7 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit) {
     __weak Connection *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         Connection *self = weakSelf;
-        if (!self || self->_audioPlaybackTerminated || !useSystemAudioEngine || S->audioSessionInterrupted
+        if (!self || self->_audioPlaybackTerminated || !S->useEngine || S->audioSessionInterrupted
             || !changedEngine || changedEngine != S->audioEngine) return;
         if (S->audioEngine.isRunning && S->audioPlayerNode.isPlaying) return;
         // A device/rate change stops the engine and invalidates scheduled buffers.
