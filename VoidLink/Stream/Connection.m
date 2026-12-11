@@ -311,24 +311,22 @@ static int ArInitImpl(MbSlot *S, int audioConfiguration, POPUS_MULTISTREAM_CONFI
     want.samples = opusConfig->samplesPerFrame;
 
     S->useEngine = useSystemAudioEngine;
-    // Another stream already playing: a second, unused SDL device would only
-    // fight it for the shared audio session.
+    // Another stream already playing: if SDL can't open a second device, this
+    // one falls back to AVAudioEngine instead of failing.
     bool otherStreamAudio = false;
     for (int i = 0; i < MB_STREAM_SLOTS; i++) {
         if (&gSlots[i] != S && (gSlots[i].audioDevice != 0 || gSlots[i].audioEngine != nil)) otherStreamAudio = true;
     }
-#if TARGET_OS_TV
-    // A dormant SDL device still owns playback I/O and changes the shared session.
-    // Only open it when it is the selected playback backend.
+    // A dormant SDL device still owns playback I/O and changes the shared
+    // session; closing the last one deactivates it, which stopped the other
+    // stream's audio and picture in picture. Only open it when it is the
+    // selected playback backend.
     bool openSDLDevice = !S->useEngine;
-#else
-    bool openSDLDevice = !S->useEngine || !otherStreamAudio;
-#endif
     if (openSDLDevice) {
         S->audioDevice = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
         if (S->audioDevice == 0) {
             Log(LOG_E, @"Failed to open audio device (slot %d): %s\n", MbSlotIndex(S), SDL_GetError());
-            if (!S->useEngine && !otherStreamAudio) {
+            if (!otherStreamAudio) {
                 ArCleanupImpl(S);
                 return -1;
             }
@@ -408,6 +406,14 @@ static void ArCleanupImpl(MbSlot *S)
     if (S->audioDevice != 0) {
         SDL_CloseAudioDevice(S->audioDevice);
         S->audioDevice = 0;
+        // SDL deactivates the shared audio session when its last device closes;
+        // keep it active for the other stream if that one is still playing.
+        for (int i = 0; i < MB_STREAM_SLOTS; i++) {
+            if (&gSlots[i] != S && (gSlots[i].audioDevice != 0 || gSlots[i].audioEngine != nil)) {
+                [[AVAudioSession sharedInstance] setActive:YES error:nil];
+                break;
+            }
+        }
     }
     
     if (S->audioBuffer != NULL) {

@@ -110,6 +110,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 @implementation StreamFrameViewController {
     BOOL _holdsLibrarySlot;
     __weak UIScene *_streamScene;
+    BOOL _quitAppWhenWindowCloses;
     ControllerSupport *_controllerSupport;
     TemporarySettings *_settings;
     OSCProfile* _oscProfile;
@@ -188,7 +189,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
     UIScene *scene = notification.object;
     if (scene != nil && scene == _streamScene && _holdsLibrarySlot) {
         Log(LOG_I, @"Stream window closed; ending its stream");
-        [self returnToMainFrame];
+        [self finishDisconnectQuittingApp:_quitAppWhenWindowCloses];
     }
 }
 
@@ -1974,26 +1975,47 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 // Every Disconnect the user taps lands here (settings menu, radial menu,
 // on-screen widget). Leaving the app, the background timer and connection
 // errors call returnToMainFrame directly, so they never quit the app.
+// A window opened for one stream (iPad) closes straight from the stream on
+// Disconnect; the stream ends as the window goes away (streamSceneDidDisconnect).
+// Errors still return to the window's host list so their message stays readable.
+- (BOOL)closeStreamWindowQuittingApp:(BOOL)quitApp {
+#if TARGET_OS_TV
+    return NO;
+#else
+    if (!self.mainFrameViewcontroller.isStreamWindow) return NO;
+    UISceneSession *session = (_streamScene ?: self.view.window.windowScene).session;
+    if (session == nil) return NO;
+    _quitAppWhenWindowCloses = quitApp;
+    __weak typeof(self) weakSelf = self;
+    [UIApplication.sharedApplication requestSceneSessionDestruction:session options:nil errorHandler:^(NSError *error) {
+        Log(LOG_W, @"Closing stream window failed: %@", error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf finishDisconnectQuittingApp:quitApp];
+        });
+    }];
+    return YES;
+#endif
+}
+
+- (void)finishDisconnectQuittingApp:(BOOL)quitApp {
+    if (!_holdsLibrarySlot) return; // already ended
+    MainFrameViewController *mainFrame = self.mainFrameViewcontroller;
+    [self returnToMainFrame];
+    if (quitApp) {
+        // A closing window's host list never reappears to clear this itself.
+        mainFrame.revealViewController.isStreaming = false;
+        [mainFrame quitLaunchedAppInBackground];
+    }
+}
+
 - (void)disconnectRemoteSession {
     Log(LOG_I, @"Settings view disconnect the session in stream view");
-#if !TARGET_OS_TV
-    // A window opened for this stream closes when you disconnect (errors leave
-    // it open on its host list so their message stays readable).
-    if (self.mainFrameViewcontroller.isStreamWindow) {
-        UISceneSession *session = (_streamScene ?: self.view.window.windowScene).session;
-        if (session) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [UIApplication.sharedApplication requestSceneSessionDestruction:session options:nil errorHandler:^(NSError *error) {
-                    Log(LOG_W, @"Closing stream window failed: %@", error);
-                }];
-            });
-        }
-    }
-#endif
     // Quit App on Disconnect (Settings, on unless turned off): quitting makes
     // Sunshine run its prep-cmd undo now instead of waiting for a resume.
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if ([defaults objectForKey:@"MBQuitAppOnDisconnect"] == nil || [defaults boolForKey:@"MBQuitAppOnDisconnect"]) {
+    BOOL quitApp = [defaults objectForKey:@"MBQuitAppOnDisconnect"] == nil || [defaults boolForKey:@"MBQuitAppOnDisconnect"];
+    if ([self closeStreamWindowQuittingApp:quitApp]) return;
+    if (quitApp) {
         // Quietly: back to the app list at once, no loading screen.
         [self returnToMainFrame];
         [self.mainFrameViewcontroller quitLaunchedAppInBackground];
@@ -2003,6 +2025,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 }
 
 - (void)disconnectAndQuitApp{
+    if ([self closeStreamWindowQuittingApp:YES]) return;
     [self returnToMainFrame];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         sleep(2);
