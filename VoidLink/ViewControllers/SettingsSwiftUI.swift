@@ -4663,8 +4663,17 @@ final class SettingsSession: NSObject, ObservableObject {
     private func nativeSafeAreaResolution(for window: UIWindow) -> CGSize {
         let size = nativeResolution(for: window.bounds.size, on: window.screen)
         let insets = window.safeAreaInsets
+        let scale = window.screen.nativeScale
+        if PublicUtils.isIPhone && size.width < size.height {
+            // Portrait iPhone: the camera island is a top inset. Leave the same
+            // room at both ends so the centered video clears it.
+            return CGSize(
+                width: size.width,
+                height: size.height - 2 * max(insets.top, insets.bottom) * scale
+            )
+        }
         return CGSize(
-            width: size.width - (insets.left + insets.right) * window.screen.nativeScale,
+            width: size.width - (insets.left + insets.right) * scale,
             height: size.height
         )
     }
@@ -8438,6 +8447,10 @@ private struct SettingsScrollViewResolver: UIViewRepresentable {
                     guard resolvedScrollView !== scrollView else { return }
                     detach()
                     resolvedScrollView = scrollView
+#if !os(tvOS)
+                    // Tapping the top of the settings menu must preserve its scroll position.
+                    scrollView.scrollsToTop = false
+#endif
                     scrollView.alwaysBounceHorizontal = false
                     scrollView.showsHorizontalScrollIndicator = false
                     scrollView.isDirectionalLockEnabled = true
@@ -8916,6 +8929,9 @@ extension SettingsViewController {
 
         if let scrollView = view as? UIScrollView {
             scrollView.isScrollEnabled = false
+#if !os(tvOS)
+            scrollView.scrollsToTop = false
+#endif
             NSLayoutConstraint.activate([
                 host.view.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor),
                 host.view.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor),
