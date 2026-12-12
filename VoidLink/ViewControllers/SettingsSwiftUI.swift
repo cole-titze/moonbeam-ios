@@ -4663,8 +4663,17 @@ final class SettingsSession: NSObject, ObservableObject {
     private func nativeSafeAreaResolution(for window: UIWindow) -> CGSize {
         let size = nativeResolution(for: window.bounds.size, on: window.screen)
         let insets = window.safeAreaInsets
+        let scale = window.screen.nativeScale
+        if PublicUtils.isIPhone && size.width < size.height {
+            // Portrait iPhone: the camera island is a top inset. Leave the same
+            // room at both ends so the centered video clears it.
+            return CGSize(
+                width: size.width,
+                height: size.height - 2 * max(insets.top, insets.bottom) * scale
+            )
+        }
         return CGSize(
-            width: size.width - (insets.left + insets.right) * window.screen.nativeScale,
+            width: size.width - (insets.left + insets.right) * scale,
             height: size.height
         )
     }
