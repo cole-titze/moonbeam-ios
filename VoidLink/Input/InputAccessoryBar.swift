@@ -946,8 +946,11 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
             refreshItemTitlesFromRecords()
             persistButtonRecords()
         } else {
-            buttonRecords = persistedRecords
+            buttonRecords = Self.addingUpDownArrowsOnce(to: persistedRecords)
             refreshItemTitlesFromRecords()
+            if buttonRecords.count != persistedRecords.count {
+                persistButtonRecords()
+            }
         }
     }
 
@@ -1205,6 +1208,28 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
         (UIApplication.shared.delegate as? AppDelegate)?.managedObjectContext
     }
 
+    private static let upDownArrowsMigrationKey = "InputAccessoryBarAddedUpDownArrows"
+
+    /// The defaults used to have only ← and →. Bars saved back then get ↑ and ↓
+    /// after ←, once; a bar without ← was customized and is left alone, and
+    /// arrows removed later are not added back.
+    private static func addingUpDownArrowsOnce(to records: [InputAccessoryBarButtonRecord]) -> [InputAccessoryBarButtonRecord] {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: upDownArrowsMigrationKey) else { return records }
+        defaults.set(true, forKey: upDownArrowsMigrationKey)
+
+        let hasUpOrDown = records.contains { $0.cmdString == "UPARR" || $0.cmdString == "DOWNARR" }
+        guard !hasUpOrDown, let leftIndex = records.firstIndex(where: { $0.cmdString == "LEFTARR" }) else {
+            return records
+        }
+        var updated = records
+        updated.insert(contentsOf: [
+            InputAccessoryBarButtonRecord(buttonLabel: "↑", cmdString: "UPARR"),
+            InputAccessoryBarButtonRecord(buttonLabel: "↓", cmdString: "DOWNARR"),
+        ], at: leftIndex + 1)
+        return updated
+    }
+
     private static var defaultButtonRecords: [InputAccessoryBarButtonRecord] {
         [
             InputAccessoryBarButtonRecord(buttonLabel: "Win", cmdString: "WIN"),
@@ -1214,6 +1239,8 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
             InputAccessoryBarButtonRecord(buttonLabel: "Shift", cmdString: "SHIFT+Null"),
             InputAccessoryBarButtonRecord(buttonLabel: "Tab", cmdString: "TAB+Null"),
             InputAccessoryBarButtonRecord(buttonLabel: "←", cmdString: "LEFTARR"),
+            InputAccessoryBarButtonRecord(buttonLabel: "↑", cmdString: "UPARR"),
+            InputAccessoryBarButtonRecord(buttonLabel: "↓", cmdString: "DOWNARR"),
             InputAccessoryBarButtonRecord(buttonLabel: "→", cmdString: "RIGHTARR"),
             InputAccessoryBarButtonRecord(buttonLabel: "PgUp", cmdString: "PgUp"),
             InputAccessoryBarButtonRecord(buttonLabel: "PgDn", cmdString: "PgDown"),
