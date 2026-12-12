@@ -101,10 +101,9 @@ static PLT_THREAD invalidateRefFramesThread;
 static PLT_THREAD requestIdrFrameThread;
 static PLT_THREAD controlReceiveThread;
 static PLT_THREAD asyncCallbackThread;
-static uint32_t lastGoodFrame;
-static uint32_t lastSeenFrame;
-static bool stopping;
-static bool disconnectPending;
+static atomic_uint lastSeenFrame;
+static atomic_bool stopping;
+static atomic_bool disconnectPending;
 static atomic_bool hdrEnabled;
 static SS_HDR_METADATA hdrMetadata;
 static PLT_MUTEX hdrMutex;
@@ -157,7 +156,7 @@ static PPLT_CRYPTO_CONTEXT decryptionCtx;
 
 // Initializes the control stream
 int initializeControlStream(void) {
-    stopping = false;
+    atomic_store_explicit(&stopping, false, memory_order_relaxed);
     PltCreateEvent(&idrFrameRequiredEvent);
     LbqInitializeLinkedBlockingQueue(&referenceFrameControlQueue, 20);
     LbqInitializeLinkedBlockingQueue(&frameFecStatusQueue, 8); // Limits number of frame status reports per periodic ping interval
@@ -168,9 +167,8 @@ int initializeControlStream(void) {
     atomic_store_explicit(&lastEnetRtt, 0, memory_order_relaxed);
     atomic_store_explicit(&lastEnetRttVariance, 0, memory_order_relaxed);
 
-    lastGoodFrame = 0;
-    lastSeenFrame = 0;
-    disconnectPending = false;
+    atomic_store_explicit(&lastSeenFrame, 0, memory_order_relaxed);
+    atomic_store_explicit(&disconnectPending, false, memory_order_relaxed);
     intervalGoodFrameCount = 0;
     intervalTotalFrameCount = 0;
     intervalStartTimeMs = 0;
@@ -198,7 +196,7 @@ static void freeBasicLbqList(PLINKED_BLOCKING_QUEUE_ENTRY entry) {
 
 // Cleans up control stream
 void destroyControlStream(void) {
-    LC_ASSERT(stopping);
+    LC_ASSERT(atomic_load_explicit(&stopping, memory_order_relaxed));
     PltDestroyCryptoContext(encryptionCtx);
     PltDestroyCryptoContext(decryptionCtx);
     PltCloseEvent(&idrFrameRequiredEvent);
@@ -211,7 +209,7 @@ void destroyControlStream(void) {
 }
 
 static void queueFrameInvalidationTuple(uint32_t startFrame, uint32_t endFrame) {
-    LC_ASSERT(startFrame <= endFrame);
+    LC_ASSERT(!isBefore32(endFrame, startFrame));
 
     if (isReferenceFrameInvalidationEnabled()) {
         PQUEUED_REFERENCE_FRAME_CONTROL qfit;
@@ -259,7 +257,6 @@ void connectionDetectedFrameLoss(uint32_t startFrame, uint32_t endFrame) {
 // When we receive a frame, update the number of our current frame
 // and send ACK control message if the frame is LTR
 void connectionReceivedCompleteFrame(uint32_t frameIndex, bool frameIsLTR) {
-    lastGoodFrame = frameIndex;
     intervalGoodFrameCount++;
 
     if (frameIsLTR && IS_SUNSHINE() && isReferenceFrameInvalidationEnabled()) {
@@ -303,19 +300,20 @@ void connectionSendFrameFecStatus(PSS_FRAME_FEC_STATUS fecStatus) {
 }
 
 void connectionSawFrame(uint32_t frameIndex) {
-    LC_ASSERT_VT(!isBefore32(frameIndex, lastSeenFrame));
+    uint32_t prevLastSeenFrame = atomic_load_explicit(&lastSeenFrame, memory_order_relaxed);
+    LC_ASSERT_VT(!isBefore32(frameIndex, prevLastSeenFrame));
 
     uint64_t now = PltGetMillis();
 
     // Suppress connection status warnings for the first sampling period
     // to allow the network and host to settle.
-    if (lastSeenFrame == 0) {
-        lastSeenFrame = frameIndex;
+    if (prevLastSeenFrame == 0) {
+        atomic_store_explicit(&lastSeenFrame, frameIndex, memory_order_relaxed);
         firstFrameTimeMs = now;
         return;
     }
     else if (now - firstFrameTimeMs < CONN_STATUS_SAMPLE_PERIOD) {
-        lastSeenFrame = frameIndex;
+        atomic_store_explicit(&lastSeenFrame, frameIndex, memory_order_relaxed);
         return;
     }
 
@@ -344,8 +342,8 @@ void connectionSawFrame(uint32_t frameIndex) {
         intervalGoodFrameCount = intervalTotalFrameCount = 0;
     }
 
-    intervalTotalFrameCount += frameIndex - lastSeenFrame;
-    lastSeenFrame = frameIndex;
+    intervalTotalFrameCount += frameIndex - prevLastSeenFrame;
+    atomic_store_explicit(&lastSeenFrame, frameIndex, memory_order_relaxed);
 }
 
 static void populateOutgoingIv(unsigned int seq, unsigned char* iv, int* ivSize) {
@@ -461,7 +459,7 @@ static bool decryptControlMessageToV1(uint8_t channelId, PNVCTL_ENCRYPTED_PACKET
 
     // Make sure the host isn't lying to us about the packet length
     int expectedEncLength = encPacket->length + sizeof(encPacket->encryptedHeaderType) + sizeof(encPacket->length);
-    LC_ASSERT(encPacketLength == expectedEncLength);
+    LC_ASSERT_VT(encPacketLength == expectedEncLength);
     if (encPacketLength < expectedEncLength) {
         Limelog("Length exceeds packet boundary (needed %d, got %d)\n", expectedEncLength, encPacketLength);
         return false;
@@ -514,10 +512,10 @@ static bool decryptJumboControlMessageToV1(uint8_t channelId, PNVCTL_ENCRYPTED_P
     LC_ASSERT(encPacket->encryptedHeaderType == 0x0002);
 
     // Make sure the host isn't lying to us about the packet length
-    size_t expectedEncLength = (size_t)encPacket->length + sizeof(encPacket->encryptedHeaderType) + sizeof(encPacket->length);
-    LC_ASSERT((size_t)encPacketLength == expectedEncLength);
-    if ((size_t)encPacketLength < expectedEncLength) {
-        Limelog("Length exceeds packet boundary (needed %zu, got %d)\n", expectedEncLength, encPacketLength);
+    const uint64_t expectedEncLength = (uint64_t)encPacket->length + sizeof(encPacket->encryptedHeaderType) + sizeof(encPacket->length);
+    LC_ASSERT_VT(encPacketLength >= 0 && (uint64_t)encPacketLength == expectedEncLength);
+    if (encPacketLength < 0 || (uint64_t)encPacketLength < expectedEncLength) {
+        Limelog("Length exceeds packet boundary (needed %llu, got %d)\n", (unsigned long long)expectedEncLength, encPacketLength);
         return false;
     }
 
@@ -770,7 +768,7 @@ static int ignoreDisconnectIntercept(ENetHost* host, ENetEvent* event) {
 
         if ((disconnect->header.command & ENET_PROTOCOL_COMMAND_MASK) == ENET_PROTOCOL_COMMAND_DISCONNECT) {
             Limelog("ENet disconnect event pending\n");
-            disconnectPending = true;
+            atomic_store_explicit(&disconnectPending, true, memory_order_relaxed);
             if (event) {
                 event->type = ENET_EVENT_TYPE_NONE;
             }
@@ -1023,7 +1021,7 @@ static void controlReceiveThreadFunc(void* context) {
         if (err == 0) {
             // Handle a pending disconnect after unsuccessfully polling
             // for new events to handle.
-            if (disconnectPending) {
+            if (atomic_load_explicit(&disconnectPending, memory_order_relaxed)) {
                 PltLockMutex(&enetMutex);
                 // Wait 100 ms for pending receives after a disconnect and
                 // 1 second for the pending disconnect to be processed after
@@ -1209,7 +1207,7 @@ static void controlReceiveThreadFunc(void* context) {
                         terminationErrorCode = ML_ERROR_PROTECTED_CONTENT;
                         break;
                     case 0x80030023: // NVST_DISCONN_SERVER_TERMINATED_CLOSED
-                        if (lastSeenFrame != 0) {
+                        if (atomic_load_explicit(&lastSeenFrame, memory_order_relaxed) != 0) {
                             // Pass error code 0 to notify the client that this was not an error
                             terminationErrorCode = ML_ERROR_GRACEFUL_TERMINATION;
                         }
@@ -1234,7 +1232,7 @@ static void controlReceiveThreadFunc(void* context) {
 
                     // SERVER_TERMINATED_INTENDED
                     if (terminationReason == 0x0100) {
-                        if (lastSeenFrame != 0) {
+                        if (atomic_load_explicit(&lastSeenFrame, memory_order_relaxed) != 0) {
                             // Pass error code 0 to notify the client that this was not an error
                             terminationErrorCode = ML_ERROR_GRACEFUL_TERMINATION;
                         }
@@ -1350,7 +1348,7 @@ static void requestIdrFrame(void) {
 }
 
 static void requestInvalidateReferenceFrames(uint32_t startFrame, uint32_t endFrame) {
-    LC_ASSERT(startFrame <= endFrame);
+    LC_ASSERT(!isBefore32(endFrame, startFrame));
     LC_ASSERT(isReferenceFrameInvalidationEnabled());
 
     SS_RFI_REQUEST payload = {
@@ -1419,7 +1417,7 @@ static void referenceFrameControlFunc(void* context) {
                 }
                 else {
                     // Aggregate all lost frames into one range
-                    LC_ASSERT(qfit->endFrame >= invalidateEndFrame);
+                    LC_ASSERT(!isBefore32(qfit->endFrame, invalidateEndFrame));
                     invalidateEndFrame = qfit->endFrame;
                 }
             }
@@ -1444,7 +1442,7 @@ static void requestIdrFrameFunc(void* context) {
         PltWaitForEvent(&idrFrameRequiredEvent);
         PltClearEvent(&idrFrameRequiredEvent);
 
-        if (stopping) {
+        if (atomic_load_explicit(&stopping, memory_order_relaxed)) {
             // Bail if we're stopping
             return;
         }
@@ -1459,7 +1457,7 @@ static void requestIdrFrameFunc(void* context) {
 
 // Stops the control stream
 int stopControlStream(void) {
-    stopping = true;
+    atomic_store_explicit(&stopping, true, memory_order_relaxed);
     LbqSignalQueueShutdown(&referenceFrameControlQueue);
     LbqSignalQueueShutdown(&frameFecStatusQueue);
     LbqSignalQueueDrain(&asyncCallbackQueue);
@@ -1584,7 +1582,7 @@ int startControlStream(void) {
                               LocalAddr.ss_family != 0 ? &localAddress : NULL,
                               1, CTRL_CHANNEL_COUNT, 0, 0);
     if (client == NULL) {
-        stopping = true;
+        atomic_store_explicit(&stopping, true, memory_order_relaxed);
         return -1;
     }
 
@@ -1599,7 +1597,7 @@ int startControlStream(void) {
     // Connect to the host
     peer = enet_host_connect(client, &remoteAddress, CTRL_CHANNEL_COUNT, ControlConnectData);
     if (peer == NULL) {
-        stopping = true;
+        atomic_store_explicit(&stopping, true, memory_order_relaxed);
         enet_host_destroy(client);
         client = NULL;
         return -1;
@@ -1618,7 +1616,7 @@ int startControlStream(void) {
             Limelog("Failed to establish ENet connection on UDP port %u: unexpected event %d (error: %d)\n", ControlPortNumber, (int)event.type, LastSocketError());
         }
 
-        stopping = true;
+        atomic_store_explicit(&stopping, true, memory_order_relaxed);
         enet_peer_reset(peer);
         peer = NULL;
         enet_host_destroy(client);
@@ -1651,7 +1649,7 @@ int startControlStream(void) {
 
     err = PltCreateThread("ControlRecv", controlReceiveThreadFunc, NULL, &controlReceiveThread);
     if (err != 0) {
-        stopping = true;
+        atomic_store_explicit(&stopping, true, memory_order_relaxed);
         enet_peer_disconnect_now(peer, 0);
         peer = NULL;
         enet_host_destroy(client);
@@ -1668,7 +1666,7 @@ int startControlStream(void) {
                          false)) {
         Limelog("Start A failed: %d\n", (int)LastSocketError());
         err = LastSocketFail();
-        stopping = true;
+        atomic_store_explicit(&stopping, true, memory_order_relaxed);
         ConnectionInterrupted = true;
 
         PltInterruptThread(&controlReceiveThread);
@@ -1690,7 +1688,7 @@ int startControlStream(void) {
                          false)) {
         Limelog("Start B failed: %d\n", (int)LastSocketError());
         err = LastSocketFail();
-        stopping = true;
+        atomic_store_explicit(&stopping, true, memory_order_relaxed);
         ConnectionInterrupted = true;
 
         PltInterruptThread(&controlReceiveThread);
@@ -1705,7 +1703,7 @@ int startControlStream(void) {
 
     err = PltCreateThread("LossStats", lossStatsThreadFunc, NULL, &lossStatsThread);
     if (err != 0) {
-        stopping = true;
+        atomic_store_explicit(&stopping, true, memory_order_relaxed);
         ConnectionInterrupted = true;
 
         PltInterruptThread(&controlReceiveThread);
@@ -1720,7 +1718,7 @@ int startControlStream(void) {
 
     err = PltCreateThread("ReqIdrFrame", requestIdrFrameFunc, NULL, &requestIdrFrameThread);
     if (err != 0) {
-        stopping = true;
+        atomic_store_explicit(&stopping, true, memory_order_relaxed);
         ConnectionInterrupted = true;
 
         PltInterruptThread(&lossStatsThread);
@@ -1739,7 +1737,7 @@ int startControlStream(void) {
 
     err = PltCreateThread("CtrlAsyncCb", asyncCallbackThreadFunc, NULL, &asyncCallbackThread);
     if (err != 0) {
-        stopping = true;
+        atomic_store_explicit(&stopping, true, memory_order_relaxed);
         PltSetEvent(&idrFrameRequiredEvent);
         ConnectionInterrupted = true;
 
@@ -1764,7 +1762,7 @@ int startControlStream(void) {
     if (isReferenceFrameInvalidationEnabled()) {
         err = PltCreateThread("InvRefFrames", referenceFrameControlFunc, NULL, &invalidateRefFramesThread);
         if (err != 0) {
-            stopping = true;
+            atomic_store_explicit(&stopping, true, memory_order_relaxed);
             PltSetEvent(&idrFrameRequiredEvent);
             LbqSignalQueueShutdown(&asyncCallbackQueue);
             ConnectionInterrupted = true;
@@ -1798,7 +1796,7 @@ bool LiGetCurrentHostDisplayHdrMode(void) {
 }
 
 bool LiGetHdrMetadata(PSS_HDR_METADATA metadata) {
-    if (!IS_SUNSHINE() || !atomic_load_explicit(&hdrEnabled, memory_order_acquire)) {
+    if (metadata == NULL || !IS_SUNSHINE() || !atomic_load_explicit(&hdrEnabled, memory_order_acquire)) {
         return false;
     }
 

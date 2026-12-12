@@ -3,6 +3,39 @@
 #ifdef USE_PSA_CRYPTO
 #include <psa/crypto.h>
 #include <stdlib.h>
+
+#define PSA_INIT_NOT_STARTED 0
+#define PSA_INIT_IN_PROGRESS 1
+#define PSA_INIT_COMPLETED   2
+
+static atomic_int psaInitState = PSA_INIT_NOT_STARTED;
+
+static bool ensurePsaCryptoInit(void) {
+    if (atomic_load_explicit(&psaInitState, memory_order_acquire) == PSA_INIT_COMPLETED) {
+        return true;
+    }
+
+    for (;;) {
+        int expected = PSA_INIT_NOT_STARTED;
+        if (atomic_compare_exchange_strong_explicit(&psaInitState, &expected,
+                PSA_INIT_IN_PROGRESS, memory_order_acq_rel, memory_order_acquire)) {
+            if (psa_crypto_init() == PSA_SUCCESS) {
+                atomic_store_explicit(&psaInitState, PSA_INIT_COMPLETED, memory_order_release);
+                return true;
+            }
+            else {
+                atomic_store_explicit(&psaInitState, PSA_INIT_NOT_STARTED, memory_order_release);
+                return false;
+            }
+        }
+        else if (expected == PSA_INIT_COMPLETED) {
+            return true;
+        }
+        else {
+            PltSleepMs(1);
+        }
+    }
+}
 #else
 #include <limits.h>
 #include <openssl/asn1.h>
@@ -53,7 +86,7 @@ bool PltEncryptMessage(PPLT_CRYPTO_CONTEXT ctx, int algorithm, int flags,
         LC_ASSERT(tagLength > 0);
 
         if (!ctx->initialized) {
-            if (psa_crypto_init() != PSA_SUCCESS) {
+            if (!ensurePsaCryptoInit()) {
                 return false;
             }
 
@@ -111,7 +144,7 @@ bool PltEncryptMessage(PPLT_CRYPTO_CONTEXT ctx, int algorithm, int flags,
         LC_ASSERT(tagLength == 0);
 
         if (!ctx->initialized) {
-            if (psa_crypto_init() != PSA_SUCCESS) {
+            if (!ensurePsaCryptoInit()) {
                 return false;
             }
 
@@ -165,6 +198,7 @@ bool PltEncryptMessage(PPLT_CRYPTO_CONTEXT ctx, int algorithm, int flags,
             size_t finishLength = 0;
 
             if (psa_cipher_finish(&ctx->cipherOp, outputData + outLen, ROUND_TO_PKCS7_PADDED_LEN(inputDataLength) - outLen, &finishLength) != PSA_SUCCESS) {
+                psa_cipher_abort(&ctx->cipherOp);
                 ctx->cipherOpActive = false;
                 return false;
             }
@@ -392,7 +426,7 @@ bool PltDecryptMessage(PPLT_CRYPTO_CONTEXT ctx, int algorithm, int flags,
         LC_ASSERT(tagLength > 0);
 
         if (!ctx->initialized) {
-            if (psa_crypto_init() != PSA_SUCCESS) {
+            if (!ensurePsaCryptoInit()) {
                 return false;
             }
 
@@ -447,7 +481,7 @@ bool PltDecryptMessage(PPLT_CRYPTO_CONTEXT ctx, int algorithm, int flags,
         LC_ASSERT(tagLength == 0);
 
         if (!ctx->initialized) {
-            if (psa_crypto_init() != PSA_SUCCESS) {
+            if (!ensurePsaCryptoInit()) {
                 return false;
             }
 
@@ -496,6 +530,7 @@ bool PltDecryptMessage(PPLT_CRYPTO_CONTEXT ctx, int algorithm, int flags,
             size_t finishLength = 0;
 
             if (psa_cipher_finish(&ctx->cipherOp, outputData + outLen, outBufferSize - outLen, &finishLength) != PSA_SUCCESS) {
+                psa_cipher_abort(&ctx->cipherOp);
                 ctx->cipherOpActive = false;
                 return false;
             }
@@ -645,21 +680,35 @@ void PltDestroyCryptoContext(PPLT_CRYPTO_CONTEXT ctx) {
     free(ctx);
 }
 
-void PltGenerateRandomData(unsigned char* data, int length) {
+bool PltGenerateRandomData(unsigned char* data, int length) {
+    if (length == 0) {
+        return true;
+    }
+    if (data == NULL || length < 0) {
+        return false;
+    }
+
 #ifdef USE_PSA_CRYPTO
-    if (psa_crypto_init() != PSA_SUCCESS) {
+    if (!ensurePsaCryptoInit()) {
         Limelog("Initializing PSA crypto failed!\n");
         LC_ASSERT(false);
-        return;
+        return false;
     }
 
     if (psa_generate_random(data, length) != PSA_SUCCESS) {
         Limelog("Generating random data failed!\n");
         LC_ASSERT(false);
+        return false;
     }
 #else
-    RAND_bytes(data, length);
+    if (RAND_bytes(data, length) != 1) {
+        Limelog("Generating random data failed!\n");
+        LC_ASSERT(false);
+        return false;
+    }
 #endif
+
+    return true;
 }
 
 void PltSecureZero(void* ptr, size_t len) {

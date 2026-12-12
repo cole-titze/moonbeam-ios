@@ -3452,24 +3452,28 @@ import ObjectiveC.runtime
         }
     }
     
-    private func clearRightStickTouchPadFlag(){
-        if !hasInertia {stickOffsetVector = .zero}
-        let mixRightStickInputToGyro = (oscProfile.mapGyroTo == .mapGyroToControllerStick
-                                       && oscProfile.yawPitchToRightStick)
-        if !mixRightStickInputToGyro || self.motionHandler?.gyroMixInputStarted() != true {
-            self.onScreenControls?.clearRightStickTouchPadFlag()
+    private func clearRightStickTouchPadFlag(delay:TimeInterval = 0){
+        DispatchQueue.global().asyncAfter(deadline: .now() + delay){ [self] in
+            if !hasInertia {stickOffsetVector = .zero}
+            let mixRightStickInputToGyro = (oscProfile.mapGyroTo == .mapGyroToControllerStick
+                                            && oscProfile.yawPitchToRightStick)
+            if !mixRightStickInputToGyro || self.motionHandler?.gyroMixInputStarted() != true {
+                self.onScreenControls?.clearRightStickTouchPadFlag()
+            }
+            self.motionHandler?.mixOnScreenRightStickAndGyroInput(x: 0, y: 0)
         }
-        self.motionHandler?.mixOnScreenRightStickAndGyroInput(x: 0, y: 0)
     }
     
-    private func clearLeftStickTouchPadFlag(){
-        if !hasInertia {stickOffsetVector = .zero}
-        let mixLeftStickInputToGyro = (oscProfile.mapGyroTo == .mapGyroToControllerStick
-                                       && oscProfile.rollToLeftStick)
-        if !mixLeftStickInputToGyro || self.motionHandler?.gyroMixInputStarted() != true {
-            self.onScreenControls?.clearLeftStickTouchPadFlag()
+    private func clearLeftStickTouchPadFlag(delay:TimeInterval = 0){
+        DispatchQueue.global().asyncAfter(deadline: .now() + delay){ [self] in
+            if !hasInertia {stickOffsetVector = .zero}
+            let mixLeftStickInputToGyro = (oscProfile.mapGyroTo == .mapGyroToControllerStick
+                                           && oscProfile.rollToLeftStick)
+            if !mixLeftStickInputToGyro || self.motionHandler?.gyroMixInputStarted() != true {
+                self.onScreenControls?.clearLeftStickTouchPadFlag()
+            }
+            self.motionHandler?.mixOnScreenLeftStickAndGyroInput(x: 0, y: 0)
         }
-        self.motionHandler?.mixOnScreenLeftStickAndGyroInput(x: 0, y: 0)
     }
     
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -3507,10 +3511,10 @@ import ObjectiveC.runtime
         if !OnScreenWidgetView.editMode && !self.touchPadString.isEmpty {
             switch self.touchPadString{
             case "LSWHEEL":
-                self.clearLeftStickTouchPadFlag()
+                self.clearLeftStickTouchPadFlag(delay: 0.008)
                 self.setHiddenForStickWheelLayer(hidden: true)
             case "RSWHEEL":
-                self.clearRightStickTouchPadFlag()
+                self.clearRightStickTouchPadFlag(delay: 0.008)
                 self.setHiddenForStickWheelLayer(hidden: true)
             case "LSPAD":
                 if self.inertiaEnabled() {
@@ -3525,7 +3529,7 @@ import ObjectiveC.runtime
                     }
                     self.inertialScroller.timer?.restart()
                 }
-                else {self.clearLeftStickTouchPadFlag()}
+                else {self.clearLeftStickTouchPadFlag(delay: 0.008)}
                 if widgetType == WidgetTypeEnum.touchPad {self.resetStickIndicator()}
             case "RSPAD":
                 if self.inertiaEnabled() {
@@ -3540,7 +3544,7 @@ import ObjectiveC.runtime
                     }
                     self.inertialScroller.timer?.restart()
                 }
-                else {self.clearRightStickTouchPadFlag()}
+                else {self.clearRightStickTouchPadFlag(delay: 0.008)}
                 if widgetType == WidgetTypeEnum.touchPad {self.resetStickIndicator()}
             case "LSVPAD":
                 if self.inertiaEnabled() {
@@ -3554,7 +3558,7 @@ import ObjectiveC.runtime
                     }
                     self.inertialScroller.timer?.restart()
                 }
-                else {self.clearLeftStickTouchPadFlag()}
+                else {self.clearLeftStickTouchPadFlag(delay: 0.008)}
             case "RSVPAD":
                 if self.inertiaEnabled() {
                     if(!firstTouchMoved) {self.inertialScroller.vector = CGVector(dx: 0, dy: 0)}
@@ -3581,7 +3585,7 @@ import ObjectiveC.runtime
                     }
                     self.inertialScroller.timer?.restart()
                 }
-                else {self.clearRightStickTouchPadFlag()}
+                else {self.clearRightStickTouchPadFlag(delay: 0.008)}
             case "TRACKBALL":
                 if activeTouchesCount == 1, self.inertiaEnabled() {
                     if(mousePointerMoved){

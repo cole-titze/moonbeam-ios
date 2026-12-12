@@ -60,6 +60,25 @@ import VideoToolbox
         return UIDevice.current.userInterfaceIdiom == .pad
     }()
 
+    @objc public static let hardwareModelName: String = {
+        let identifier: String
+        #if targetEnvironment(simulator)
+        identifier = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? "Simulator"
+        #else
+        var info = utsname()
+        guard uname(&info) == 0 else { return UIDevice.current.model }
+        identifier = withUnsafeBytes(of: info.machine) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        #endif
+        return identifier
+    }()
+
+    private static let isKnownFoldablePhone: Bool = {
+        let pool: Set<String> = ["iPhone19,4"]
+        return pool.contains(hardwareModelName)
+    }()
+
     @objc public static let isFoldableIPhoneUserDefaultsKey = "isFoldableIPhone"
 
     /// Do not register a default for this key: nil means detection is still needed.
@@ -78,6 +97,8 @@ import VideoToolbox
 
     /// Resolve once on the main actor; subsequent callers only read memory.
     @objc public static var isFoldableRAMCached: Bool {
+        if isKnownFoldablePhone {return true}
+
         foldableRAMCacheLock.lock()
         let cached = foldableRAMCacheValue
         foldableRAMCacheLock.unlock()
