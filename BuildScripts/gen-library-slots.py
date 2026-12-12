@@ -12,7 +12,8 @@ copies share nothing. This script writes the app-side shim for that:
                                         that forward to the calling thread's slot
   VoidLink/Stream/LibrarySlots.symbols  the API names make-library-slots.sh exports
 
-Run it again after an upstream sync that changes Limelight.h. The subtree itself
+Run it again after an upstream sync that changes Limelight.h (CI runs it with
+--check and fails if the committed files are out of date). The subtree itself
 is never edited. tvOS keeps one stream and links the stock library, so there the
 MbLiFoo functions just call LiFoo.
 """
@@ -131,12 +132,29 @@ int MbCurrentSlot(void) { return mbThreadSlot >= 0 ? mbThreadSlot : atomic_load(
             ret, name, params, r, name, ", ".join(["MbCurrentSlot()"] + args)))
     inc.append("\n#endif\n")
 
-    with open(os.path.join(OUT_DIR, "LibrarySlots.h"), "w") as f:
-        f.write("".join(h))
-    with open(os.path.join(OUT_DIR, "LibrarySlots.inc"), "w") as f:
-        f.write("".join(inc))
-    with open(os.path.join(OUT_DIR, "LibrarySlots.symbols"), "w") as f:
-        f.write("".join(name + "\n" for _, name, _, _ in funcs))
+    outputs = {
+        "LibrarySlots.h": "".join(h),
+        "LibrarySlots.inc": "".join(inc),
+        "LibrarySlots.symbols": "".join(name + "\n" for _, name, _, _ in funcs),
+    }
+
+    if "--check" in sys.argv[1:]:
+        stale = []
+        for fname, content in outputs.items():
+            path = os.path.join(OUT_DIR, fname)
+            current = open(path).read() if os.path.exists(path) else None
+            if current != content:
+                stale.append(fname)
+        if stale:
+            print("Out of date with Limelight.h: %s" % ", ".join(stale))
+            print("Run BuildScripts/gen-library-slots.py and commit the result.")
+            sys.exit(1)
+        print("LibrarySlots files match Limelight.h (%d functions)" % len(funcs))
+        return
+
+    for fname, content in outputs.items():
+        with open(os.path.join(OUT_DIR, fname), "w") as f:
+            f.write(content)
     print("wrote %d functions" % len(funcs))
 
 
