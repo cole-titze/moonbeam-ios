@@ -25,9 +25,10 @@
 @interface ControllerSupport : NSObject
 
 @property (readonly) bool shallDisableGyroHotSwitch;
-// Set while this stream is in Picture in Picture: the hardware mouse then
-// belongs to whatever window is on screen, not the stream.
-@property (atomic) BOOL mouseInputSuspended;
+// Set while this stream is in Picture in Picture: the hardware mouse and
+// game controllers then belong to whatever window is on screen, not the
+// stream. Suspending releases anything held, so nothing sticks down.
+@property (nonatomic) BOOL inputSuspendedForPiP;
 
 +(nullable ControllerSupport*) sharedInstance;
 

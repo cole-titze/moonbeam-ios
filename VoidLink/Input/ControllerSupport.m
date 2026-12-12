@@ -385,7 +385,7 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
                             voidController.lastDeviceAccelSample = mappedDeviceAccelSample;
                             
                             // Convert g to m/s^2
-                            LiSendControllerMotionEvent((uint8_t)voidController.controllerNumber,
+                            if (!self.inputSuspendedForPiP) LiSendControllerMotionEvent((uint8_t)voidController.controllerNumber,
                                                         LI_MOTION_TYPE_ACCEL,
                                                         mappedDeviceAccelSample.x,
                                                         mappedDeviceAccelSample.y,
@@ -435,7 +435,7 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
                             return;
                         }
                         voidController.lastDeviceGyroSample = mappedDeviceGyroSample;
-                        LiSendControllerMotionEvent((uint8_t)voidController.controllerNumber,
+                        if (!self.inputSuspendedForPiP) LiSendControllerMotionEvent((uint8_t)voidController.controllerNumber,
                                                     LI_MOTION_TYPE_GYRO,
                                                     mappedDeviceGyroSample.x,
                                                     mappedDeviceGyroSample.y,
@@ -475,7 +475,7 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
                                     
                                     voidController.lastAccelSample = accelSample;
                                     
-                                    LiSendControllerMotionEvent((uint8_t)voidController.controllerNumber,
+                                    if (!self.inputSuspendedForPiP) LiSendControllerMotionEvent((uint8_t)voidController.controllerNumber,
                                                                 LI_MOTION_TYPE_ACCEL,
                                                                 accelSample.x * -9.80665f,
                                                                 accelSample.y * -9.80665f,
@@ -512,7 +512,7 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
                                     
                                     // Convert rad/s to deg/s
                                     // NSLog(@"sending controller gyro data, gyroSample data 00: %f, playerIndex: %ld, obj: %@",gyroSample.x, (long)voidController.gamepad.playerIndex, voidController);
-                                    LiSendControllerMotionEvent((uint8_t)voidController.controllerNumber,
+                                    if (!self.inputSuspendedForPiP) LiSendControllerMotionEvent((uint8_t)voidController.controllerNumber,
                                                                 LI_MOTION_TYPE_GYRO,
                                                                 self->_gyroEnabledFlag ? gyroSample.x * 57.2957795f * self->_gyroSensitivity : 0,
                                                                 self->_gyroEnabledFlag ? gyroSample.z * 57.2957795f * self->_gyroSensitivity : 0,
@@ -783,6 +783,25 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
     return (_multiController ? _controllerNumbers : 1) | (_oscEnabled ? 1 : 0);
 }
 
+-(void) setInputSuspendedForPiP:(BOOL)suspended
+{
+    if (_inputSuspendedForPiP == suspended) return;
+    _inputSuspendedForPiP = suspended;
+    // Only the instance that owns the input devices can have anything held,
+    // and its stream is the focused one the plain LiSend calls go to.
+    if (!suspended || [ControllerSupport sharedInstance] != self) return;
+
+    LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+    LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_MIDDLE);
+    LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
+    [_controllerStreamLock lock];
+    for (VoidController* controller in [_voidControllers allValues]) {
+        LiSendMultiControllerEvent(_multiController ? controller.playerIndex : 0, [self getActiveGamepadMask],
+                                   0, 0, 0, 0, 0, 0, 0);
+    }
+    [_controllerStreamLock unlock];
+}
+
 -(void) updateFinished:(VoidController*)controller
 {
     BOOL exitRequested = NO;
@@ -820,11 +839,11 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
             
             // Player 0 is always present for OSC
 #if TARGET_OS_TV
-            if(!PublicUtils.tvOSSoftkeyboardIsWorking) LiSendMultiControllerEvent(_multiController ? controller.playerIndex : 0, [self getActiveGamepadMask],
+            if(!PublicUtils.tvOSSoftkeyboardIsWorking && !self.inputSuspendedForPiP) LiSendMultiControllerEvent(_multiController ? controller.playerIndex : 0, [self getActiveGamepadMask],
                                        buttonFlags, leftTrigger, rightTrigger,
                                        leftStickX, leftStickY, rightStickX, rightStickY);
 #else
-            LiSendMultiControllerEvent(_multiController ? controller.playerIndex : 0, [self getActiveGamepadMask],
+            if (!self.inputSuspendedForPiP) LiSendMultiControllerEvent(_multiController ? controller.playerIndex : 0, [self getActiveGamepadMask],
                                        buttonFlags, leftTrigger, rightTrigger,
                                        leftStickX, leftStickY, rightStickX, rightStickY);
 #endif
@@ -1177,6 +1196,7 @@ static __weak ControllerSupport *VLSharedControllerSupport = nil;
 
 -(void) handleControllerTouchpad:(VoidController*)controller touch:(GCControllerDirectionPad*)touch index:(int)index
 {
+    if (self.inputSuspendedForPiP) return;
     controller_touch_context_t context = index == 0 ? controller.primaryTouch : controller.secondaryTouch;
     
     // This magic is courtesy of SDL
@@ -1511,7 +1531,7 @@ double rc_expo(double x, double expo) {
 -(void) registerMouseCallbacks:(GCMouse*) mouse API_AVAILABLE(ios(14.0)) {
     if (_captureMouse){
         mouse.mouseInput.mouseMovedHandler = ^(GCMouseInput * _Nonnull mouse, float deltaX, float deltaY) {
-            if (self.mouseInputSuspended) return;
+            if (self.inputSuspendedForPiP) return;
 #if !TARGET_OS_TV
             dispatch_async(dispatch_get_main_queue(), ^{
                 BOOL locked = StreamFrameViewController.sharedInstance.streamView.window.windowScene.pointerLockState.locked;
@@ -1537,28 +1557,28 @@ double rc_expo(double x, double expo) {
 
     
     mouse.mouseInput.leftButton.pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
-        if (self.mouseInputSuspended) return;
+        if (self.inputSuspendedForPiP) return;
         LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_LEFT);
     };
     mouse.mouseInput.middleButton.pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
-        if (self.mouseInputSuspended) return;
+        if (self.inputSuspendedForPiP) return;
         LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_MIDDLE);
     };
     mouse.mouseInput.rightButton.pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
-        if (self.mouseInputSuspended) return;
+        if (self.inputSuspendedForPiP) return;
         LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
     };
     
     if (mouse.mouseInput.auxiliaryButtons != nil) {
         if (mouse.mouseInput.auxiliaryButtons.count >= 1) {
             mouse.mouseInput.auxiliaryButtons[0].pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
-                if (self.mouseInputSuspended) return;
+                if (self.inputSuspendedForPiP) return;
                 LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_X1);
             };
         }
         if (mouse.mouseInput.auxiliaryButtons.count >= 2) {
             mouse.mouseInput.auxiliaryButtons[1].pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
-                if (self.mouseInputSuspended) return;
+                if (self.inputSuspendedForPiP) return;
                 LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_X2);
             };
         }
@@ -1570,7 +1590,7 @@ double rc_expo(double x, double expo) {
     // GCMouse for mice, so we will have to just use it and hope for the best.
 #if TARGET_OS_TV
     mouse.mouseInput.scroll.xAxis.valueChangedHandler = ^(GCControllerAxisInput * _Nonnull axis, float value) {
-        if (self.mouseInputSuspended) return;
+        if (self.inputSuspendedForPiP) return;
         self->accumulatedScrollX += value;
         
         short truncatedScrollX = (short)self->accumulatedScrollX;
@@ -1583,7 +1603,7 @@ double rc_expo(double x, double expo) {
         }
     };
     mouse.mouseInput.scroll.yAxis.valueChangedHandler = ^(GCControllerAxisInput * _Nonnull axis, float value) {
-        if (self.mouseInputSuspended) return;
+        if (self.inputSuspendedForPiP) return;
         self->accumulatedScrollY += value;
         
         short truncatedScrollY = (short)self->accumulatedScrollY;
