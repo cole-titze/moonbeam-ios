@@ -7437,7 +7437,7 @@ private enum SettingsItemDecorationMetrics {
 @available(iOS 14.0, tvOS 14.0, *)
 private struct SettingsRootView: View {
     @ObservedObject var store: SettingsSession
-    @State private var searchText = ""
+    @SwiftUI.State private var searchText = ""
 
     private var isSearching: Bool {
         !PublicUtils.isTVOS && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
