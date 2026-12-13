@@ -9219,7 +9219,7 @@ extension SettingsSession {
 
 @available(iOS 13.0, tvOS 13.0, *)
 extension SettingsSession {
-    /// The picker value is the selected theme's raw value (Default is 0).
+    /// The picker value is the selected theme's raw value (Moonbeam is 0).
     static var colorThemePickerValue: Int {
         ColorThemeManager.selectedTheme.rawValue
     }
@@ -9230,10 +9230,10 @@ extension SettingsSession {
         }
         return [
             SettingsMenuSection(title: nil, options: [
-                .init(value: ColorTheme.standard.rawValue, title: "Default".localized),
+                .init(value: ColorTheme.moonbeam.rawValue, title: ColorTheme.moonbeam.name),
                 .init(value: ColorTheme.autoHolidays.rawValue, title: "Auto Holidays".localized)
             ]),
-            SettingsMenuSection(title: "Colors".localized, options: options(ColorTheme.colors.filter { $0 != .standard })),
+            SettingsMenuSection(title: "Colors".localized, options: options(ColorTheme.colors)),
             SettingsMenuSection(title: "Holidays".localized, options: options(ColorTheme.holidays))
         ]
     }
@@ -9244,7 +9244,7 @@ extension SettingsSession {
     }
 
     fileprivate func colorThemePickerChanged(_ value: Int) {
-        ColorThemeManager.selectedTheme = ColorTheme(rawValue: value) ?? .standard // applies immediately
+        ColorThemeManager.selectedTheme = ColorTheme(rawValue: value) ?? .moonbeam // applies immediately
         itemRegistry.colorTheme.value = SettingsSession.colorThemePickerValue
     }
 }
