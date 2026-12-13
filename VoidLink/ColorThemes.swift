@@ -4,8 +4,9 @@
 //
 //  Selectable color themes: an accent color, a light tint over the main
 //  screens' background, and for holiday themes an optional particle
-//  animation (snow, leaves, hearts, confetti...). The default theme keeps the
-//  original look. "Auto" picks the holiday theme that matches today's date.
+//  animation (snow, leaves, hearts, confetti...). The default theme, Moonbeam,
+//  is a night sky with twinkling stars; Original keeps the plain blue look.
+//  "Auto" picks the holiday theme that matches today's date.
 //
 //  Stored in UserDefaults to avoid a database schema change.
 //
@@ -13,13 +14,17 @@
 import UIKit
 
 @objc enum ColorTheme: Int, CaseIterable {
-    case standard = 0
+    /// Raw value 0 (the unset default), so everyone who never picked a theme,
+    /// or picked the old Default, gets Moonbeam.
+    case moonbeam = 0
     case ocean = 1
     case forest = 2
     case sunset = 3
     case grape = 4
     case rose = 5
     case midnight = 6
+    /// The plain blue look that used to be the default.
+    case original = 7
 
     case autoHolidays = 100
 
@@ -33,14 +38,14 @@ import UIKit
     case christmas = 108
     case winter = 109
 
-    static let colors: [ColorTheme] = [.standard, .ocean, .forest, .sunset, .grape, .rose, .midnight]
+    static let colors: [ColorTheme] = [.original, .ocean, .forest, .sunset, .grape, .rose, .midnight]
     static let holidays: [ColorTheme] = [.newYear, .valentines, .stPatricks, .easter, .fourthOfJuly,
                                           .halloween, .thanksgiving, .christmas, .winter]
 
     /// Alternate app icon for this theme (VoidLink/AppIcons/Moonbeam-<suffix>.icon).
     var appIconSuffix: String? {
         switch self {
-        case .standard, .autoHolidays: return nil
+        case .moonbeam, .original, .autoHolidays: return nil
         case .ocean: return "Ocean"
         case .forest: return "Forest"
         case .sunset: return "Sunset"
@@ -61,7 +66,8 @@ import UIKit
 
     var name: String {
         switch self {
-        case .standard: return "Default".localized
+        case .moonbeam: return "Moonbeam"
+        case .original: return "Original".localized
         case .ocean: return "Ocean".localized
         case .forest: return "Forest".localized
         case .sunset: return "Sunset".localized
@@ -85,6 +91,8 @@ import UIKit
 /// Particle animation drawn over the main screens.
 enum ThemeParticleEffect {
     case snow, confetti, hearts, clovers, eggs, sparks, embers, leaves
+    /// Stars that stay in place and fade in and out (drawn with layers, not the emitter).
+    case stars
 }
 
 struct ThemeStyle {
@@ -94,6 +102,9 @@ struct ThemeStyle {
     let effect: ThemeParticleEffect?
     /// Colors for the particles.
     let particleColors: [UIColor]
+    /// Light-mode overrides; nil uses the values above.
+    var lightBackgroundTint: UIColor? = nil
+    var lightParticleColors: [UIColor]? = nil
 }
 
 private func rgb(_ hex: UInt32) -> UIColor {
@@ -107,12 +118,12 @@ class ColorThemeManager: NSObject {
     private static let animationsKey = "colorThemeAnimations"
     private static let matchAppIconKey = "matchAppIconToTheme"
 
-    /// The original accent (#0A84FF-ish) used by the default theme.
+    /// The original accent (#0A84FF-ish) used by the Original theme.
     static let defaultAccent = UIColor(red: 0.0, green: 0.48, blue: 1.0, alpha: 1.0)
 
     /// What the user picked (may be .autoHolidays).
     static var selectedTheme: ColorTheme {
-        get { ColorTheme(rawValue: UserDefaults.standard.integer(forKey: themeKey)) ?? .standard }
+        get { ColorTheme(rawValue: UserDefaults.standard.integer(forKey: themeKey)) ?? .moonbeam }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: themeKey)
             themeDidChange()
@@ -168,20 +179,21 @@ class ColorThemeManager: NSObject {
 #endif
     }
 
-    /// The theme in effect now (resolves Auto to today's holiday, or Default).
+    /// The theme in effect now (resolves Auto to today's holiday, or Moonbeam).
     static var activeTheme: ColorTheme {
         let selected = selectedTheme
         guard selected == .autoHolidays else { return selected }
-        return holiday(on: Date()) ?? .standard
+        return holiday(on: Date()) ?? .moonbeam
     }
 
     static var style: ThemeStyle { style(for: activeTheme) }
 
     @objc static var accentColor: UIColor { style.accent }
 
-    /// Applies the theme's tint to a background color (unchanged for Default).
+    /// Applies the theme's tint to a background color (unchanged for Original).
     @objc static func tintedBackground(_ base: UIColor, dark: Bool) -> UIColor {
-        guard let tint = style.backgroundTint else { return base }
+        let style = self.style
+        guard let tint = dark ? style.backgroundTint : (style.lightBackgroundTint ?? style.backgroundTint) else { return base }
         return mix(base, tint, ratio: dark ? 0.16 : 0.10)
     }
 
@@ -205,7 +217,14 @@ class ColorThemeManager: NSObject {
 
     static func style(for theme: ColorTheme) -> ThemeStyle {
         switch theme {
-        case .standard, .autoHolidays:
+        case .moonbeam:
+            // Moonlight blue on a deep navy night sky; in light mode a faint
+            // lavender sky with soft indigo and gold stars.
+            return ThemeStyle(accent: rgb(0x5A78F0), backgroundTint: rgb(0x3A4BA8), effect: .stars,
+                              particleColors: [rgb(0xFFFFFF), rgb(0xCFE0FF), rgb(0xFFF1C9)],
+                              lightBackgroundTint: rgb(0xB8B0F0),
+                              lightParticleColors: [rgb(0x5A60C8), rgb(0x7B6FD6), rgb(0xD4A94A)])
+        case .original, .autoHolidays:
             return ThemeStyle(accent: defaultAccent, backgroundTint: nil, effect: nil, particleColors: [])
         case .ocean:
             return ThemeStyle(accent: rgb(0x0FA3B1), backgroundTint: rgb(0x0FA3B1), effect: nil, particleColors: [])
@@ -313,14 +332,19 @@ class ColorThemeManager: NSObject {
 /// Stops when off screen, when animations are off, or with Reduce Motion.
 @objc class ThemeEffectsView: UIView {
     private let emitter = CAEmitterLayer()
+    private let starsLayer = CALayer()
     private var running = false
     private var configuredTheme: ColorTheme?
+    /// Colors and size the current stars were laid out for.
+    private var starsKey: String?
+    private var starColors: [UIColor] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         backgroundColor = .clear
         layer.addSublayer(emitter)
+        layer.addSublayer(starsLayer)
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(refresh), name: Notification.Name(ThemeManager.ThemeDidChangeNotification), object: nil)
 #if os(iOS)
@@ -337,6 +361,7 @@ class ColorThemeManager: NSObject {
         super.layoutSubviews()
         emitter.frame = bounds
         updateEmitterGeometry()
+        layoutStars()
     }
 
     /// Call when the screen appears/disappears.
@@ -353,8 +378,21 @@ class ColorThemeManager: NSObject {
             emitter.birthRate = 0
             emitter.emitterCells = nil
             configuredTheme = nil
+            clearStars()
             return
         }
+        if effect == .stars {
+            emitter.birthRate = 0
+            emitter.emitterCells = nil
+            configuredTheme = nil
+            let dark = ThemeManager.userInterfaceStyle() != .light
+            starColors = dark ? style.particleColors : (style.lightParticleColors ?? style.particleColors)
+            // Rebuild on every refresh: also restarts the animations after the app returns.
+            starsKey = nil
+            layoutStars()
+            return
+        }
+        clearStars()
         if configuredTheme != theme {
             configuredTheme = theme
             emitter.emitterCells = cells(for: effect, colors: style.particleColors)
@@ -365,6 +403,76 @@ class ColorThemeManager: NSObject {
     }
 
     private var currentEffect: ThemeParticleEffect?
+
+    private func clearStars() {
+        starsLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
+        starsKey = nil
+        starColors = []
+    }
+
+    /// Scatters stars over the view; each fades in and out on its own slow cycle.
+    private func layoutStars() {
+        guard !starColors.isEmpty, bounds.width > 0, bounds.height > 0 else { return }
+        let dark = ThemeManager.userInterfaceStyle() != .light
+        let key = "\(dark)-\(Int(bounds.width))x\(Int(bounds.height))"
+        guard key != starsKey else { return }
+        starsKey = key
+        starsLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        starsLayer.frame = bounds
+        let count = min(140, max(30, Int(bounds.width * bounds.height / 7000)))
+        for index in 0..<count {
+            let color = starColors[index % starColors.count]
+            let sparkle = index % 9 == 0
+            let size: CGFloat = sparkle ? .random(in: 9...13) : .random(in: 2...4.5)
+            let star = CALayer()
+            star.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            star.position = CGPoint(x: .random(in: 0...bounds.width), y: .random(in: 0...bounds.height))
+            star.contents = Self.starImage(color: color, sparkle: sparkle)?.cgImage
+            star.opacity = 0
+            // Fainter in light mode so the stars don't compete with the content.
+            let peak = dark ? Float.random(in: 0.55...0.95) : Float.random(in: 0.3...0.55)
+            let twinkle = CAKeyframeAnimation(keyPath: "opacity")
+            twinkle.values = [peak * 0.1, peak, peak * 0.1]
+            twinkle.keyTimes = [0, 0.5, 1]
+            twinkle.duration = .random(in: 2.5...6)
+            twinkle.timeOffset = .random(in: 0...twinkle.duration)
+            twinkle.repeatCount = .infinity
+            twinkle.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            twinkle.isRemovedOnCompletion = false
+            star.add(twinkle, forKey: "twinkle")
+            starsLayer.addSublayer(star)
+        }
+        CATransaction.commit()
+    }
+
+    private static var starImages: [String: UIImage] = [:]
+
+    /// A soft glowing dot, or (for a few bigger stars) a four-point sparkle.
+    private static func starImage(color: UIColor, sparkle: Bool) -> UIImage? {
+        let cacheKey = "\(sparkle)-\(color.description)"
+        if let cached = starImages[cacheKey] { return cached }
+        let size: CGFloat = 28
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
+        let image = renderer.image { context in
+            if sparkle,
+               let symbol = UIImage(systemName: "sparkle", withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.8))?
+                .withTintColor(color, renderingMode: .alwaysOriginal) {
+                symbol.draw(in: CGRect(x: (size - symbol.size.width) / 2, y: (size - symbol.size.height) / 2,
+                                       width: symbol.size.width, height: symbol.size.height))
+                return
+            }
+            let colors = [color.cgColor, color.withAlphaComponent(0.6).cgColor, color.withAlphaComponent(0).cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.35, 1]) {
+                let center = CGPoint(x: size / 2, y: size / 2)
+                context.cgContext.drawRadialGradient(gradient, startCenter: center, startRadius: 0,
+                                                     endCenter: center, endRadius: size / 2, options: [])
+            }
+        }
+        starImages[cacheKey] = image
+        return image
+    }
 
     private func updateEmitterGeometry() {
         guard let effect = currentEffect else { return }
@@ -432,6 +540,9 @@ class ColorThemeManager: NSObject {
                 cell.spin = 0.6; cell.spinRange = 1.5
                 cell.scale = 0.45; cell.scaleRange = 0.25
                 cell.alphaRange = 0.4
+            case .stars:
+                // Drawn by starsLayer, never by the emitter.
+                cell.birthRate = 0
             case .embers:
                 cell.birthRate = 5 / perColor
                 cell.lifetime = 20
@@ -455,7 +566,7 @@ class ColorThemeManager: NSObject {
         case .clovers: symbol = "suit.club.fill"
         case .leaves: symbol = "leaf.fill"
         case .sparks: symbol = variant % 2 == 0 ? "sparkle" : "star.fill"
-        case .confetti, .eggs, .embers: symbol = nil
+        case .confetti, .eggs, .embers, .stars: symbol = nil
         }
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
         return renderer.image { context in
