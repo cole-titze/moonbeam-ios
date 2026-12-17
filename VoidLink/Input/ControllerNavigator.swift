@@ -1997,6 +1997,7 @@ extension SettingsViewController: ControllerUINavigationDelegate {
         overlayView.translatesAutoresizingMaskIntoConstraints = false
         overlayView.isUserInteractionEnabled = false
         overlayView.backgroundColor = ThemeManager.appPrimaryColorWithAlpha
+        ControllerNavigationHighlightTheme.track(overlay: overlayView)
         overlayView.layer.cornerRadius = 8
         overlayView.layer.cornerCurve = .continuous
         overlayView.layer.masksToBounds = true
@@ -2145,7 +2146,8 @@ extension ControllerCollectionNavigationDelegate {
             highlightedView.layer.borderWidth = 3
         }
         else {
-            highlightedView.layer.borderColor = ThemeManager.appPrimaryColor.withAlphaComponent(isDarkTheme ? 0.85 : 0.93).cgColor
+            highlightedView.layer.borderColor = ControllerNavigationHighlightTheme.borderColor(isDark: isDarkTheme)
+            ControllerNavigationHighlightTheme.track(border: highlightedView)
             if PublicUtils.isTVOS {
                 highlightedView.layer.borderWidth = (self is HostCollectionViewController) ? 6 : 6.5
             }
@@ -2883,4 +2885,47 @@ extension StreamFrameViewController: ControllerUINavigationDelegate {
     func restoreControllerNavigationHighlightAfterSettingsModeSwitch() {}
     func uiWidgetActionForControllerNavigator(forward: Bool, from navigation: ControllerNavigationElement) {}
     func uiButtonActionForControllerNavigator(pressed: Bool, from navigation: ControllerNavigationElement) {}
+}
+
+/// Controller highlights copy the theme color when they're drawn. Recolor the live ones when the
+/// theme changes, so they don't keep the old theme's color until the next move.
+enum ControllerNavigationHighlightTheme {
+    private static weak var overlay: UIView?
+    private static let borders = NSHashTable<UIView>.weakObjects()
+    private static var observer: NSObjectProtocol?
+
+    static func borderColor(isDark: Bool) -> CGColor {
+        ThemeManager.appPrimaryColor.withAlphaComponent(isDark ? 0.85 : 0.93).cgColor
+    }
+
+    static func track(overlay view: UIView) {
+        observeThemeChanges()
+        overlay = view
+    }
+
+    static func track(border view: UIView) {
+        observeThemeChanges()
+        borders.add(view)
+    }
+
+    private static func observeThemeChanges() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: Notification.Name(ThemeManager.ThemeDidChangeNotification),
+            object: nil, queue: .main
+        ) { _ in refresh() }
+    }
+
+    private static func refresh() {
+        overlay?.backgroundColor = ThemeManager.appPrimaryColorWithAlpha
+        let color = borderColor(isDark: ThemeManager.userInterfaceStyle() == .dark)
+        for view in borders.allObjects {
+            // Cleared highlights have no border left; leave those alone.
+            guard view.layer.borderWidth > 0, view.layer.borderColor != nil else {
+                borders.remove(view)
+                continue
+            }
+            view.layer.borderColor = color
+        }
+    }
 }
