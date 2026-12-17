@@ -1233,18 +1233,33 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 }
 
 - (void)handleWidgetLayoutGesture{
-    [self prepareGameProfileSelector];
     [self openWidgetLayoutTool];
 }
+
+#if !TARGET_OS_TV
+// Both actions can be released by one slide over overlapping widgets. Claim the
+// editor session before saving, clearing widgets or changing controller state.
+- (BOOL)beginWidgetToolPresentation {
+    NSAssert(NSThread.isMainThread, @"Widget tools must be presented on the main thread");
+    UIViewController *presented = self.presentedViewController;
+    BOOL toolboxIsClosing = presented == toolBoxViewController && presented.isBeingDismissed;
+    if (!_streamView || _streamView.widgetToolOpened || !self.view.window || self.isBeingDismissed ||
+        (presented && !toolboxIsClosing)) return NO;
+    _streamView.widgetToolOpened = YES;
+    return YES;
+}
+#endif
 
 - (void)openWidgetLayoutTool{
 #if TARGET_OS_TV
     return;
 #else
+    if (![self beginWidgetToolPresentation]) return;
     [_streamView saveStreamingGameProfileChanges];
-    _streamView.widgetToolOpened = true;
     [self->_streamView disableOnScreenControls];
     [self->_streamView clearOnScreenWidgets]; // clear all onScreenKeyboardButtons before entering edit mode
+    // Create a fresh editor for every entry, including the on-screen widget action.
+    [self prepareGameProfileSelector];
     _layoutOnScreenControlsVC.quickSwitchEnabled = false;
     _layoutOnScreenControlsVC.toolbarStackView.hidden = false;
     _layoutOnScreenControlsVC.toolbarRootView.hidden = false;
@@ -1260,16 +1275,20 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
     controller.modalPresentationStyle = UIModalPresentationFullScreen;
     [self presentViewController:controller animated:YES completion:nil];
 #else
+    if (![self beginWidgetToolPresentation]) return;
     [_streamView saveStreamingGameProfileChanges];
-    _streamView.widgetToolOpened = true;
     [self->_streamView disableOnScreenControls];
     [self->_streamView clearOnScreenWidgets]; // clear all onScreenKeyboardButtons before entering edit mode
+    [self prepareGameProfileSelector];
     _layoutOnScreenControlsVC.quickSwitchEnabled = true;
     _layoutOnScreenControlsVC.toolbarStackView.hidden = true;
     _layoutOnScreenControlsVC.toolbarRootView.hidden = true;
     _layoutOnScreenControlsVC.profileSelectorLoadingMode = loadingMode;
-    [self presentViewController:_layoutOnScreenControlsVC animated:NO completion:^{
-        [self->_layoutOnScreenControlsVC presentProfileSelectorWith:loadingMode animated:false];
+    LayoutOnScreenControlsViewController *controller = _layoutOnScreenControlsVC;
+    [self presentViewController:controller animated:NO completion:^{
+        if (controller.presentingViewController) {
+            [controller presentProfileSelectorWith:loadingMode animated:false];
+        }
     }];
 #endif
 }
