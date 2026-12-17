@@ -33,6 +33,8 @@ NOT_BUILT = {
     "LiFreeHttpRequestData",
     "LiGeneratePairingPin",
     "LiFreePairingPin",
+    "LiGenerateClientKeyPair",
+    "LiFreeClientKeyPair",
 }
 
 
