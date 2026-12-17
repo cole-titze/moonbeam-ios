@@ -99,6 +99,18 @@ final class UIAppView: UIButton {
         layer.shouldRasterize = false
         if #available(iOS 13.4, *) {
             isPointerInteractionEnabled = true
+            // The default highlight is a plain rectangle; follow the tile's rounded corners.
+            pointerStyleProvider = { button, _, _ in
+                let params = UIPreviewParameters()
+                params.visiblePath = UIBezierPath(roundedRect: button.bounds, cornerRadius: button.layer.cornerRadius)
+                let preview = UITargetedPreview(view: button, parameters: params)
+                // No explicit shape: the pointer takes the preview's rounded visible path.
+                return UIPointerStyle(effect: .highlight(preview))
+            }
+        }
+        if #available(iOS 17.0, *) {
+            // Hover effects (Apple Vision Pro, iPadOS 17+) use the same rounded shape.
+            hoverStyle = UIHoverStyle(shape: .rect(cornerRadius: layer.cornerRadius))
         }
         #endif
 

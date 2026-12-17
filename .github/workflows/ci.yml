@@ -99,7 +99,8 @@ jobs:
       # The Metal video renderer's shaders need Xcode's optional Metal Toolchain
       - name: Install Metal Toolchain
         run: |
-          if xcrun -f metal >/dev/null 2>&1; then echo "already installed"; exit 0; fi
+          # Run it: Xcode 27.3 ships a metal stub that `xcrun -f` finds even without the toolchain.
+          if xcrun metal --version >/dev/null 2>&1; then echo "already installed"; exit 0; fi
           xcodebuild -downloadComponent MetalToolchain
 
       # CI only checks that everything compiles: build Apple Silicon only (no
