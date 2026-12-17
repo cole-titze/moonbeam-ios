@@ -938,6 +938,7 @@ typedef struct _RTP_AUDIO_STATS {
     uint32_t packetCountOOS;           // out-of-sequence packets
     uint32_t packetCountInvalid;       // corrupted packets, etc
     uint32_t packetCountFecInvalid;    // invalid FEC packet
+    uint32_t byteCountReceived;        // total bytes received (audio and FEC, with RTP headers); wraps around
 } RTP_AUDIO_STATS, *PRTP_AUDIO_STATS;
 
 void LiGetRTPAudioStats(PRTP_AUDIO_STATS stats);
@@ -953,6 +954,7 @@ typedef struct _RTP_VIDEO_STATS {
     uint32_t packetCountOOS;           // out-of-sequence packets
     uint32_t packetCountInvalid;       // corrupted packets, etc
     uint32_t packetCountFecInvalid;    // invalid FEC packet
+    uint32_t byteCountReceived;        // total bytes received (video and FEC, with RTP headers); wraps around
 } RTP_VIDEO_STATS, *PRTP_VIDEO_STATS;
 
 void LiGetRTPVideoStats(PRTP_VIDEO_STATS stats);
@@ -1068,6 +1070,49 @@ uint32_t LiGetHostFeatureFlags(void);
 // This function returns a pairing PIN string. It must be freed by calling LiFreePairingPin().
 char* LiGeneratePairingPin(void);
 void LiFreePairingPin(char* pin);
+
+typedef struct _CLIENT_KEYPAIR {
+    const char* clientCertPem;
+    const char* clientKeyPem;
+} CLIENT_KEYPAIR, *PCLIENT_KEYPAIR;
+
+typedef struct _CLIENT_KEYPAIR_CONFIG {
+    // Optional; defaults to "RSA". Supported values include "RSA", "EC"/"ECDSA"
+    // (OpenSSL 1.1+), or any OpenSSL 3.0+ EVP_PKEY_Q_keygen algorithm name
+    // (e.g., "ED25519", "ML-DSA-65" on OpenSSL 3.5+).
+    //
+    // When compiled with OpenSSL 4.0 and later, ML-DSA private keys default to
+    // the more compatible "seed" form. OpenSSL 3.x will write keys in "both"
+    // form which some cryptography libraries will reject.
+    const char* algorithm;
+
+    // Optional; key size in bits for "RSA" (defaults to "4096"), or curve name
+    // for "EC"/"ECDSA" (defaults to "P-384"). Must be NULL for algorithms that
+    // do not accept a parameter.
+    const char* parameter;
+
+    // Optional; Subject/Issuer Common Name (UTF-8, max 64 characters per RFC 5280).
+    // Defaults to "NVIDIA GameStream Client" if NULL or empty.
+    const char* commonName;
+
+    // Optional; certificate validity period in days from the current time. Defaults to
+    // 7300 (20 years) if 0. notBefore is backdated by 2 days to tolerate timezone/RTC skew,
+    // so total certificate span is validityDays + 2 days.
+    uint32_t validityDays;
+} CLIENT_KEYPAIR_CONFIG, *PCLIENT_KEYPAIR_CONFIG;
+
+// This function generates an RFC 5280-compliant self-signed X.509v3 client
+// certificate and private key PEM pair. Pass NULL (or a zero-initialized config)
+// to use all defaults (RSA-4096, CN="NVIDIA GameStream Client", 20-year validity).
+//
+// GeForce Experience only supports pairing with RSA-2048 client certificates,
+// so the default must be overridden using an explicit CLIENT_KEYPAIR_CONFIG
+// specifying RSA-2048 to support pairing with those legacy hosts.
+//
+// Returns NULL if any specified config option is invalid or unsupported.
+// The returned keypair must be freed by calling LiFreeClientKeyPair().
+PCLIENT_KEYPAIR LiGenerateClientKeyPair(const CLIENT_KEYPAIR_CONFIG* config);
+void LiFreeClientKeyPair(PCLIENT_KEYPAIR keyPair);
 
 typedef struct _PAIRING_CONTEXT PAIRING_CONTEXT, *PPAIRING_CONTEXT;
 
