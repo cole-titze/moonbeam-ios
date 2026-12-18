@@ -1214,7 +1214,8 @@ private let defaultFavoriteSettingIdentifiers = [
     "floatingKeyboardButtonStack",
 
     // Peripherals (Mac hosts)
-    "swapCommandControlStack"
+    "swapCommandControlStack",
+    "reverseMouseWheelDirectionStack"
 ]
 
 private func migratedFavoriteSettingIdentifiers(_ identifiers: [String]) -> [String] {
@@ -1301,6 +1302,7 @@ private func favoriteIdentifiersAddingNewDefaults(_ identifiers: [String]) -> [S
     ids = favoriteIdentifiersAddingOnce(ids, .unlockDisplayOrientation, flagKey: "FavoriteSettingsDisplayRotationAdded")
     ids = favoriteIdentifiersAddingOnce(ids, .floatingKeyboardButton, flagKey: "FavoriteSettingsFloatingKeyboardButtonAdded")
     ids = favoriteIdentifiersAddingOnce(ids, .swapCommandControl, flagKey: "FavoriteSettingsSwapCommandControlAdded")
+    ids = favoriteIdentifiersAddingOnce(ids, .reverseMouseWheelDirection, flagKey: "FavoriteSettingsReverseMouseWheelDirectionAdded")
     return ids
 }
 
