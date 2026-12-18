@@ -859,6 +859,14 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
     _viewJustLoaded = false;
     _deviceWindow = self.view.window;
     if (self.view.window.windowScene) _streamScene = self.view.window.windowScene;
+    // Name the window after what it streams, so multiple stream windows
+    // can be told apart (Mac/iPad window title and app switcher).
+    if (@available(iOS 13.0, tvOS 13.0, *)) {
+        NSString *hostName = self.streamConfig.hostName;
+        NSString *appName = self.streamConfig.appName;
+        if (hostName.length && appName.length) _streamScene.title = [NSString stringWithFormat:@"%@ – %@", hostName, appName];
+        else if (hostName.length) _streamScene.title = hostName;
+    }
     if (self.view.window.isKeyWindow) [self focusThisStream];
 #if !TARGET_OS_TV
     [self captureStreamOrientationIfNeeded];
@@ -1737,6 +1745,9 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 #if !TARGET_OS_TV
     [self endStreamOrientationLock];
 #endif
+    if (@available(iOS 13.0, tvOS 13.0, *)) {
+        _streamScene.title = nil; // back to the app's name
+    }
     if (@available(iOS 13.0, *)) {
         // [ControllerNavigator setUINavigationDelegate:[_mainFrameViewcontroller isInAppView] ? _mainFrameViewcontroller : _mainFrameViewcontroller.hostCollectionVC];
         [ControllerNavigator restorePreviousUINavigationDelegateWithIfCurrentDelegateIs:self];

@@ -1426,6 +1426,7 @@ static NSString* const HostModeKey = @"MBHostMode";
     _streamConfig = [[StreamConfiguration alloc] init];
     _streamConfig.host = app.host.activeAddress;
     _streamConfig.hostUUID = app.host.uuid;
+    _streamConfig.hostName = app.host.name;
     _streamConfig.httpsPort = app.host.httpsPort;
     _streamConfig.appID = app.id;
     _streamConfig.appName = app.name;
