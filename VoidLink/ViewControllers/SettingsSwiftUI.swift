@@ -1211,7 +1211,10 @@ private let defaultFavoriteSettingIdentifiers = [
     "backgroundSessionTimerStack",
     "quitAppOnDisconnectStack",
     "unlockDisplayOrientationStack",
-    "floatingKeyboardButtonStack"
+    "floatingKeyboardButtonStack",
+
+    // Peripherals (Mac hosts)
+    "swapCommandControlStack"
 ]
 
 private func migratedFavoriteSettingIdentifiers(_ identifiers: [String]) -> [String] {
@@ -1297,6 +1300,7 @@ private func favoriteIdentifiersAddingNewDefaults(_ identifiers: [String]) -> [S
     var ids = favoriteIdentifiersAddingOnce(identifiers, .quitAppOnDisconnect, flagKey: "FavoriteSettingsQuitAppOnDisconnectAdded")
     ids = favoriteIdentifiersAddingOnce(ids, .unlockDisplayOrientation, flagKey: "FavoriteSettingsDisplayRotationAdded")
     ids = favoriteIdentifiersAddingOnce(ids, .floatingKeyboardButton, flagKey: "FavoriteSettingsFloatingKeyboardButtonAdded")
+    ids = favoriteIdentifiersAddingOnce(ids, .swapCommandControl, flagKey: "FavoriteSettingsSwapCommandControlAdded")
     return ids
 }
 
