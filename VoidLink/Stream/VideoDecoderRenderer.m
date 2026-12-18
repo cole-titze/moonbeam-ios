@@ -26,11 +26,7 @@
 #import "ImGuiPlots.h"
 #import "VoidLink-Swift.h"
 
-#include <libavcodec/avcodec.h>
-#include <libavcodec/cbs.h>
-#include <libavcodec/cbs_av1.h>
-#include <libavformat/avio.h>
-#include <libavutil/mem.h>
+#include "AV1Config.h"
 #include <mach/mach_time.h>
 #include <math.h>
 #include <stdatomic.h>
@@ -40,10 +36,6 @@
 
 static BOOL kEnableFrameInterpolation = false;
 static __weak VideoDecoderRenderer *sActiveRenderer = nil;
-
-// Private libavformat API for writing the AV1 Codec Configuration Box
-extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
-                              int write_seq_header);
 
 @interface VideoDecoderRenderer ()
 @property (atomic, readwrite) VideoDecoderOutputFormat decoderOutputFormat;
@@ -1029,65 +1021,20 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
     }
 }
 
-- (NSData*)getAv1CodecConfigurationBox:(NSData*)frameData  {
-    AVIOContext* ioctx = NULL;
-    int err;
-
-    err = avio_open_dyn_buf(&ioctx);
-    if (err < 0) {
-        Log(LOG_E, @"avio_open_dyn_buf() failed: %d", err);
-        return nil;
-    }
-
-    // Submit the IDR frame to write the av1C blob
-    err = ff_isom_write_av1c(ioctx, (uint8_t*)frameData.bytes, (int)frameData.length, 1);
-    if (err < 0) {
-        Log(LOG_E, @"ff_isom_write_av1c() failed: %d", err);
-        // Fall-through to close and free buffer
-    }
-
-    // Close the dynbuf and get the underlying buffer back (which we must free)
-    uint8_t* av1cBuf = NULL;
-    int av1cBufLen = avio_close_dyn_buf(ioctx, &av1cBuf);
-
-    Log(LOG_I, @"av1C block is %d bytes", av1cBufLen);
-
-    // Only return data if ff_isom_write_av1c() was successful
-    NSData* data = nil;
-    if (err >= 0 && av1cBufLen > 0) {
-        data = [NSData dataWithBytes:av1cBuf length:av1cBufLen];
-    }
-    else {
-        data = nil;
-    }
-
-    av_free(av1cBuf);
-    return data;
-}
-
 // Much of this logic comes from Chrome
 - (CMVideoFormatDescriptionRef)createAV1FormatDescriptionForIDRFrame:(NSData*)frameData {
     NSMutableDictionary* extensions = [[NSMutableDictionary alloc] init];
 
-    CodedBitstreamContext* cbsCtx = NULL;
-    int err = ff_cbs_init(&cbsCtx, AV_CODEC_ID_AV1, NULL);
-    if (err < 0) {
-        Log(LOG_E, @"ff_cbs_init() failed: %d", err);
+    // Read the sequence header OBU and build the av1C box from it
+    AV1SequenceInfo seq;
+    NSMutableData* av1c = [NSMutableData dataWithLength:frameData.length + 4];
+    size_t av1cLength = 0;
+    if (AV1ParseSequence(frameData.bytes, frameData.length, &seq, av1c.mutableBytes, &av1cLength) < 0) {
+        Log(LOG_E, @"No valid AV1 sequence header in IDR frame!");
         return nil;
     }
-
-    AVPacket avPacket = {};
-    avPacket.data = (uint8_t*)frameData.bytes;
-    avPacket.size = (int)frameData.length;
-
-    // Read the sequence header OBU
-    CodedBitstreamFragment cbsFrag = {};
-    err = ff_cbs_read_packet(cbsCtx, &cbsFrag, &avPacket);
-    if (err < 0) {
-        Log(LOG_E, @"ff_cbs_read_packet() failed: %d", err);
-        ff_cbs_close(&cbsCtx);
-        return nil;
-    }
+    av1c.length = av1cLength;
+    Log(LOG_I, @"av1C block is %zu bytes", av1cLength);
 
 #define SET_CFSTR_EXTENSION(key, value) extensions[(__bridge NSString*)key] = (__bridge NSString*)(value)
 #define SET_EXTENSION(key, value) extensions[(__bridge NSString*)key] = (value)
@@ -1098,16 +1045,7 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
     // https://developer.apple.com/library/archive/qa/qa1183/_index.html
     SET_EXTENSION(kCMFormatDescriptionExtension_Depth, @24);
 
-    CodedBitstreamAV1Context* bitstreamCtx = (CodedBitstreamAV1Context*)cbsCtx->priv_data;
-    AV1RawSequenceHeader* seqHeader = bitstreamCtx->sequence_header;
-    if (seqHeader == NULL) {
-        Log(LOG_E, @"AV1 sequence header not found in IDR frame!");
-        ff_cbs_fragment_free(&cbsFrag);
-        ff_cbs_close(&cbsCtx);
-        return nil;
-    }
-
-    switch (seqHeader->color_config.color_primaries) {
+    switch (seq.colorPrimaries) {
         case 1: // CP_BT_709
             SET_CFSTR_EXTENSION(kCMFormatDescriptionExtension_ColorPrimaries,
                                 kCMFormatDescriptionColorPrimaries_ITU_R_709_2);
@@ -1124,11 +1062,11 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
             break;
 
         default:
-            Log(LOG_W, @"Unsupported color_primaries value: %d", seqHeader->color_config.color_primaries);
+            Log(LOG_W, @"Unsupported color_primaries value: %d", seq.colorPrimaries);
             break;
     }
 
-    switch (seqHeader->color_config.transfer_characteristics) {
+    switch (seq.transferCharacteristics) {
         case 1: // TC_BT_709
         case 6: // TC_BT_601
             SET_CFSTR_EXTENSION(kCMFormatDescriptionExtension_TransferFunction,
@@ -1162,11 +1100,11 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
             break;
 
         default:
-            Log(LOG_W, @"Unsupported transfer_characteristics value: %d", seqHeader->color_config.transfer_characteristics);
+            Log(LOG_W, @"Unsupported transfer_characteristics value: %d", seq.transferCharacteristics);
             break;
     }
 
-    switch (seqHeader->color_config.matrix_coefficients) {
+    switch (seq.matrixCoefficients) {
         case 1: // MC_BT_709
             SET_CFSTR_EXTENSION(kCMFormatDescriptionExtension_YCbCrMatrix,
                                 kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2);
@@ -1188,17 +1126,17 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
             break;
 
         default:
-            Log(LOG_W, @"Unsupported matrix_coefficients value: %d", seqHeader->color_config.matrix_coefficients);
+            Log(LOG_W, @"Unsupported matrix_coefficients value: %d", seq.matrixCoefficients);
             break;
     }
 
-    Log(LOG_I, @"AV1 video range: %@", seqHeader->color_config.color_range == 1 ? @"full" : @"limited");
-    SET_EXTENSION(kCMFormatDescriptionExtension_FullRangeVideo, @(seqHeader->color_config.color_range == 1));
+    Log(LOG_I, @"AV1 video range: %@", seq.colorRange == 1 ? @"full" : @"limited");
+    SET_EXTENSION(kCMFormatDescriptionExtension_FullRangeVideo, @(seq.colorRange == 1));
 
     // Progressive content
     SET_EXTENSION(kCMFormatDescriptionExtension_FieldCount, @(1));
 
-    switch (seqHeader->color_config.chroma_sample_position) {
+    switch (seq.chromaSamplePosition) {
         case 1: // CSP_VERTICAL
             SET_CFSTR_EXTENSION(kCMFormatDescriptionExtension_ChromaLocationTopField,
                                 kCMFormatDescriptionChromaLocation_Left);
@@ -1210,7 +1148,7 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
             break;
 
         default:
-            Log(LOG_W, @"Unsupported chroma_sample_position value: %d", seqHeader->color_config.chroma_sample_position);
+            Log(LOG_W, @"Unsupported chroma_sample_position value: %d", seq.chromaSamplePosition);
             break;
     }
 
@@ -1226,9 +1164,9 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
     // https://source.chromium.org/chromium/chromium/src/+/main:media/gpu/mac/vt_config_util.mm;drc=977dc02c431b4979e34c7792bc3d646f649dacb4;l=155
     extensions[(__bridge NSString*)kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] =
         @{
-            @"av1C" : [self getAv1CodecConfigurationBox:frameData],
+            @"av1C" : av1c,
         };
-    extensions[@"BitsPerComponent"] = @(bitstreamCtx->bit_depth);
+    extensions[@"BitsPerComponent"] = @(seq.bitDepth);
 
 #undef SET_EXTENSION
 #undef SET_CFSTR_EXTENSION
@@ -1236,7 +1174,7 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
     // AV1 doesn't have a special format description function like H.264 and HEVC have, so we just use the generic one
     CMVideoFormatDescriptionRef formatDesc = NULL;
     OSStatus status = CMVideoFormatDescriptionCreate(kCFAllocatorDefault, kCMVideoCodecType_AV1,
-                                                     bitstreamCtx->frame_width, bitstreamCtx->frame_height,
+                                                     seq.maxFrameWidth, seq.maxFrameHeight,
                                                      (__bridge CFDictionaryRef)extensions,
                                                      &formatDesc);
     if (status != noErr) {
@@ -1247,8 +1185,6 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
     LogOnce(LOG_I, @"AV1 extensions: %@", extensions);
     LogOnce(LOG_I, @"AV1 format description: %@", formatDesc);
 
-    ff_cbs_fragment_free(&cbsFrag);
-    ff_cbs_close(&cbsCtx);
     return formatDesc;
 }
 

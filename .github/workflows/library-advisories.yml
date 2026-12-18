@@ -1,7 +1,7 @@
 name: Library Advisories
 
 # Known vulnerabilities in the libraries Moonbeam bundles: the prebuilt FreeRDP,
-# SDL2, FFmpeg and opus in libs/, the Swift packages (OpenSSL and the rest) and
+# SDL2 and opus in libs/, the Swift packages (OpenSSL and the rest) and
 # the submodules. No scanner reads these, so
 # BuildScripts/check-library-advisories.py looks each one up in OSV and in its
 # project's GitHub security advisories. Fails while any are known; the fix is a
