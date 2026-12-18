@@ -2,14 +2,14 @@
 """Check the libraries Moonbeam bundles against known vulnerabilities.
 
 Nothing else scans these: the prebuilt static libraries in libs/ (FreeRDP,
-SDL2, FFmpeg, opus), the Swift packages in Package.resolved (OpenSSL and
+SDL2, opus), the Swift packages in Package.resolved (OpenSSL and
 friends) and the git submodules. Versions are read from the repo itself (the
 version headers, the strings compiled into the .a files, Package.resolved,
 the submodule commits), so the check follows every library bump.
 
 Two sources, because neither covers everything:
   - OSV (api.osv.dev), queried by the exact upstream commit. Good for
-    OpenSSL and FFmpeg, but weeks behind on FreeRDP.
+    OpenSSL, but weeks behind on FreeRDP.
   - GitHub repository security advisories, compared against the version.
     FreeRDP, SDL and most Swift packages publish theirs there first.
 
@@ -162,10 +162,6 @@ def libraries():
     v = ".".join(first_match(rf"define SDL_{k}\s+(\d+)", h, "SDL2").group(1)
                  for k in ("MAJOR_VERSION", "MINOR_VERSION", "PATCHLEVEL"))
     libs.append(("SDL2", v, "libsdl-org/SDL", v, github_commit("libsdl-org/SDL", f"release-{v}")))
-
-    short = binary_string("libs/FFmpeg/lib/iOS/libavutil.a",
-                          r"FFmpeg version N-\d+-g([0-9a-f]+)", "FFmpeg").group(1)
-    libs.append(("FFmpeg", f"N-…-g{short}", "FFmpeg/FFmpeg", None, github_commit("FFmpeg/FFmpeg", short)))
 
     v = binary_string("libs/opus/lib/iOS/libopus.a", r"libopus (\d+\.\d+(?:\.\d+)?)", "opus").group(1)
     libs.append(("opus", v, "xiph/opus", v, github_commit("xiph/opus", f"v{v}")))
