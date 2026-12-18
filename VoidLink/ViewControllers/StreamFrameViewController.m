@@ -2030,6 +2030,43 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 #endif
 }
 
+// The host stopped sending video and keyframe requests didn't bring it back
+// (12-18: the Mac host's screen capture restarted and the stream stayed black).
+// Reconnect once: back to the host list, then the same app again after a few
+// seconds (an immediate retry hit Sunshine's "Initial Ping Timeout"). A second
+// stall soon after shows an error instead, so a broken host can't loop.
+- (void)videoStalled {
+    if (!_holdsLibrarySlot) return;
+    static NSMutableDictionary<NSString *, NSDate *> *lastAutoReconnect;
+    if (!lastAutoReconnect) lastAutoReconnect = [NSMutableDictionary dictionary];
+    NSString *hostUUID = self.streamConfig.hostUUID, *appID = self.streamConfig.appID;
+    NSString *key = [NSString stringWithFormat:@"%@|%@", hostUUID, appID];
+    NSDate *previous = lastAutoReconnect[key];
+    MainFrameViewController *mainFrame = self.mainFrameViewcontroller;
+    if (hostUUID.length == 0 || appID.length == 0 || mainFrame == nil ||
+        (previous && -previous.timeIntervalSinceNow < 120)) {
+        Log(LOG_W, @"Video stalled again; showing an error instead of reconnecting");
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:[LocalizationHelper localizedStringForKey:@"Connection Error"]
+                                                                       message:[LocalizationHelper localizedStringForKey:@"The host stopped sending video. Check the host, then connect again."]
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:[LocalizationHelper localizedStringForKey:@"Ok"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            [self returnToMainFrame];
+        }]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    lastAutoReconnect[key] = [NSDate date];
+    Log(LOG_W, @"Video stalled; reconnecting to %@ / %@", hostUUID, appID);
+    [self returnToMainFrame];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (mainFrame.revealViewController.isStreaming || mainFrame.pendingStreamHostUUID) return;
+        Log(LOG_I, @"Reconnecting after a video stall");
+        mainFrame.pendingStreamHostUUID = hostUUID;
+        mainFrame.pendingStreamAppID = appID;
+        [mainFrame startPendingStreamIfNeeded];
+    });
+}
+
 - (void)finishDisconnectQuittingApp:(BOOL)quitApp {
     if (!_holdsLibrarySlot) return; // already ended
     MainFrameViewController *mainFrame = self.mainFrameViewcontroller;
