@@ -66,6 +66,13 @@ bool appDidEnterBackgroundWithoutPip = false;
     NSMutableArray *_parameterSetBuffers;
     NSData *_masteringDisplayColorVolume;
     NSData *_contentLightLevelInfo;
+    // Stall watchdog: when the host stops sending video (Sunshine always sends
+    // at least half the frame rate, even for a still screen), ask for a
+    // keyframe every few seconds and, if nothing comes, tell the stream view.
+    _Atomic uint64_t _lastVideoArrival; // mach_absolute_time of the last decode unit; 0 = none yet
+    dispatch_source_t _stallTimer;      // main queue
+    CFTimeInterval _lastStallIdrRequest;
+    BOOL _stallReported;
     CMVideoFormatDescriptionRef _formatDesc; // Owned exclusively by VideoRecv until dealloc.
     CMVideoFormatDescriptionRef _formatDescImageBuffer; // Confined to _vtq until dealloc.
     VTDecompressionSessionRef _decompressionSession;
@@ -438,8 +445,62 @@ bool appDidEnterBackgroundWithoutPip = false;
 
 # pragma mark DisplayLink vsync callback
 
+static double MachSeconds(uint64_t ticks) {
+    static mach_timebase_info_data_t tb;
+    if (tb.denom == 0) mach_timebase_info(&tb);
+    return (double)ticks * tb.numer / tb.denom / 1e9;
+}
+
+- (void)startStallWatchdog {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_stallTimer) return;
+        __weak typeof(self) weakSelf = self;
+        self->_stallTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+        dispatch_source_set_timer(self->_stallTimer, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), NSEC_PER_SEC, NSEC_PER_SEC / 10);
+        dispatch_source_set_event_handler(self->_stallTimer, ^{ [weakSelf checkVideoStall]; });
+        dispatch_resume(self->_stallTimer);
+    });
+}
+
+- (void)stopStallWatchdog {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_stallTimer) {
+            dispatch_source_cancel(self->_stallTimer);
+            self->_stallTimer = nil;
+        }
+    });
+}
+
+// Main queue, once a second.
+- (void)checkVideoStall {
+    uint64_t last = atomic_load(&_lastVideoArrival);
+    if (last == 0 || _stallReported) return;  // the library handles a stream that never starts
+    uint64_t now = mach_absolute_time();
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) {
+        // Suspended apps get no frames; start counting again when back.
+        atomic_store(&_lastVideoArrival, now);
+        return;
+    }
+    double gap = MachSeconds(now - last);
+    if (gap < 3) return;
+    CFTimeInterval t = CACurrentMediaTime();
+    if (gap >= 12) {
+        _stallReported = YES;
+        Log(LOG_W, @"No video for %.0f s after keyframe requests; reporting a stalled stream", gap);
+        id<ConnectionCallbacks> callbacks = _callbacks;
+        if ([callbacks respondsToSelector:@selector(videoStalled)]) [callbacks videoStalled];
+        return;
+    }
+    if (t - _lastStallIdrRequest >= 3) {
+        _lastStallIdrRequest = t;
+        Log(LOG_W, @"No video for %.1f s; requesting a keyframe", gap);
+        MbLiRequestIdrFrame(self->_librarySlot);
+    }
+}
+
 - (void)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate fullRange:(BOOL)fullRange
 {
+    [self startStallWatchdog];
     self->_videoFormat = videoFormat;
     self->_frameRate = frameRate;
     self->_fullRange = fullRange;
@@ -941,6 +1002,7 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
 } */
  
 - (void)stop{
+    [self stopStallWatchdog];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [self invalidateDisplayLink];
 }
@@ -959,6 +1021,7 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
 }
 
 - (void)cleanup{
+    [self stopStallWatchdog];
     @synchronized([VideoDecoderRenderer class]) {
         if (sActiveRenderer == self) {
             sActiveRenderer = nil;
@@ -1198,6 +1261,7 @@ int MbDrSubmitDecodeUnit(int slot, PDECODE_UNIT decodeUnit);
           decodeStartTime:(CFTimeInterval)decodeStartTime
 {
     OSStatus status;
+    atomic_store(&_lastVideoArrival, mach_absolute_time());
 
     // Construct a new format description object each time we receive an IDR frame
     if (du->frameType == FRAME_TYPE_IDR) {
