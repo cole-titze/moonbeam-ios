@@ -28,6 +28,7 @@
 /* #undef WITH_WIN8 */
 /* #undef WITH_AAD */
 /* #undef WITH_CAIRO */
+/* #undef WITH_LIBSMB2 */
 /* #undef WITH_SWSCALE */
 /* #undef WITH_SWSCALE_LOADING */
 /* #undef WITH_RDPSND_DSOUND */
@@ -161,6 +162,13 @@
 /* #undef CHANNEL_RDPEI */
 /* #undef CHANNEL_RDPEI_CLIENT */
 /* #undef CHANNEL_RDPEI_SERVER */
+/** If defined the Core Input channel ([MS-RDPECI]) is available.
+ *
+ *  \since version 3.35.0
+ */
+#define CHANNEL_RDPECI
+#define CHANNEL_RDPECI_CLIENT
+/* #undef CHANNEL_RDPECI_SERVER */
 /* #undef CHANNEL_RDPGFX */
 /* #undef CHANNEL_RDPGFX_CLIENT */
 /* #undef CHANNEL_RDPGFX_SERVER */
