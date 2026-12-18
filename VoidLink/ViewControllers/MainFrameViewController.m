@@ -76,6 +76,10 @@ static NSArray<UIBarButtonItem *> *VLBarButtonItems(UIBarButtonItem *first, UIBa
 }
 
 @implementation MainFrameViewController {
+    // Theme particles (Moonbeam stars, holiday effects). One per window: a
+    // shared view moved to whichever window showed it last, and a stream
+    // window turning it off left the other windows without stars.
+    ThemeEffectsView* _themeEffectsView;
     UIBarButtonItem* _addHostButton;
 #if !TARGET_OS_TV
     UITabBar* _modeTabBar;
@@ -2678,19 +2682,17 @@ static NSString* const HostModeKey = @"MBHostMode";
 #endif
 
 // Particle animation for the active color theme, drawn over the main screens.
-static ThemeEffectsView* themeEffectsView;
-
 - (void)showThemeEffects:(BOOL)active {
-    if (!themeEffectsView) {
-        themeEffectsView = [[ThemeEffectsView alloc] initWithFrame:self.view.bounds];
-        themeEffectsView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    if (!_themeEffectsView) {
+        _themeEffectsView = [[ThemeEffectsView alloc] initWithFrame:self.view.bounds];
+        _themeEffectsView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     }
     if (active) {
-        if (themeEffectsView.superview != self.view) [self.view addSubview:themeEffectsView];
-        themeEffectsView.frame = self.view.bounds;
-        [self.view bringSubviewToFront:themeEffectsView];
+        if (_themeEffectsView.superview != self.view) [self.view addSubview:_themeEffectsView];
+        _themeEffectsView.frame = self.view.bounds;
+        [self.view bringSubviewToFront:_themeEffectsView];
     }
-    [themeEffectsView setActive:active];
+    [_themeEffectsView setActive:active];
 }
 
 - (void)updateTheme {
