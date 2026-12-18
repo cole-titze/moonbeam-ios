@@ -14,3 +14,6 @@ build-home/
 *.xccheckout
 README.md
 Config/Local.xcconfig
+
+# SwiftPM build output of the test packages
+Tests/*/.build/

@@ -133,7 +133,7 @@ import CoreMedia
         } catch { return nil }
     }
 
-    /// Uses the existing FFmpeg-generated AV1CodecConfigurationRecord.
+    /// Reads the AV1CodecConfigurationRecord (av1C) built by AV1Config.c.
     static func probeAV1Configuration(_ data: Data) -> VideoBitstreamFormat? {
         let bytes = [UInt8](data)
         guard bytes.count >= 4, bytes[0] == 0x81, bytes[1] >> 5 <= 2,

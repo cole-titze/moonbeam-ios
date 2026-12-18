@@ -1,6 +1,6 @@
 Where the prebuilt static libraries come from
 
-FFmpeg (libavcodec, libavformat, libavutil) and opus:
+opus:
   Built from https://github.com/cgutman/moonlight-mobile-deps by official Moonlight's CI (AppVeyor).
   Byte-for-byte identical to the copies in https://github.com/moonlight-stream/moonlight-ios (checked by SHA-256).
 
@@ -20,3 +20,6 @@ FreeRDP (lib/{iOS,iOS-Sim}/{libfreerdp,libfreerdp-client,libwinpr}.a and include
     BuildScripts/build-freerdp.sh <FreeRDP-src> <OpenSSL.xcframework> ios-sim <out>   # simulator, arm64 only
   then strip -S each .a. include/ is <out>/install/include/{freerdp3,winpr3}.
   Not built yet: tvOS and x86_64 simulator slices.
+
+No FFmpeg: Moonbeam only used it to read the AV1 sequence header and build the av1C box,
+which VoidLink/Stream/AV1Config.c now does (tests: Tests/AV1Parsing). Don't bring it back.

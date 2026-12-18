@@ -55,6 +55,9 @@ jobs:
       - name: Address parsing
         working-directory: Tests/AddressParsing
         run: swift test
+      - name: AV1 sequence header parsing
+        working-directory: Tests/AV1Parsing
+        run: swift test
       - name: Two-stream shim matches Limelight.h
         run: python3 BuildScripts/gen-library-slots.py --check
 
