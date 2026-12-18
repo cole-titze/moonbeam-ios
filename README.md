@@ -1,5 +1,9 @@
 # Moonbeam
 
+![CI](https://github.com/cole-titze/moonbeam-ios/actions/workflows/ci.yml/badge.svg?branch=main)
+![CodeQL](https://github.com/cole-titze/moonbeam-ios/actions/workflows/codeql.yml/badge.svg?branch=main)
+![Library Advisories](https://github.com/cole-titze/moonbeam-ios/actions/workflows/library-advisories.yml/badge.svg?branch=main)
+
 Moonbeam is a remote desktop and game streaming app for iPhone, iPad and Apple TV. It streams from [Sunshine](https://github.com/LizardByte/Sunshine) hosts and has built-in VNC and RDP clients, so one app covers games and desktops.
 
 ## Features
