@@ -40,3 +40,25 @@ jobs:
             echo "::error::This PR doesn't close an issue. Add 'Closes #<issue>' to the description or link an issue in the Development sidebar."
             exit 1
           fi
+
+  # main only takes PRs from dev: everything goes through dev (and its
+  # Moonbeam Dev TestFlight build) first. Required by the main ruleset.
+  source-branch:
+    name: Source branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PRs into main come from dev
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$BASE" != "main" ]; then
+            echo "Base is $BASE, not main: nothing to check."
+          elif [ "$HEAD" = "dev" ] && [ "$HEAD_REPO" = "$REPO" ]; then
+            echo "dev -> main: OK."
+          else
+            echo "::error::PRs into main must come from dev. Retarget this PR to dev, then open a dev -> main PR."
+            exit 1
+          fi
