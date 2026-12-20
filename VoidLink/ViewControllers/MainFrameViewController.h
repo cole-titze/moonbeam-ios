@@ -38,6 +38,7 @@ extern NSString *const MoonbeamStreamWindowActivityType;
 // The stream this window was opened for; it starts as soon as the window appears.
 @property (nonatomic, copy) NSString *pendingStreamHostUUID;
 @property (nonatomic, copy) NSString *pendingStreamAppID;
+- (void)startPendingStreamIfNeeded;
 @property (nonatomic, strong) IBOutlet UIBarButtonItem *profilesButton;
 @property (weak, nonatomic) SettingsViewController *settingsViewController;
 @property (nonatomic, strong) HostCollectionViewController *hostCollectionVC;

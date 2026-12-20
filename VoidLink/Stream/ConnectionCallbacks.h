@@ -26,5 +26,9 @@
                      typeLeft:(uint8_t)typeLeft typeRight:(uint8_t)typeRight
                          left:(const uint8_t*)left right:(const uint8_t*)right;
 - (void) videoContentShown;
+@optional
+// No video from the host for a while, even after asking for keyframes
+// (e.g. the host's screen capture restarted). Called once, on the main thread.
+- (void) videoStalled;
 
 @end
