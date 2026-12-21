@@ -1288,13 +1288,17 @@ private func quitAppOnDisconnectEnabled() -> Bool {
 }
 
 /// Adds a setting that became a default favorite to a list saved before
-/// that, once (flagKey records it); removing it later sticks.
-private func favoriteIdentifiersAddingOnce(_ identifiers: [String], _ id: SettingsItemID, flagKey: String) -> [String] {
+/// that, once (flagKey records it); removing it later sticks. Goes right below
+/// `previous` if that is a favorite, otherwise last.
+private func favoriteIdentifiersAddingOnce(_ identifiers: [String], _ id: SettingsItemID, after previous: SettingsItemID? = nil,
+                                           flagKey: String) -> [String] {
     let defaults = UserDefaults.standard
     guard !defaults.bool(forKey: flagKey) else { return identifiers }
     defaults.set(true, forKey: flagKey)
     guard !identifiers.contains(id.rawValue) else { return identifiers }
-    let updated = identifiers + [id.rawValue]
+    var updated = identifiers
+    let previousIndex = previous.flatMap { updated.firstIndex(of: $0.rawValue) }
+    updated.insert(id.rawValue, at: previousIndex.map { $0 + 1 } ?? updated.endIndex)
     defaults.set(updated, forKey: settingsFavoriteIdentifiersKey)
     return updated
 }
@@ -1306,6 +1310,7 @@ private func favoriteIdentifiersAddingNewDefaults(_ identifiers: [String]) -> [S
     ids = favoriteIdentifiersAddingOnce(ids, .floatingKeyboardButton, flagKey: "FavoriteSettingsFloatingKeyboardButtonAdded")
     ids = favoriteIdentifiersAddingOnce(ids, .swapCommandControl, flagKey: "FavoriteSettingsSwapCommandControlAdded")
     ids = favoriteIdentifiersAddingOnce(ids, .reverseMouseWheelDirection, flagKey: "FavoriteSettingsReverseMouseWheelDirectionAdded")
+    ids = favoriteIdentifiersAddingOnce(ids, .frameRateSlider, after: .frameRate, flagKey: "FavoriteSettingsFrameRateSliderAdded")
     return ids
 }
 
