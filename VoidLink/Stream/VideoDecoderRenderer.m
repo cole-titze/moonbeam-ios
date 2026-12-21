@@ -251,7 +251,7 @@ bool appDidEnterBackgroundWithoutPip = false;
 
 - (NSInteger)displayLinkFrameRateForInterpolationEnabled:(BOOL)enabled {
     NSInteger multiplier = enabled ? 2 : 1;
-    return MIN(self->_frameRate * multiplier, self->_maxRefreshRate);
+    return [PublicUtils displayRateForStreamRate:self->_frameRate * multiplier maximumRate:self->_maxRefreshRate];
 }
 
 - (void)restartDisplayLinkForInterpolationEnabled:(BOOL)enabled {

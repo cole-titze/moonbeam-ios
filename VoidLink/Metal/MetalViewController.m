@@ -97,10 +97,11 @@
     // We need a no-op displaylink timer or iOS can decide to run at 60fps
     // The overhead from this should be minimal.
     _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayLinkHandler:)];
+    float displayRate = [PublicUtils displayRateForStreamRate:(NSInteger)_framerate maximumRate:(NSInteger)PublicUtils.refreshRate];
     if (@available(iOS 15.0, tvOS 15.0, *)) {
-        _displayLink.preferredFrameRateRange = CAFrameRateRangeMake(_framerate, _framerate, _framerate);
+        _displayLink.preferredFrameRateRange = CAFrameRateRangeMake(displayRate, displayRate, displayRate);
     } else {
-        _displayLink.preferredFramesPerSecond = _framerate;
+        _displayLink.preferredFramesPerSecond = displayRate;
     }
     [_displayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
 }

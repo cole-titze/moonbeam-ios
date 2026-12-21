@@ -588,6 +588,15 @@ import VideoToolbox
         return CGFloat(currentScreen.maximumFramesPerSecond)
     }
 
+    /// The rate to run the display at for a stream. A rate that doesn't divide the
+    /// screen's (90 fps on 120 Hz) gets the full refresh rate: iOS could otherwise
+    /// pick a slower one, such as 60 Hz, and frames would be dropped.
+    @objc(displayRateForStreamRate:maximumRate:)
+    public static func displayRate(forStreamRate streamRate: Int, maximumRate: Int) -> Int {
+        guard streamRate > 0, maximumRate > 0 else { return max(streamRate, maximumRate) }
+        return maximumRate.isMultiple(of: streamRate) ? streamRate : maximumRate
+    }
+
     @objc(parentViewControllerForView:)
     static func parentViewController(for view: UIView?) -> UIViewController? {
         var responder: UIResponder? = view
