@@ -1638,16 +1638,7 @@
     "7.1-channel" : {
       "extractionState" : "manual"
     },
-    "30 FPS" : {
-      "extractionState" : "manual"
-    },
-    "60 FPS" : {
-      "extractionState" : "manual"
-    },
     "90° Display Rotation" : {
-      "extractionState" : "manual"
-    },
-    "120 FPS" : {
       "extractionState" : "manual"
     },
     "360p" : {
@@ -2796,6 +2787,9 @@
       "extractionState" : "manual"
     },
     "Frame Pacing" : {
+      "extractionState" : "manual"
+    },
+    "Fine-Tune Frame Rate" : {
       "extractionState" : "manual"
     },
     "Frame Rate" : {

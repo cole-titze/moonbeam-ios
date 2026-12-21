@@ -122,19 +122,6 @@ struct SettingsPickerSelectionModel<Value: Hashable> {
     }
 }
 
-extension Array {
-    func setEnabled<Value: Hashable>(_ isEnabled: Bool, forIndex index: Int) -> [SettingsPickerOption<Value>]
-    where Element == SettingsPickerOption<Value> {
-        enumerated().map { optionIndex, option in
-            var option = option
-            if optionIndex == index {
-                option.isEnabled = isEnabled
-            }
-            return option
-        }
-    }
-}
-
 enum SettingsPickerWidthDistribution: Equatable {
     case equal
     case proportionalToContent

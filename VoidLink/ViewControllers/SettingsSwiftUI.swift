@@ -381,6 +381,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
     case resolution = "resolutionSelectorStack"
     case customResolution = "customResolutionStack"
     case frameRate = "fpsStack"
+    case frameRateSlider = "fpsSliderStack"
     case bitrate = "bitrateStack"
     case codec = "codecStack"
     case hdr = "hdrStack"
@@ -558,6 +559,7 @@ enum SettingsItemID: String, Hashable, Identifiable {
         case .resolution: return "Resolution"
         case .customResolution: return "Custom Resolution"
         case .frameRate: return "Frame Rate"
+        case .frameRateSlider: return "Fine-Tune Frame Rate"
         case .bitrate: return "Bitrate"
         case .codec: return "Preferred Codec"
         case .hdr: return "HDR"
@@ -1194,6 +1196,7 @@ private let defaultFavoriteSettingIdentifiers = [
     "streamProfileActionsStack",
     "resolutionStack",
     "fpsStack",
+    "fpsSliderStack",
     "bitrateStack",
     "codecStack",
     "hdrStack",
@@ -2147,7 +2150,7 @@ final class SettingsSession: NSObject, ObservableObject {
             customWidth = width
             customHeight = height
         }
-        itemRegistry.frameRate.value = [30, 60, 120].contains(snapshot.framerate.intValue) ? snapshot.framerate.intValue : 60
+        itemRegistry.frameRate.value = snapshot.framerate.intValue > 0 ? snapshot.framerate.intValue : 60
         let bitrateIndex = settingsBitrateIndex(for: Double(snapshot.bitrate.intValue))
         itemRegistry.bitrate.value = settingsBitrateTable[bitrateIndex]
         itemRegistry.bitrateSliderPosition.value = Double(bitrateIndex)
@@ -2715,17 +2718,32 @@ final class SettingsSession: NSObject, ObservableObject {
         return options
     }
 
-    var frameRateOptions: [SettingsPickerOption<Int>] {
-        var options = [
-            SettingsPickerOption(value: 30, title: "30 FPS".localized),
-            SettingsPickerOption(value: 60, title: "60 FPS".localized)
-        ]
-        if PublicUtils.currentScreen.maximumFramesPerSecond > 62 {
-            options.append(.init(value: 120, title: "120 FPS".localized))
-        }
-        guard itemRegistry.framePacing.value == FramePacingMode.interpolation.rawValue,
-              let lastIndex = options.indices.last else { return options }
-        return options.setEnabled(false, forIndex: lastIndex)
+    private static let minimumFrameRate = 30
+    private static let frameRateStep = 5
+
+    /// The fastest rate the current screen can show.
+    private static var screenFrameRate: Int {
+        max(60, PublicUtils.currentScreen.maximumFramesPerSecond)
+    }
+
+    /// ×2 interpolation needs a screen that can show twice the stream's rate.
+    private var maximumFrameRate: Int {
+        let interpolating = itemRegistry.framePacing.value == FramePacingMode.interpolation.rawValue
+        return max(Self.minimumFrameRate, interpolating ? Self.screenFrameRate / 2 : Self.screenFrameRate)
+    }
+
+    /// Quick choices; the slider below them sets anything in between.
+    private var frameRateOptions: [SettingsPickerOption<Int>] {
+        [30, 60, 120]
+            .filter { $0 <= Self.screenFrameRate }
+            .map { SettingsPickerOption(value: $0, title: "\($0)", isEnabled: $0 <= maximumFrameRate) }
+    }
+
+    private func setFrameRate(_ value: Int) {
+        let rate = min(maximumFrameRate, max(Self.minimumFrameRate, value))
+        guard rate != itemRegistry.frameRate.value else { return }
+        itemRegistry.frameRate.value = rate
+        updateBitrateForCurrentResolutionAndFrameRate()
     }
 
     var codecOptions: [SettingsPickerOption<Int>] {
@@ -2743,7 +2761,7 @@ final class SettingsSession: NSObject, ObservableObject {
             .init(
                 value: FramePacingMode.interpolation.rawValue,
                 title: "×2 Interpolation".localized,
-                isEnabled: FrameInterpolator.deviceSupportsInterpolation && !(isStreaming && itemRegistry.frameRate.value == 120)
+                isEnabled: FrameInterpolator.deviceSupportsInterpolation && !(isStreaming && itemRegistry.frameRate.value > 60)
             )
         ]
     }
@@ -2828,14 +2846,28 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             pickerItem(
                 \.frameRate,
-                setValue: { session, model, newValue in
-                        guard session.frameRateOptions.first(where: { $0.value == newValue })?.isEnabled == true else { return }
-                        model.value = newValue
-                        session.updateBitrateForCurrentResolutionAndFrameRate()
-                },
+                setValue: { session, _, newValue in session.setFrameRate(newValue) },
                 options: { $0.frameRateOptions },
                 distribution: .equal,
                 isVisible: { !$0.isStreaming }
+            ),
+            // Edits the same value as the buttons above.
+            SettingsItemDescriptor(
+                id: .frameRateSlider,
+                control: .slider(
+                    value: { Double($0.itemRegistry.frameRate.value) },
+                    setValue: { session, newValue in
+                        let step = Double(Self.frameRateStep)
+                        session.setFrameRate(Int((newValue / step).rounded() * step))
+                    },
+                    range: Double(Self.minimumFrameRate)...Double(Self.screenFrameRate),
+                    valueText: { "\($0.itemRegistry.frameRate.value) FPS" }
+                ),
+                isVisible: { !$0.isStreaming },
+                onNavigate: { session, forward in
+                    let step = forward ? Self.frameRateStep : -Self.frameRateStep
+                    session.setFrameRate(session.itemRegistry.frameRate.value + step)
+                }
             ),
             sliderItem(
                 \.bitrateSliderPosition,
@@ -4840,17 +4872,14 @@ final class SettingsSession: NSObject, ObservableObject {
     private func applyFramePacing(_ value: Int) {
         itemRegistry.framePacing.value = value
         if value == FramePacingMode.interpolation.rawValue {
-            retreatFrameRateFromDisabledLastOptionIfNeeded()
+            lowerFrameRateToMaximumIfNeeded()
             GenericUtils.handleFrameInterpolationPixelFormatTip(in: presentingController)
         }
     }
 
-    private func retreatFrameRateFromDisabledLastOptionIfNeeded() {
-        guard let frameRatePicker = pickerSelectionModel(for: .frameRate),
-              let maximumSelectableIndex = frameRatePicker.maximumSelectableIndex,
-              frameRatePicker.selectedIndex > maximumSelectableIndex else { return }
-        _ = frameRatePicker.setSelectedIndex(maximumSelectableIndex)
-        updateBitrateForCurrentResolutionAndFrameRate()
+    private func lowerFrameRateToMaximumIfNeeded() {
+        guard itemRegistry.frameRate.value > maximumFrameRate else { return }
+        setFrameRate(maximumFrameRate)
     }
 
     func handleFramePacingDisabledOptionTap(_ value: Int) {
@@ -6132,7 +6161,7 @@ final class SettingsSession: NSObject, ObservableObject {
         }
         if !pipEnabled { itemRegistry.pictureInPicture.value = false }
         if itemRegistry.framePacing.value == FramePacingMode.interpolation.rawValue {
-            retreatFrameRateFromDisabledLastOptionIfNeeded()
+            lowerFrameRateToMaximumIfNeeded()
         }
     }
 
@@ -9118,7 +9147,7 @@ extension SettingsSession {
             customHeight = max(profile.height, 256)
             itemRegistry.usesCustomResolution.value = true
         }
-        itemRegistry.frameRate.value = [30, 60, 120].contains(profile.framerate) ? profile.framerate : 60
+        itemRegistry.frameRate.value = profile.framerate > 0 ? profile.framerate : 60
         setBitrateSliderPosition(Double(settingsBitrateIndex(for: Double(profile.bitrateKbps))))
         let supportsHEVC = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
         itemRegistry.codec.value = profile.preferredCodec == 0
