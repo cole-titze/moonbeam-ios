@@ -122,7 +122,7 @@ static void setCurrentColorSpaceName(NSString *name) {
 @implementation MetalVideoRenderer {
     dispatch_queue_t _sq;
     id<MTLDevice> _device;
-    float _framerate;
+    float _displayRate;
     id<ConnectionCallbacks> _callbacks;
     id<MTLCommandQueue> _commandQueue;
     id<MTLLibrary> _shaderLibrary;
@@ -159,7 +159,8 @@ static void setCurrentColorSpaceName(NSString *name) {
         _averageGPUTime = (1.0f / currentSettings.framerate.floatValue) / 2;
         _device = device;
         _colorPixelFormat = drawablePixelFormat;
-        _framerate = currentSettings.framerate.floatValue;
+        _displayRate = [PublicUtils displayRateForStreamRate:currentSettings.framerate.integerValue
+                                                 maximumRate:(NSInteger)PublicUtils.refreshRate];
         _hdrEnabled = currentSettings.enableHdr;
         _commandQueue = [_device newCommandQueue];
         _currentEDRHeadroom = 1.0f;
@@ -844,8 +845,9 @@ static void setCurrentColorSpaceName(NSString *name) {
 #if TARGET_OS_SIMULATOR
         [commandBuffer presentDrawable:drawable];
 #else
-        // present for a minimum duration for best frame pacing
-        [commandBuffer presentDrawable:drawable afterMinimumDuration:1.0f / _framerate];
+        // Present for a minimum duration for best frame pacing. Uses the display rate, since
+        // 1/90 s would round up to two refreshes on a 120 Hz screen (60 fps).
+        [commandBuffer presentDrawable:drawable afterMinimumDuration:1.0f / _displayRate];
 #endif
 
         [commandBuffer commit];
