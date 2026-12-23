@@ -35,6 +35,9 @@ NOT_BUILT = {
     "LiFreePairingPin",
     "LiGenerateClientKeyPair",
     "LiFreeClientKeyPair",
+    "LiFetchServerIdentity",
+    "LiComputeServerIdentityFromCert",
+    "LiFreeServerIdentity",
 }
 
 

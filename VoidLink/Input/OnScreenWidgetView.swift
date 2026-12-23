@@ -542,7 +542,7 @@ import ObjectiveC.runtime
         self.appWindow = UIApplication.shared.windows.first!
         self.quickDoubleTapDetected = false
         self.touchTapTimeInterval = 100
-        self.touchTapTimeStamp = 100
+        self.touchTapTimeStamp = 0
         self.buttonDownVisualEffectStandardWidth = 0
         self.mousePointerMoved = false
         self.twoTouchesDetected = false
@@ -1210,6 +1210,9 @@ import ObjectiveC.runtime
     private func changeAndActivateContraints(){
         NSLayoutConstraint.deactivate(sizingConstraints)
         sizingConstraints.removeAll()
+        // Small keys get proportionally smaller label margins. Use the size being
+        // applied, not bounds from the previous layout pass.
+        var labelInsetLimit = CGFloat.greatestFiniteMagnitude
 
         if self.shape == "round"{ // we'll make custom osc buttons round & smaller
             let diameter = getDiameter(lengthFactor: self.widthFactor)
@@ -1225,6 +1228,7 @@ import ObjectiveC.runtime
         }
         if self.shape == "square" {
             let widgetSize = getRecSize(widthFactor: self.widthFactor, heightFactor: self.heightFactor)
+            labelInsetLimit = max(0, min(widgetSize.width, widgetSize.height)) / 5
             autoDockOriginalBoundsSize = widgetSize
             sizingConstraints.append(contentsOf: [
                 self.widthAnchor.constraint(equalToConstant: widgetSize.width),
@@ -1234,6 +1238,7 @@ import ObjectiveC.runtime
         }
         if self.shape == "largeSquare" { // override all shape strings
             let widgetSize = getLargeRecSize(widthFactor: self.widthFactor, heightFactor: self.heightFactor)
+            labelInsetLimit = max(0, min(widgetSize.width, widgetSize.height)) / 5
             sizingConstraints.append(contentsOf: [
                 self.widthAnchor.constraint(equalToConstant:widgetSize.width),
                 self.heightAnchor.constraint(equalToConstant:widgetSize.height),])
@@ -1242,16 +1247,18 @@ import ObjectiveC.runtime
             self.denormalizedHeightFactor = widgetSize.height/baselineHeightLargeSquare;
         }
         
+        let horizontalInset = min(self.shape == "round" ? 13 : 10, labelInsetLimit)
+        let verticalInset = min(8, labelInsetLimit)
         sizingConstraints.append(contentsOf: self.shape == "round" ? [
-            labelStackView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 13), // set up label size contrain within UIView
-            labelStackView.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -13),
+            labelStackView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: horizontalInset), // set up label size contrain within UIView
+            labelStackView.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -horizontalInset),
             labelStackView.centerXAnchor.constraint(equalTo: centerXAnchor),
             labelStackView.centerYAnchor.constraint(equalTo: centerYAnchor),]
             : [
-            labelStackView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 10), // set up label size contrain within UIView
-            labelStackView.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -10),
-            labelStackView.topAnchor.constraint(greaterThanOrEqualTo: self.topAnchor, constant: 8), // set up label size contrain within UIView
-            labelStackView.bottomAnchor.constraint(lessThanOrEqualTo: self.bottomAnchor, constant: -8),
+            labelStackView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: horizontalInset), // set up label size contrain within UIView
+            labelStackView.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -horizontalInset),
+            labelStackView.topAnchor.constraint(greaterThanOrEqualTo: self.topAnchor, constant: verticalInset), // set up label size contrain within UIView
+            labelStackView.bottomAnchor.constraint(lessThanOrEqualTo: self.bottomAnchor, constant: -verticalInset),
             labelStackView.centerXAnchor.constraint(equalTo: centerXAnchor),
             labelStackView.centerYAnchor.constraint(equalTo: centerYAnchor),])
         
@@ -1588,6 +1595,53 @@ import ObjectiveC.runtime
     @objc static var trackPointEnabled: Bool = false
     private var trackPointMapping: [UITouch:CAShapeLayer] = [:]
     private var trackPointPool:Set<CAShapeLayer> = Set()
+
+    // MARK: - Touchpoint tracking (independent of gesture handling)
+
+    private func clearTouchTrackpoints() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for point in trackPointPool { point.isHidden = true }
+        trackPointMapping.removeAll()
+        CATransaction.commit()
+    }
+
+    private func synchronizeTouchTrackpoints(_ touches: Set<UITouch>, with event: UIEvent?, ending: Bool) {
+        guard hasTrackPoint, Self.trackPointEnabled else {
+            clearTouchTrackpoints()
+            return
+        }
+        // Reconcile the complete event, including stationary fingers, rather
+        // than a business counter.
+        let candidates = event?.allTouches != nil
+            ? UITouchUtil.touches(in: self, from: event)
+            : Set(trackPointMapping.keys).union(touches)
+        let active = candidates.filter { touch in
+            touch.phase != .ended && touch.phase != .cancelled && !(ending && touches.contains(touch))
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for touch in Array(trackPointMapping.keys) where !active.contains(touch) {
+            trackPointMapping.removeValue(forKey: touch)?.isHidden = true
+        }
+        for touch in active {
+            let point: CAShapeLayer
+            if let existing = trackPointMapping[touch] {
+                point = existing
+            } else {
+                point = trackPointPool.first { !trackPointMapping.values.contains($0) }
+                    ?? GraphicUtils.makeTouchTrackpoint(in: self)
+                trackPointPool.insert(point)
+                trackPointMapping[touch] = point
+            }
+            point.position = touch.location(in: self)
+            point.isHidden = false
+        }
+        CATransaction.commit()
+    }
+
+    // MARK: - END Touchpoint tracking
+
     /// stickWheel
     private func
     setupStickWheelLayers(){
@@ -2455,6 +2509,7 @@ import ObjectiveC.runtime
         self.touchpadDoubleTapMovement = TouchpadDoubleTapMovement()
         self.scrollEventSent = false
         self.tickFlag = 0
+        defer { synchronizeTouchTrackpoints(touches, with: event, ending: false) }
         // super.touchesBegan(touches, with: event)
         if OnScreenWidgetView.editMode {self.parentViewController?.touchesBegan(touches, with: event)}
         
@@ -2467,15 +2522,17 @@ import ObjectiveC.runtime
         
         if touches.count == 1 { // to make sure touchBegan location captured properly, don't use event.alltouches.count here
             let currentTime = CACurrentMediaTime()
+            let previousTapTime = touchTapTimeStamp
             touchTapTimeInterval = currentTime - touchTapTimeStamp
             touchTapTimeStamp = currentTime
-            quickDoubleTapDetected = touchTapTimeInterval < QUICK_TAP_TIME_INTERVAL
+            let hasPreviousTap = previousTapTime.isFinite && previousTapTime > 0 && touchTapTimeInterval > 0
+            quickDoubleTapDetected = hasPreviousTap && touchTapTimeInterval < QUICK_TAP_TIME_INTERVAL
             if quickDoubleTapDetected, handleQuickDoubleTapAction() {
                 quickDoubleTapDetected = false
                 return
             }
-            if quickDoubleTapDetected, self.isFolder, self.buttonMode == .slideAndHold {
-                self.temporarilyMovable = true
+            if self.isFolder, self.buttonMode == .slideAndHold {
+                self.temporarilyMovable = quickDoubleTapDetected
             }
             
             if OnScreenWidgetView.editMode {
@@ -2636,29 +2693,6 @@ import ObjectiveC.runtime
             OnScreenWidgetView.capturer = nil
             self.handleButtonDown()
             NotificationCenter.default.post(name: Notification.Name("OnScreenWidgetViewSelected"),object: self) // inform layout tool controller to fetch button size factors. self will be passed as the object of the notification
-        }
-        
-        if self.hasTrackPoint, OnScreenWidgetView.trackPointEnabled {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            let trackPointGap = activeTouchesCount - trackPointPool.count
-            if trackPointGap > 0 {
-                for _ in 0..<trackPointGap {
-                    trackPointPool.insert(GraphicUtils.makeTouchTrackpoint(in: self))
-                }
-            }
-            var trackPointPoolIterator = trackPointPool.makeIterator()
-            for touch in touches {
-                guard var trackPoint = trackPointPoolIterator.next() else {continue}
-                while trackPointMapping.values.contains(trackPoint) {
-                    guard let newTrackPoint = trackPointPoolIterator.next() else {break}
-                    trackPoint = newTrackPoint
-                }
-                trackPointMapping[touch] = trackPoint
-                trackPoint.isHidden = false
-                trackPoint.position = touch.location(in: self)
-            }
-            CATransaction.commit()
         }
     }
     
@@ -2896,6 +2930,7 @@ import ObjectiveC.runtime
     }
     
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        defer { synchronizeTouchTrackpoints(touches, with: event, ending: false) }
         // super.touchesMoved(touches, with: event)
         if OnScreenWidgetView.editMode {self.parentViewController?.touchesMoved(touches, with: event)}
 
@@ -2926,17 +2961,6 @@ import ObjectiveC.runtime
                 }
             self.anchorBall.removeFromSuperlayer()
             self.stickAnchorLayer.removeFromSuperlayer()
-        }
-        
-        if self.hasTrackPoint, OnScreenWidgetView.trackPointEnabled {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for touch in touches {
-                if let trackPoint = trackPointMapping[touch] {
-                    trackPoint.position = touch.location(in: self)
-                }
-            }
-            CATransaction.commit()
         }
     }
     
@@ -3477,6 +3501,7 @@ import ObjectiveC.runtime
     }
     
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        defer { synchronizeTouchTrackpoints(touches, with: event, ending: true) }
         touchesEnded(touches, with: event)
     }
     
@@ -3485,6 +3510,7 @@ import ObjectiveC.runtime
     }
     
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        defer { synchronizeTouchTrackpoints(touches, with: event, ending: true) }
         self.touchBegan = false
         // super.touchesEnded(touches, with: event)
         if OnScreenWidgetView.editMode {self.parentViewController?.touchesEnded(touches, with: event)}
@@ -3676,18 +3702,6 @@ import ObjectiveC.runtime
                 let widget = OnScreenWidgetView.mapping[sequence]
                 if widget?.isHidden == true {widget?.center = self.center}
             }
-        }
-        
-        if self.hasTrackPoint, OnScreenWidgetView.trackPointEnabled {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for touch in touches {
-                if let trackPoint = trackPointMapping[touch] {
-                    trackPointMapping.removeValue(forKey: touch)
-                    trackPoint.isHidden = true
-                }
-            }
-            CATransaction.commit()
         }
         
         // clear generic bool flags for streaming mode
@@ -4589,7 +4603,10 @@ import ObjectiveC.runtime
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard window != nil else { return }
+        guard window != nil else {
+            clearTouchTrackpoints()
+            return
+        }
         // Factors may have been assigned while the workspace itself was detached.
         // Resolve them now against the attached workspace viewport.
         resizeWidgetView()
@@ -4622,6 +4639,8 @@ import ObjectiveC.runtime
             for trackPoint in trackPointPool {
                 trackPoint.removeFromSuperlayer()
             }
+            trackPointMapping.removeAll()
+            trackPointPool.removeAll()
             stickAnchorLayer.removeFromSuperlayer()
             anchorBall.removeFromSuperlayer()
             l3r3Indicator.removeFromSuperlayer()
