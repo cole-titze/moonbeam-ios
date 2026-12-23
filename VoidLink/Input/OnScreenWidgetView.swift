@@ -542,7 +542,7 @@ import ObjectiveC.runtime
         self.appWindow = UIApplication.shared.windows.first!
         self.quickDoubleTapDetected = false
         self.touchTapTimeInterval = 100
-        self.touchTapTimeStamp = 100
+        self.touchTapTimeStamp = 0
         self.buttonDownVisualEffectStandardWidth = 0
         self.mousePointerMoved = false
         self.twoTouchesDetected = false
@@ -2515,15 +2515,17 @@ import ObjectiveC.runtime
         
         if touches.count == 1 { // to make sure touchBegan location captured properly, don't use event.alltouches.count here
             let currentTime = CACurrentMediaTime()
+            let previousTapTime = touchTapTimeStamp
             touchTapTimeInterval = currentTime - touchTapTimeStamp
             touchTapTimeStamp = currentTime
-            quickDoubleTapDetected = touchTapTimeInterval < QUICK_TAP_TIME_INTERVAL
+            let hasPreviousTap = previousTapTime.isFinite && previousTapTime > 0 && touchTapTimeInterval > 0
+            quickDoubleTapDetected = hasPreviousTap && touchTapTimeInterval < QUICK_TAP_TIME_INTERVAL
             if quickDoubleTapDetected, handleQuickDoubleTapAction() {
                 quickDoubleTapDetected = false
                 return
             }
-            if quickDoubleTapDetected, self.isFolder, self.buttonMode == .slideAndHold {
-                self.temporarilyMovable = true
+            if self.isFolder, self.buttonMode == .slideAndHold {
+                self.temporarilyMovable = quickDoubleTapDetected
             }
             
             if OnScreenWidgetView.editMode {
