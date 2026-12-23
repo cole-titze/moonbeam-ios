@@ -1588,6 +1588,53 @@ import ObjectiveC.runtime
     @objc static var trackPointEnabled: Bool = false
     private var trackPointMapping: [UITouch:CAShapeLayer] = [:]
     private var trackPointPool:Set<CAShapeLayer> = Set()
+
+    // MARK: - Touchpoint tracking (independent of gesture handling)
+
+    private func clearTouchTrackpoints() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for point in trackPointPool { point.isHidden = true }
+        trackPointMapping.removeAll()
+        CATransaction.commit()
+    }
+
+    private func synchronizeTouchTrackpoints(_ touches: Set<UITouch>, with event: UIEvent?, ending: Bool) {
+        guard hasTrackPoint, Self.trackPointEnabled else {
+            clearTouchTrackpoints()
+            return
+        }
+        // Reconcile the complete event, including stationary fingers, rather
+        // than a business counter.
+        let candidates = event?.allTouches != nil
+            ? UITouchUtil.touches(in: self, from: event)
+            : Set(trackPointMapping.keys).union(touches)
+        let active = candidates.filter { touch in
+            touch.phase != .ended && touch.phase != .cancelled && !(ending && touches.contains(touch))
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for touch in Array(trackPointMapping.keys) where !active.contains(touch) {
+            trackPointMapping.removeValue(forKey: touch)?.isHidden = true
+        }
+        for touch in active {
+            let point: CAShapeLayer
+            if let existing = trackPointMapping[touch] {
+                point = existing
+            } else {
+                point = trackPointPool.first { !trackPointMapping.values.contains($0) }
+                    ?? GraphicUtils.makeTouchTrackpoint(in: self)
+                trackPointPool.insert(point)
+                trackPointMapping[touch] = point
+            }
+            point.position = touch.location(in: self)
+            point.isHidden = false
+        }
+        CATransaction.commit()
+    }
+
+    // MARK: - END Touchpoint tracking
+
     /// stickWheel
     private func
     setupStickWheelLayers(){
@@ -2455,6 +2502,7 @@ import ObjectiveC.runtime
         self.touchpadDoubleTapMovement = TouchpadDoubleTapMovement()
         self.scrollEventSent = false
         self.tickFlag = 0
+        defer { synchronizeTouchTrackpoints(touches, with: event, ending: false) }
         // super.touchesBegan(touches, with: event)
         if OnScreenWidgetView.editMode {self.parentViewController?.touchesBegan(touches, with: event)}
         
@@ -2636,29 +2684,6 @@ import ObjectiveC.runtime
             OnScreenWidgetView.capturer = nil
             self.handleButtonDown()
             NotificationCenter.default.post(name: Notification.Name("OnScreenWidgetViewSelected"),object: self) // inform layout tool controller to fetch button size factors. self will be passed as the object of the notification
-        }
-        
-        if self.hasTrackPoint, OnScreenWidgetView.trackPointEnabled {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            let trackPointGap = activeTouchesCount - trackPointPool.count
-            if trackPointGap > 0 {
-                for _ in 0..<trackPointGap {
-                    trackPointPool.insert(GraphicUtils.makeTouchTrackpoint(in: self))
-                }
-            }
-            var trackPointPoolIterator = trackPointPool.makeIterator()
-            for touch in touches {
-                guard var trackPoint = trackPointPoolIterator.next() else {continue}
-                while trackPointMapping.values.contains(trackPoint) {
-                    guard let newTrackPoint = trackPointPoolIterator.next() else {break}
-                    trackPoint = newTrackPoint
-                }
-                trackPointMapping[touch] = trackPoint
-                trackPoint.isHidden = false
-                trackPoint.position = touch.location(in: self)
-            }
-            CATransaction.commit()
         }
     }
     
@@ -2896,6 +2921,7 @@ import ObjectiveC.runtime
     }
     
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        defer { synchronizeTouchTrackpoints(touches, with: event, ending: false) }
         // super.touchesMoved(touches, with: event)
         if OnScreenWidgetView.editMode {self.parentViewController?.touchesMoved(touches, with: event)}
 
@@ -2926,17 +2952,6 @@ import ObjectiveC.runtime
                 }
             self.anchorBall.removeFromSuperlayer()
             self.stickAnchorLayer.removeFromSuperlayer()
-        }
-        
-        if self.hasTrackPoint, OnScreenWidgetView.trackPointEnabled {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for touch in touches {
-                if let trackPoint = trackPointMapping[touch] {
-                    trackPoint.position = touch.location(in: self)
-                }
-            }
-            CATransaction.commit()
         }
     }
     
@@ -3477,6 +3492,7 @@ import ObjectiveC.runtime
     }
     
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        defer { synchronizeTouchTrackpoints(touches, with: event, ending: true) }
         touchesEnded(touches, with: event)
     }
     
@@ -3485,6 +3501,7 @@ import ObjectiveC.runtime
     }
     
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        defer { synchronizeTouchTrackpoints(touches, with: event, ending: true) }
         self.touchBegan = false
         // super.touchesEnded(touches, with: event)
         if OnScreenWidgetView.editMode {self.parentViewController?.touchesEnded(touches, with: event)}
@@ -3676,18 +3693,6 @@ import ObjectiveC.runtime
                 let widget = OnScreenWidgetView.mapping[sequence]
                 if widget?.isHidden == true {widget?.center = self.center}
             }
-        }
-        
-        if self.hasTrackPoint, OnScreenWidgetView.trackPointEnabled {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for touch in touches {
-                if let trackPoint = trackPointMapping[touch] {
-                    trackPointMapping.removeValue(forKey: touch)
-                    trackPoint.isHidden = true
-                }
-            }
-            CATransaction.commit()
         }
         
         // clear generic bool flags for streaming mode
@@ -4589,7 +4594,10 @@ import ObjectiveC.runtime
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard window != nil else { return }
+        guard window != nil else {
+            clearTouchTrackpoints()
+            return
+        }
         // Factors may have been assigned while the workspace itself was detached.
         // Resolve them now against the attached workspace viewport.
         resizeWidgetView()
@@ -4622,6 +4630,8 @@ import ObjectiveC.runtime
             for trackPoint in trackPointPool {
                 trackPoint.removeFromSuperlayer()
             }
+            trackPointMapping.removeAll()
+            trackPointPool.removeAll()
             stickAnchorLayer.removeFromSuperlayer()
             anchorBall.removeFromSuperlayer()
             l3r3Indicator.removeFromSuperlayer()
