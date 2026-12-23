@@ -461,6 +461,14 @@ static NSString *HostTypableText(NSString *text) {
 #if TARGET_OS_TV
     (void)notification;
 #else
+    // Keyboard notifications are process-wide. Only our active text field may
+    // lift the stream; another field or window's keyboard has no tap position
+    // and would move the whole view offscreen.
+    NSNumber *localKeyboard = notification.userInfo[UIKeyboardIsLocalUserInfoKey];
+    if (!keyInputField.isFirstResponder || !self.window || keyInputField.window != self.window ||
+        (localKeyboard && !localKeyboard.boolValue)) {
+        return;
+    }
     // NSLog(@"keyboard will show markmark %f", CACurrentMediaTime());
     dockedKeyboardActionDetected = true;
     NSLog(@"keyboard will show markmark %d", isInputingText);
