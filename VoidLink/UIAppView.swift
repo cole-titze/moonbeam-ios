@@ -44,6 +44,7 @@ final class UIAppView: UIButton {
     private let artCache: NSCache<AnyObject, AnyObject>
     private var appLabel: UILabel?
     private var appOverlay: UIImageView?
+    private var controllerBadge: UIView?
     private var appImage: UIImageView
     private var contextMenuDelegate: AnyObject?
 
@@ -145,6 +146,8 @@ final class UIAppView: UIButton {
     func updateAppImage() {
         appOverlay?.removeFromSuperview()
         appOverlay = nil
+        controllerBadge?.removeFromSuperview()
+        controllerBadge = nil
         appLabel?.removeFromSuperview()
         appLabel = nil
 
@@ -201,6 +204,10 @@ final class UIAppView: UIButton {
         label.numberOfLines = 2
         appLabel = label
 
+        if ControllerLaunchStore.isControllerApp(app) {
+            controllerBadge = makeControllerBadge()
+        }
+
         positionSubviews()
 
         #if os(tvOS)
@@ -208,12 +215,34 @@ final class UIAppView: UIButton {
         if let appOverlay {
             appImage.overlayContentView.addSubview(appOverlay)
         }
+        if let controllerBadge {
+            appImage.overlayContentView.addSubview(controllerBadge)
+        }
         #else
         if let appOverlay {
             addSubview(appOverlay)
         }
         addSubview(label)
+        if let controllerBadge {
+            addSubview(controllerBadge)
+        }
         #endif
+    }
+
+    /// Corner badge for the host's "Launch with Controller" app.
+    private func makeControllerBadge() -> UIView {
+        let size: CGFloat = PublicUtils.isTVOS ? 40 : 30
+        let badge = UIView(frame: CGRect(x: 0, y: 0, width: size, height: size))
+        badge.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        badge.layer.cornerRadius = size / 2
+        badge.isUserInteractionEnabled = false
+        let config = UIImage.SymbolConfiguration(pointSize: size * 0.5, weight: .semibold)
+        let icon = UIImageView(image: UIImage(systemName: "gamecontroller.fill", withConfiguration: config))
+        icon.tintColor = .white
+        icon.contentMode = .center
+        icon.frame = badge.bounds
+        badge.addSubview(icon)
+        return badge
     }
     
     static var appLabelAlpha: CGFloat {
@@ -237,6 +266,10 @@ final class UIAppView: UIButton {
         let frameSize = appImage.frame.size
 
         appLabel?.frame = CGRect(x: 0, y: frameSize.height - 43, width: frameSize.width, height: 43)
+        if let controllerBadge {
+            let inset: CGFloat = 8
+            controllerBadge.frame.origin = CGPoint(x: frameSize.width - controllerBadge.frame.width - inset, y: inset)
+        }
 
         guard let appOverlay else { return }
         let overlaySize = isCurrentApp ? frameSize.width / 2.39 : frameSize.width / 2.0
@@ -253,7 +286,8 @@ final class UIAppView: UIButton {
             return
         }
 
-        if (appOverlay != nil && !isCurrentApp) || (appOverlay == nil && isCurrentApp) {
+        if (appOverlay != nil && !isCurrentApp) || (appOverlay == nil && isCurrentApp)
+            || (controllerBadge != nil) != ControllerLaunchStore.isControllerApp(app) {
             updateAppImage()
         }
 
