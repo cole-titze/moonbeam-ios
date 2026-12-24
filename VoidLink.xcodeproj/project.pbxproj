@@ -12,7 +12,9 @@
 		C0FFEE000000000000000002 /* RemoteDesktopAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000000 /* RemoteDesktopAddress.swift */; };
 		4A5E40B685A54E036B6B700E /* HostSettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472CED34C46B5668D3EFD54D /* HostSettingsViewController.swift */; };
 		D536482376ABE7244CBBB608 /* HostResolutionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9257C662D812352EE96D34DB /* HostResolutionStore.swift */; };
+		A1C0CCE9B1559AA391FF6CE6 /* ControllerLaunchStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AE62B8E7E7D0F990FDD25F /* ControllerLaunchStore.swift */; };
 		1FE39038EF969D022CA529C2 /* HostResolutionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9257C662D812352EE96D34DB /* HostResolutionStore.swift */; };
+		BDB0A28858807CF71182A70D /* ControllerLaunchStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AE62B8E7E7D0F990FDD25F /* ControllerLaunchStore.swift */; };
 		180E6E372E93BFDB0067C73A /* AlertControllerUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = 180E6E362E93BFDB0067C73A /* AlertControllerUtil.swift */; };
 		1817B61E2E6FD04D000D938D /* SafeTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1817B61D2E6FD04D000D938D /* SafeTimer.swift */; };
 		1829CE3F2E2154DF0074A99A /* SceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = 1829CE3E2E2154DF0074A99A /* SceneDelegate.m */; };
@@ -399,6 +401,7 @@
 /* Begin PBXFileReference section */
 		472CED34C46B5668D3EFD54D /* HostSettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostSettingsViewController.swift; sourceTree = "<group>"; };
 		9257C662D812352EE96D34DB /* HostResolutionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HostResolutionStore.swift; path = Database/HostResolutionStore.swift; sourceTree = "<group>"; };
+		A9AE62B8E7E7D0F990FDD25F /* ControllerLaunchStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ControllerLaunchStore.swift; path = Database/ControllerLaunchStore.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55FF11 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Signing.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
 		D33F11000000000000000013 /* Deeplink.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Deeplink.xcconfig; sourceTree = "<group>"; };
 		180E6E362E93BFDB0067C73A /* AlertControllerUtil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertControllerUtil.swift; sourceTree = "<group>"; };
@@ -1273,6 +1276,7 @@
 			children = (
 				FBD349611A0089F6002D2A60 /* DataManager.swift */,
 				9257C662D812352EE96D34DB /* HostResolutionStore.swift */,
+				A9AE62B8E7E7D0F990FDD25F /* ControllerLaunchStore.swift */,
 				9832D1341BBCD5C50036EF48 /* TemporaryApp.h */,
 				9832D1351BBCD5C50036EF48 /* TemporaryApp.m */,
 				98D5856B1C0EA79600F6CC00 /* TemporaryHost.h */,
@@ -1546,6 +1550,7 @@
 				7F8C416C05E66D67BD66094B /* HostSettingsViewController.swift in Sources */,
 				C0FFEE000000000000000001 /* RemoteDesktopAddress.swift in Sources */,
 				D536482376ABE7244CBBB608 /* HostResolutionStore.swift in Sources */,
+				A1C0CCE9B1559AA391FF6CE6 /* ControllerLaunchStore.swift in Sources */,
 				A70100000000000000000016 /* AppAssetRetriever.m in Sources */,
 				A70100000000000000000017 /* OrientationHelper.swift in Sources */,
 				A70100000000000000000018 /* WakeOnLanManager.m in Sources */,
@@ -1688,6 +1693,7 @@
 				4A5E40B685A54E036B6B700E /* HostSettingsViewController.swift in Sources */,
 				C0FFEE000000000000000002 /* RemoteDesktopAddress.swift in Sources */,
 				1FE39038EF969D022CA529C2 /* HostResolutionStore.swift in Sources */,
+				BDB0A28858807CF71182A70D /* ControllerLaunchStore.swift in Sources */,
 				FB9AFD321A7D867C00872C98 /* AppAssetRetriever.m in Sources */,
 				843E93BE2C41528700B1651F /* OrientationHelper.swift in Sources */,
 				FB4678FF1A565DAC00377732 /* WakeOnLanManager.m in Sources */,

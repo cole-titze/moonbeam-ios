@@ -603,6 +603,23 @@ static NSMutableSet* hostList;
     [self launchSunshineStreamForHost:host];
 }
 
+// Launch picks the app that's already running; otherwise the host's
+// "Launch with Controller" app when a game controller is connected;
+// otherwise the first app (Desktop).
+- (TemporaryApp *)launchAppForHost:(TemporaryHost *)host {
+    TemporaryApp* running = [self findRunningApp:host];
+    if (running != nil) return running;
+    if (ControllerLaunchStore.hasConnectedGamepad) {
+        NSString* controllerAppID = [ControllerLaunchStore appIDWithHostUUID:host.uuid];
+        for (TemporaryApp* app in self.sortedAppList) {
+            if (controllerAppID != nil && [app.id isEqualToString:controllerAppID]) {
+                return app;
+            }
+        }
+    }
+    return self.sortedAppList.firstObject;
+}
+
 // Streams the host's first app (Launch on a Sunshine host card).
 - (void)launchSunshineStreamForHost:(TemporaryHost *)host {
     if (host.state == StateOnline && host.pairState == PairStatePaired && host.appList.count > 0) {
@@ -612,7 +629,7 @@ static NSMutableSet* hostList;
         // there's no app to stream (and no address to connect to).
         _selectedHost = host;
         [self updateAppsForHost:host];
-        TemporaryApp* app = self.sortedAppList.firstObject;
+        TemporaryApp* app = [self launchAppForHost:host];
         if (app == nil) return;
         [self prepareToStreamApp:app];
         [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
@@ -1786,6 +1803,15 @@ static NSString* const HostModeKey = @"MBHostMode";
 
     if (app.host && app.id.length > 0) {
         [DeeplinkCoordinator addLinkActionTo:alertController presenter:self host:app.host appID:app.id];
+    }
+
+    if (app.host && app.id.length > 0) {
+        BOOL isControllerApp = [ControllerLaunchStore isControllerApp:app];
+        [alertController addAction:[UIAlertAction actionWithTitle:isControllerApp ? [LocalizationHelper localizedStringForKey:@"Don't Launch with Controller"] : [LocalizationHelper localizedStringForKey:@"Launch with Controller"]
+                                                            style:UIAlertActionStyleDefault
+                                                          handler:^(UIAlertAction* action) {
+            [ControllerLaunchStore setAppID:isControllerApp ? nil : app.id hostUUID:app.host.uuid];
+        }]];
     }
 
     if (currentApp == nil || ![app.id isEqualToString:currentApp.id] || app.hidden) {
