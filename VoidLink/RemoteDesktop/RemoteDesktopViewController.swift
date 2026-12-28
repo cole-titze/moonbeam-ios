@@ -522,6 +522,54 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
         askToTrustCertificate(fingerprint: fingerprint, completion: completion)
     }
 
+    func vncClient(_ client: VNCClient, shouldSendLoginTo server: VNCLoginServer,
+                   completion: @escaping (Bool) -> Void) {
+        switch server {
+        case .macKey(let fingerprint):
+            // Saved next to RDP and VeNCrypt certificates, marked so a Mac key
+            // never matches a certificate fingerprint.
+            askToTrustCertificate(fingerprint: fingerprint, savedAs: Self.macKeyPrefix + fingerprint,
+                                  thing: "key", completion: completion)
+        case .unverified:
+            askToSendUnverifiedLogin(completion: completion)
+        }
+    }
+
+    private static let macKeyPrefix = "mac-rsa:"
+    /// Saved instead of a fingerprint once the user agreed to log in to a
+    /// computer that can't identify itself.
+    private static let unverifiedLoginMark = "unverified-login"
+
+    /// ARD's login and VeNCrypt over anonymous TLS can't tell this computer from
+    /// someone in the middle. Ask once per computer; ask every time if it used
+    /// to identify itself (a certificate or a Mac key is saved), since that's
+    /// what an interception looks like.
+    private func askToSendUnverifiedLogin(completion: @escaping (Bool) -> Void) {
+        let saved = RemoteDesktopCredentialStore.trustedCertificateFingerprint(hostUUID: host.uuid)
+        if saved == Self.unverifiedLoginMark {
+            completion(true)
+            return
+        }
+        let format = saved == nil
+            ? "%@ uses a login that can't prove which computer you're talking to, so someone else on the network could pretend to be it and get your password. Connect only on a network you trust."
+            : "%@ proved who it was last time, but now it's asking for a login that can't. This can mean someone is intercepting the connection. Connect only if you know why it changed."
+        let alert = UIAlertController(title: LocalizationHelper.localizedString(forKey: saved == nil ? "Unverified Login" : "Computer Not Verified"),
+                                      message: LocalizationHelper.localizedString(forKey: format, host.name),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Cancel"), style: .cancel) { _ in
+            completion(false)
+        })
+        alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Connect"), style: .default) { [host] _ in
+            // Keep a saved certificate or key: if this was an interception,
+            // the real computer must still match next time.
+            if saved == nil {
+                RemoteDesktopCredentialStore.trustCertificate(fingerprint: Self.unverifiedLoginMark, hostUUID: host.uuid)
+            }
+            completion(true)
+        })
+        presentReplacingAlert(alert)
+    }
+
     func vncClient(_ client: VNCClient, didUpdateFramebuffer image: CGImage) {
         showFramebuffer(image)
     }
@@ -628,23 +676,30 @@ final class RemoteDesktopViewController: UIViewController, VNCClientDelegate, RD
 
     /// Trust on first use: connects silently when the fingerprint matches the
     /// saved one, otherwise asks (and saves it if the user connects).
-    private func askToTrustCertificate(fingerprint: String, completion: @escaping (Bool) -> Void) {
-        let trusted = RemoteDesktopCredentialStore.trustedCertificateFingerprint(hostUUID: host.uuid)
-        if trusted?.caseInsensitiveCompare(fingerprint) == .orderedSame {
+    private func askToTrustCertificate(fingerprint: String, savedAs savedValue: String? = nil, thing: String = "certificate",
+                                       completion: @escaping (Bool) -> Void) {
+        let savedValue = savedValue ?? fingerprint
+        var trusted = RemoteDesktopCredentialStore.trustedCertificateFingerprint(hostUUID: host.uuid)
+        if trusted?.caseInsensitiveCompare(savedValue) == .orderedSame {
             completion(true)
             return
         }
+        // An earlier "connect anyway" to an unverified login is no reason to
+        // call a new certificate or key a change.
+        if trusted == Self.unverifiedLoginMark {
+            trusted = nil
+        }
         let format = trusted == nil
-            ? "%@ uses a certificate Moonbeam hasn't seen before. Connect only if you trust this computer.\n\nSHA-256 fingerprint:\n%@"
-            : "The certificate for %@ has changed since you last connected. This can mean someone is intercepting the connection. Connect only if you know why it changed.\n\nSHA-256 fingerprint:\n%@"
-        let alert = UIAlertController(title: LocalizationHelper.localizedString(forKey: trusted == nil ? "Trust This Computer?" : "Certificate Changed"),
+            ? "%@ uses a \(thing) Moonbeam hasn't seen before. Connect only if you trust this computer.\n\nSHA-256 fingerprint:\n%@"
+            : "The \(thing) for %@ has changed since you last connected. This can mean someone is intercepting the connection. Connect only if you know why it changed.\n\nSHA-256 fingerprint:\n%@"
+        let alert = UIAlertController(title: LocalizationHelper.localizedString(forKey: trusted == nil ? "Trust This Computer?" : (thing == "key" ? "Key Changed" : "Certificate Changed")),
                                       message: LocalizationHelper.localizedString(forKey: format, host.name, fingerprint),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Cancel"), style: .cancel) { _ in
             completion(false)
         })
         alert.addAction(UIAlertAction(title: LocalizationHelper.localizedString(forKey: "Connect"), style: .default) { [host] _ in
-            RemoteDesktopCredentialStore.trustCertificate(fingerprint: fingerprint, hostUUID: host.uuid)
+            RemoteDesktopCredentialStore.trustCertificate(fingerprint: savedValue, hostUUID: host.uuid)
             completion(true)
         })
         presentReplacingAlert(alert)

@@ -12,6 +12,7 @@
 import Foundation
 import CoreGraphics
 import zlib
+import CryptoKit
 
 enum VNCError: LocalizedError {
     case connectionFailed(String)
@@ -51,6 +52,22 @@ protocol VNCClientDelegate: AnyObject {
     /// trust it. Call `completion(false)` to cancel.
     func vncClient(_ client: VNCClient, shouldTrustCertificateWithFingerprint fingerprint: String,
                    completion: @escaping (Bool) -> Void)
+    /// A login that sends the real password (macOS user login, or user +
+    /// password inside anonymous TLS) is about to start: decide whether to
+    /// send it to this server. Call `completion(false)` to cancel.
+    func vncClient(_ client: VNCClient, shouldSendLoginTo server: VNCLoginServer,
+                   completion: @escaping (Bool) -> Void)
+}
+
+/// How sure we are of who gets a password login.
+enum VNCLoginServer {
+    /// macOS Screen Sharing's RSA login: the Mac's RSA key (SHA-256 of its
+    /// DER encoding, hex) identifies it, so it can be checked like a certificate.
+    case macKey(fingerprint: String)
+    /// Nothing identifies the server (ARD's Diffie-Hellman login, VeNCrypt
+    /// over anonymous TLS): anyone in the middle of the connection would get
+    /// the password.
+    case unverified
 }
 
 final class VNCClient {
@@ -532,6 +549,7 @@ final class VNCClient {
             guard keyLength > 0, keyLength <= 1024 else { throw VNCError.protocolError("bad ARD key length") }
             let prime = try readBytes(keyLength)
             let serverKey = try readBytes(keyLength)
+            try confirmLogin(to: .unverified)
             let credentials = try obtainCredentials(needsUsername: true)
             guard let response = VNCCrypto.ardResponse(withGenerator: generator, prime: Data(prime), serverKey: Data(serverKey),
                                                        username: credentials.username, password: credentials.password) else {
@@ -660,6 +678,9 @@ final class VNCClient {
         case .tlsVnc, .x509Vnc:
             try vncPasswordAuth()
         case .tlsPlain, .x509Plain:
+            if subtype == .tlsPlain {
+                try confirmLogin(to: .unverified)
+            }
             let credentials = try obtainCredentials(needsUsername: true)
             let user = Array(credentials.username.utf8), password = Array(credentials.password.utf8)
             try sendNow(be32(UInt32(user.count)) + be32(UInt32(password.count)) + user + password)
@@ -712,6 +733,10 @@ final class VNCClient {
         let keyLength = Int(reply[2]) << 24 | Int(reply[3]) << 16 | Int(reply[4]) << 8 | Int(reply[5])
         guard keyLength > 0, 6 + keyLength <= reply.count else { throw VNCError.protocolError("bad RSA key reply") }
         let publicKey = Data(reply[6..<(6 + keyLength)])
+        // The key is the only thing that tells this Mac from someone in the
+        // middle, so check it before sending the password.
+        let fingerprint = SHA256.hash(data: publicKey).map { String(format: "%02X", $0) }.joined()
+        try confirmLogin(to: .macKey(fingerprint: fingerprint))
 
         let credentials = try obtainCredentials(needsUsername: true)
         var key = [UInt8](repeating: 0, count: 16)
@@ -814,6 +839,14 @@ final class VNCClient {
         guard result != 0 else { return }
         let reason = clientMinor == 8 ? (try? readReason()) ?? "" : ""
         throw VNCError.authenticationFailed(reason.isEmpty ? "The password or user name is wrong." : reason)
+    }
+
+    private func confirmLogin(to server: VNCLoginServer) throws {
+        guard try askOnMain({ client, delegate, answer in
+            delegate.vncClient(client, shouldSendLoginTo: server) { answer($0) }
+        }) == true else {
+            throw VNCError.cancelled
+        }
     }
 
     private func obtainCredentials(needsUsername: Bool) throws -> VNCCredentials {
