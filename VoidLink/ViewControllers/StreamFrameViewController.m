@@ -761,23 +761,8 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
     [self reloadAirPlayConfig];
     [self mousePresenceChanged];
     
-    // Invalidate the old timer to prevent duplicates
-    if (self->_statsUpdateTimer) {
-        [self->_statsUpdateTimer invalidate];
-        self->_statsUpdateTimer = nil;
-    }
-    // Re-schedule the timer only if the overlay is enabled
-    if (_settings.statsOverlayEnabled) {
-        self->_statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
-                                                                 target:self
-                                                               selector:@selector(updateStatsOverlay)
-                                                               userInfo:nil
-                                                                repeats:YES];
-    } else {
-        // Ensure the overlay is removed when disabled
-        [_overlayView removeFromSuperview];
-    }
-    
+    [self setStatsOverlayTimerEnabled:_settings.statsOverlayEnabled];
+
     // Re-create the ImGui view to properly apply the 'enableGraphs' setting
     if (self.imguiView && self.imguiView.mtkView) {
         [self.imguiView stop];
@@ -1529,6 +1514,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
         [_controllerSupport cleanup];
 
         if ([Connection activeStreamCount] <= 1) [UIApplication sharedApplication].idleTimerDisabled = NO;
+        [self setStatsOverlayTimerEnabled:NO];
         [_streamMan stopStream];
         if (_inactivityTimer != nil) {
             [_inactivityTimer invalidate];
@@ -1579,26 +1565,35 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
 }
 #endif
 
-- (void)updateStatsOverlay {
-    if(!_settings.statsOverlayEnabled){
+- (void)setStatsOverlayTimerEnabled:(BOOL)enabled {
+    if (!enabled || !_streamView) {
+        [_statsUpdateTimer invalidate];
+        _statsUpdateTimer = nil;
         [_overlayView removeFromSuperview];
-        // Invalidate the timer when stats overlay is disabled
-        if (_statsUpdateTimer) {
-            [_statsUpdateTimer invalidate];
-            _statsUpdateTimer = nil;
-        }
-        return; // add this for realtime streamview reconfig
-    }
-    
-    // Only add the overlay if it's not already in the view hierarchy
-    if (_overlayView.superview == nil) {
-        [self.view addSubview:_overlayView];
+        return;
     }
 
-    NSString* overlayText = [self->_streamMan getStatsOverlayText:overlayLevel];
-                             
+    // View configuration and connectionStarted can both enable the same timer.
+    if (_statsUpdateTimer.isValid) return;
+
+    _statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0
+                                                       target:self
+                                                     selector:@selector(updateStatsOverlay:)
+                                                     userInfo:nil
+                                                      repeats:YES];
+}
+
+- (void)updateStatsOverlay:(NSTimer *)timer {
+    if (!_settings.statsOverlayEnabled) {
+        [self setStatsOverlayTimerEnabled:NO];
+        return;
+    }
+
+    NSString *overlayText = [_streamMan getStatsOverlayText:overlayLevel];
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self updateOverlayText:overlayText];
+        if (timer == self->_statsUpdateTimer) {
+            [self updateOverlayText:overlayText];
+        }
     });
 }
 
@@ -1774,8 +1769,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
         [self cleanupPiPController];
     }
     
-    [_statsUpdateTimer invalidate];
-    _statsUpdateTimer = nil;
+    [self setStatsOverlayTimerEnabled:NO];
     
     [self.navigationController popToRootViewControllerAnimated:NO];
     // The connection keeps its own hold on the slot until it has fully stopped.
@@ -2128,13 +2122,7 @@ static __weak StreamFrameViewController *VLStreamFrameViewControllers[MB_STREAM_
         
         [self->_controllerSupport connectionEstablished];
         
-        if (self->_settings.statsOverlayEnabled) {
-            self->_statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
-                                                                       target:self
-                                                                     selector:@selector(updateStatsOverlay)
-                                                                     userInfo:nil
-                                                                      repeats:YES];
-        }
+        [self setStatsOverlayTimerEnabled:self->_settings.statsOverlayEnabled];
     });
 }
 

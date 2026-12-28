@@ -333,13 +333,13 @@ inline static float getValue(void *buffer, int idx) {
         char label[64];
         switch (self.plots[i].labelType) {
             case PLOT_LABEL_MIN_MAX_AVG:
-                sprintf(label, "%s  %.1f/%.1f/%.1f %s", self.plots[i].title, minY, maxY, avgF, self.plots[i].unit);
+                snprintf(label, sizeof(label), "%s  %.1f/%.1f/%.1f %s", self.plots[i].title, minY, maxY, avgF, self.plots[i].unit);
                 break;
             case PLOT_LABEL_MIN_MAX_AVG_INT:
-                sprintf(label, "%s  %d/%d/%.1f %s", self.plots[i].title, (int)minY, (int)maxY, avgF, self.plots[i].unit);
+                snprintf(label, sizeof(label), "%s  %d/%d/%.1f %s", self.plots[i].title, (int)minY, (int)maxY, avgF, self.plots[i].unit);
                 break;
             case PLOT_LABEL_TOTAL_INT:
-                sprintf(label, "%s  %d %s", self.plots[i].title, (int)[self.plots[i].buffer total], self.plots[i].unit);
+                snprintf(label, sizeof(label), "%s  %d %s", self.plots[i].title, (int)[self.plots[i].buffer total], self.plots[i].unit);
                 break;
         }
         float scaleMin = FLT_MAX;
@@ -389,13 +389,13 @@ inline static float getValue(void *buffer, int idx) {
         char label[64];
         switch (self.plots[i].labelType) {
             case PLOT_LABEL_MIN_MAX_AVG:
-                sprintf(label, "%s  %.1f/%.1f/%.1f %s", self.plots[i].title, minY, maxY, avgF, self.plots[i].unit);
+                snprintf(label, sizeof(label), "%s  %.1f/%.1f/%.1f %s", self.plots[i].title, minY, maxY, avgF, self.plots[i].unit);
                 break;
             case PLOT_LABEL_MIN_MAX_AVG_INT:
-                sprintf(label, "%s  %d/%d/%.1f %s", self.plots[i].title, (int)minY, (int)maxY, avgF, self.plots[i].unit);
+                snprintf(label, sizeof(label), "%s  %d/%d/%.1f %s", self.plots[i].title, (int)minY, (int)maxY, avgF, self.plots[i].unit);
                 break;
             case PLOT_LABEL_TOTAL_INT:
-                sprintf(label, "%s  %d %s", self.plots[i].title, (int)[self.plots[i].buffer total], self.plots[i].unit);
+                snprintf(label, sizeof(label), "%s  %d %s", self.plots[i].title, (int)[self.plots[i].buffer total], self.plots[i].unit);
                 break;
         }
         float scaleMin = FLT_MAX;
