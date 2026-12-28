@@ -298,17 +298,11 @@ static NSString* const kCryptoKeychainService = @"moonbeam-client-identity";
         return NULL;
     }
     
-#if (OPENSSL_VERSION_NUMBER < 0x10002000L)
-    ASN1_BIT_STRING *asnSignature = x509->signature;
-#elif (OPENSSL_VERSION_NUMBER < 0x10100000L)
-    ASN1_BIT_STRING *asnSignature;
-    X509_get0_signature(&asnSignature, NULL, x509);
-#else
+    // OpenSSL 4 makes ASN1_STRING opaque: read it through the accessors.
     const ASN1_BIT_STRING *asnSignature;
     X509_get0_signature(&asnSignature, NULL, x509);
-#endif
     
-    NSData* sig = [NSData dataWithBytes:asnSignature->data length:asnSignature->length];
+    NSData* sig = [NSData dataWithBytes:ASN1_STRING_get0_data(asnSignature) length:ASN1_STRING_length(asnSignature)];
     
     X509_free(x509);
     
