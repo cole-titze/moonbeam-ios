@@ -299,16 +299,35 @@ final class DeeplinkCoordinator: NSObject {
                 } else {
                     self.stage = .quittingApp
                     let token = self.generation
-                    mainFrame.quitApp(app) { [weak self, weak mainFrame] success in
-                        guard let self, self.generation == token, case .quittingApp = self.stage else { return }
-                        guard success, let mainFrame, mainFrame.isInAppView(), !mainFrame.isStreaming() else {
-                            self.reset()
-                            return
-                        }
-                        self.highlightAndLaunchApp(host: host, appID: appID)
-                    }
+                    // A link can come from anywhere, so ask before closing
+                    // whatever is running on the host (unsaved work).
+                    let running = mainFrame.sortedAppList?.first(where: { $0.host === host && $0.id == runningAppID })?.name
+                    let message = String(format: "%@ is running on %@. Quit it and start %@?".localized,
+                                         running ?? "Another app".localized, host.name, app.name ?? "")
+                    let confirm = UIAlertController(title: "Quit Running App?".localized, message: message, preferredStyle: .alert)
+                    confirm.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { [weak self] _ in
+                        guard let self, self.generation == token else { return }
+                        self.reset()
+                    })
+                    confirm.addAction(UIAlertAction(title: "Quit and Start".localized, style: .destructive) { [weak self, weak mainFrame] _ in
+                        guard let self, self.generation == token, case .quittingApp = self.stage, let mainFrame,
+                              mainFrame.isInAppView(), !mainFrame.isStreaming() else { return }
+                        self.quitThenLaunch(app, host: host, appID: appID, in: mainFrame, token: token)
+                    })
+                    mainFrame.present(confirm, animated: true)
                 }
             }
+        }
+    }
+
+    private func quitThenLaunch(_ app: TemporaryApp, host: TemporaryHost, appID: String, in mainFrame: MainFrameViewController, token: Int) {
+        mainFrame.quitApp(app) { [weak self, weak mainFrame] success in
+            guard let self, self.generation == token, case .quittingApp = self.stage else { return }
+            guard success, let mainFrame, mainFrame.isInAppView(), !mainFrame.isStreaming() else {
+                self.reset()
+                return
+            }
+            self.highlightAndLaunchApp(host: host, appID: appID)
         }
     }
 
