@@ -8,6 +8,7 @@
 
 #import "CryptoManager.h"
 #import "mkcert.h"
+#import <Security/Security.h>
 
 #include <openssl/sha.h>
 #include <openssl/x509.h>
@@ -169,7 +170,46 @@ static NSData* p12 = nil;
     return signedData;
 }
 
-+ (NSData*) readCryptoObject:(NSString*)item {
+// The client identity (key, certificate, PKCS#12) pairs this device with
+// every host, so it lives in the Keychain, this device only: not in backups,
+// not on another device. Older builds kept it in Documents (iOS) or
+// NSUserDefaults (tvOS); readCryptoObject moves it over on first read.
+static NSString* const kCryptoKeychainService = @"moonbeam-client-identity";
+
++ (NSDictionary*) keychainQueryForItem:(NSString*)item {
+    return @{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: kCryptoKeychainService,
+        (__bridge id)kSecAttrAccount: item,
+    };
+}
+
++ (NSData*) readKeychainItem:(NSString*)item {
+    NSMutableDictionary* query = [[CryptoManager keychainQueryForItem:item] mutableCopy];
+    query[(__bridge id)kSecReturnData] = @YES;
+    query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+    CFTypeRef result = NULL;
+    if (SecItemCopyMatching((__bridge CFDictionaryRef)query, &result) != errSecSuccess || result == NULL) {
+        return nil;
+    }
+    return (__bridge_transfer NSData*)result;
+}
+
++ (BOOL) writeKeychainItem:(NSString*)item data:(NSData*)data {
+    NSDictionary* query = [CryptoManager keychainQueryForItem:item];
+    SecItemDelete((__bridge CFDictionaryRef)query);
+    NSMutableDictionary* attributes = [query mutableCopy];
+    attributes[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+    attributes[(__bridge id)kSecValueData] = data;
+    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)attributes, NULL);
+    if (status != errSecSuccess) {
+        Log(LOG_E, @"Couldn't save %@ to the Keychain (%d)", item, (int)status);
+        return NO;
+    }
+    return YES;
+}
+
++ (NSData*) readLegacyCryptoObject:(NSString*)item {
 #if TARGET_OS_TV
     return [[NSUserDefaults standardUserDefaults] dataForKey:item];
 #else
@@ -180,15 +220,43 @@ static NSData* p12 = nil;
 #endif
 }
 
-+ (void) writeCryptoObject:(NSString*)item data:(NSData*)data {
++ (void) deleteLegacyCryptoObject:(NSString*)item {
 #if TARGET_OS_TV
-    [[NSUserDefaults standardUserDefaults] setObject:data forKey:item];
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:item];
 #else
     NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-    NSString *documentsDirectory = [paths objectAtIndex:0];
-    NSString *file = [documentsDirectory stringByAppendingPathComponent:item];
-    [data writeToFile:file atomically:NO];
+    NSString *file = [[paths objectAtIndex:0] stringByAppendingPathComponent:item];
+    [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
 #endif
+}
+
++ (NSData*) readCryptoObject:(NSString*)item {
+    NSData* data = [CryptoManager readKeychainItem:item];
+    if (data != nil) {
+        return data;
+    }
+    // Move an identity saved by an older build. The old copy is deleted only
+    // once the Keychain has it, so a failed write never loses the pairing.
+    data = [CryptoManager readLegacyCryptoObject:item];
+    if (data != nil && [CryptoManager writeKeychainItem:item data:data]) {
+        [CryptoManager deleteLegacyCryptoObject:item];
+    }
+    return data;
+}
+
++ (void) writeCryptoObject:(NSString*)item data:(NSData*)data {
+    if ([CryptoManager writeKeychainItem:item data:data]) {
+        [CryptoManager deleteLegacyCryptoObject:item];
+    } else {
+        // Better a stored identity than none: keep pairing working.
+#if TARGET_OS_TV
+        [[NSUserDefaults standardUserDefaults] setObject:data forKey:item];
+#else
+        NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+        NSString *file = [[paths objectAtIndex:0] stringByAppendingPathComponent:item];
+        [data writeToFile:file options:NSDataWritingAtomic | NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];
+#endif
+    }
 }
 
 + (NSData*) readCertFromFile {
