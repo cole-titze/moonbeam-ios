@@ -399,14 +399,19 @@
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
     willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
     completionHandler:(void (^)(NSURLRequest *))completionHandler {
-    completionHandler(request);
+    // Sunshine never redirects; following one would send the request (and
+    // our client certificate) somewhere the pinned host didn't choose.
+    Log(LOG_W, @"Refusing HTTP redirect to %@", request.URL.host);
+    completionHandler(nil);
 }
 
 - (void)URLSession:(NSURLSession *)session didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge completionHandler:(nonnull void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential * __nullable))completionHandler {
     // Allow untrusted server certificates
     if([challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodServerTrust])
     {
-        NSURLSessionAuthChallengeDisposition rejectDisposition = NSURLSessionAuthChallengePerformDefaultHandling;
+        // Cancel, not default handling: default handling would accept any
+        // CA-issued certificate for the host's name instead of the pinned one.
+        NSURLSessionAuthChallengeDisposition rejectDisposition = NSURLSessionAuthChallengeCancelAuthenticationChallenge;
         if (!challenge.protectionSpace.serverTrust || SecTrustGetCertificateCount(challenge.protectionSpace.serverTrust) != 1) {
             Log(LOG_E, @"Server certificate count mismatch");
             completionHandler(rejectDisposition, NULL);
